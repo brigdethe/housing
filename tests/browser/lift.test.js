@@ -1,0 +1,351 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { preview } from 'vite';
+import { HOST, ROOT, appTest, drag, getHouse, getLift, openPage, settle, toScreen, waitForLift } from './helpers.js';
+
+const MIDDLE = { x: 640, y: 400 };
+const p = (x, z) => ({ x, z });
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const slider = (page) => page.getByRole('slider', { name: 'Lift into 3D' });
+const scaleOf = (page) => page.evaluate(() => window.houseBuilder.view.pixelsPerFoot);
+const setLift = (page, lift) => page.evaluate((to) => window.houseBuilder.view.setLift(to), lift).then(() => settle(page));
+const planAt = (page, { x, y }) => page.evaluate((at) => window.houseBuilder.view.screenToPlan(...at), [x, y]);
+const gap = (a, b) => Math.hypot(a.x - b.x, (a.z ?? a.y) - (b.z ?? b.y));
+const near = (a, b, most, label) => assert.ok(gap(a, b) <= most, `${label}: ${JSON.stringify(a)} is not ${JSON.stringify(b)}`);
+const CORNERS = [p(0, 0), p(36, 0), p(36, 24), p(0, 24)];
+const cornersOnScreen = (page) => Promise.all(CORNERS.map((corner) => toScreen(page, corner)));
+
+appTest('3D and Flat lift and lower the house', {}, async (page) => {
+  assert.equal(await getLift(page), 0);
+  // Every lift the page passes through.
+  await page.evaluate(() => {
+    window.seen = [];
+    const watch = () => { window.seen.push(window.houseBuilder.lift); window.watching = requestAnimationFrame(watch); };
+    watch();
+  });
+  await button(page, '3D').click();
+  await waitForLift(page, 1);
+  assert.equal(await slider(page).inputValue(), '1');
+  await button(page, 'Flat').click();
+  await waitForLift(page, 0);
+  const seen = await page.evaluate(() => { cancelAnimationFrame(window.watching); return window.seen; });
+  const top = seen.indexOf(1);
+  const rising = seen.slice(0, top + 1);
+  assert.ok(rising.filter((lift) => lift > 0 && lift < 1).length > 5, 'it moves gradually');
+  assert.deepEqual(rising, rising.toSorted((a, b) => a - b));
+});
+
+appTest('reduced motion switches at once', { reducedMotion: true }, async (page) => {
+  const liftAfter = (name) => page.evaluate((text) => {
+    [...document.querySelectorAll('button')].find((element) => element.textContent === text).click();
+    return window.houseBuilder.lift;
+  }, name);
+  assert.equal(await liftAfter('3D'), 1);
+  assert.equal(await liftAfter('Flat'), 0);
+});
+
+appTest('the slider scrubs the lift, works with keys and stops a running lift', {}, async (page) => {
+  const { x, y, width, height } = await slider(page).boundingBox();
+  const at = (part) => ({ x: x + 11 + (width - 22) * part, y: y + height / 2 });
+  await drag(page, at(0), at(0.5));
+  const half = await getLift(page);
+  assert.ok(Math.abs(half - 0.5) < 0.03, `${half}`);
+
+  await page.keyboard.press('ArrowRight');
+  assert.ok(Math.abs((await getLift(page)) - half - 0.05) < 0.011);
+  await page.keyboard.press('End');
+  assert.equal(await getLift(page), 1);
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await getLift(page), 0.95);
+  await page.keyboard.press('Home');
+  assert.equal(await getLift(page), 0);
+
+  await page.evaluate(() => {
+    window.houseBuilder.view.animateLift(1);
+    return new Promise((done) => setTimeout(done, 200));
+  });
+  await setLift(page, 0.3);
+  await page.waitForTimeout(800);
+  assert.equal(await getLift(page), 0.3);
+});
+
+appTest('the house stays put at both ends of the lift', {}, async (page) => {
+  await button(page, 'Zoom in').click();
+  await drag(page, MIDDLE, { x: 560, y: 350 }, { button: 'right' });
+  for (const end of [0, 1]) {
+    await setLift(page, end);
+    const there = await cornersOnScreen(page);
+    await setLift(page, Math.abs(end - 0.001));
+    (await cornersOnScreen(page)).forEach((corner, i) => near(corner, there[i], 2, `beside ${end}`));
+  }
+});
+
+appTest('dragging in 3D turns the house, which is remembered, and leaves its data alone', {}, async (page) => {
+  const before = await getHouse(page);
+  await setLift(page, 1);
+  const start = await cornersOnScreen(page);
+  await drag(page, MIDDLE, { x: 800, y: 340 });
+  const turned = await cornersOnScreen(page);
+  assert.ok(gap(start[0], turned[0]) > 20);
+
+  await button(page, 'Flat').click();
+  await waitForLift(page, 0);
+  const flat = await cornersOnScreen(page);
+  assert.ok(Math.abs(flat[0].y - flat[1].y) < 0.01, 'flat is never turned');
+  await button(page, '3D').click();
+  await waitForLift(page, 1);
+  (await cornersOnScreen(page)).forEach((corner, i) => near(corner, turned[i], 0.01, 'turned'));
+
+  await drag(page, MIDDLE, { x: 700, y: 460 }, { button: 'right' });
+  (await cornersOnScreen(page)).forEach((corner, i) =>
+    near(corner, { x: turned[i].x + 60, y: turned[i].y + 60 }, 0.01, 'panned'));
+
+  await button(page, 'Show the whole house').click();
+  (await cornersOnScreen(page)).forEach((corner, i) => near(corner, start[i], 0.01, 'fitted'));
+  assert.deepEqual(await getHouse(page), before);
+});
+
+appTest('plan points and screen points agree, also after resizing', {}, async (page) => {
+  const check = async () => {
+    for (const lift of [0, 0.5, 1]) {
+      await setLift(page, lift);
+      for (const point of [...CORNERS, p(12.5, 7)]) {
+        const back = await planAt(page, await toScreen(page, point));
+        near(back, point, 0.05, `lift ${lift}`);
+      }
+    }
+    await setLift(page, 0);
+  };
+  await check();
+  const centreOf = async () => {
+    const { x, y, width, height } = await page.locator('canvas').boundingBox();
+    return planAt(page, { x: x + width / 2, y: y + height / 2 });
+  };
+  const [scale, centre] = [await scaleOf(page), await centreOf()];
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await settle(page);
+  assert.equal(await scaleOf(page), scale);
+  near(await centreOf(), centre, 1e-6, 'centre');
+  await check();
+
+  // What is drawn matches too: the middle of a wall is black and a room is not.
+  const colourAt = async (point) => {
+    const { x, y } = await toScreen(page, point);
+    const shot = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 } });
+    return page.evaluate(async (data) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const paint = new OffscreenCanvas(1, 1).getContext('2d');
+      paint.drawImage(image, 0, 0);
+      return paint.getImageData(0, 0, 1, 1).data[0];
+    }, shot.toString('base64'));
+  };
+  assert.equal(await colourAt(p(20, 10)), 0x17);
+  assert.ok((await colourAt(p(10.5, 10.5))) > 150);
+});
+
+appTest('flat, a right drag pans, the wheel zooms round the pointer and a left drag does nothing', {}, async (page) => {
+  const start = await toScreen(page, p(0, 0));
+  await drag(page, MIDDLE, { x: 700, y: 430 });
+  near(await toScreen(page, p(0, 0)), start, 1e-9, 'left drag');
+  await drag(page, MIDDLE, { x: 700, y: 430 }, { button: 'right' });
+  near(await toScreen(page, p(0, 0)), { x: start.x + 60, y: start.y + 30 }, 0.01, 'right drag');
+
+  const pointer = { x: 900, y: 250 };
+  const under = await planAt(page, pointer);
+  const scale = await scaleOf(page);
+  await page.mouse.move(pointer.x, pointer.y);
+  await page.mouse.wheel(0, -120);
+  await page.waitForFunction((old) => window.houseBuilder.view.pixelsPerFoot > old, scale);
+  near(await planAt(page, pointer), under, 1e-6, 'under the pointer');
+
+  const isPrevented = await page.evaluate(() => {
+    const send = (target) => !target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    return [send(document.querySelector('canvas')), send(document.querySelector('header'))];
+  });
+  assert.deepEqual(isPrevented, [true, false]);
+});
+
+appTest('panning and zooming never lose the house or leave the paper', {}, async (page) => {
+  const { x, y, width, height } = await page.locator('canvas').boundingBox();
+  for (const lift of [0, 0.5, 1]) {
+    await setLift(page, lift);
+    for (const [dx, dy] of [[1e5, 1e5], [-1e5, 1e5], [0, -1e5]]) {
+      for (const factor of [1e-6, 1e6, 1e-6]) {
+        await page.evaluate(([across, down, by]) => {
+          window.houseBuilder.view.zoomAt(by);
+          window.houseBuilder.view.panBy(across, down);
+        }, [dx, dy, factor]);
+        const corners = await cornersOnScreen(page);
+        const [xs, ys] = [corners.map((c) => c.x), corners.map((c) => c.y)];
+        // In 3D the walls reach above the ground, so the ground itself may be just outside.
+        const room = lift === 0 ? 0 : 9 * (await scaleOf(page));
+        assert.ok(Math.max(...xs) > x && Math.min(...xs) < x + width, `lift ${lift}, across`);
+        assert.ok(Math.max(...ys) > y && Math.min(...ys) < y + height + room, `lift ${lift}, down`);
+        if (lift > 0) continue;
+        for (const corner of [{ x, y }, { x: x + width, y: y + height }]) {
+          const point = await planAt(page, corner);
+          assert.ok(Math.abs(point.x) <= 1000.001 && Math.abs(point.z) <= 1000.001);
+        }
+      }
+    }
+    await page.evaluate(() => window.houseBuilder.view.fit());
+  }
+});
+
+appTest('one finger turns the house, and two pan and zoom', { viewport: { width: 820, height: 1180 }, touch: true }, async (page) => {
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, ...points) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  const middle = { x: 400, y: 600 };
+  const under = await planAt(page, middle);
+  const scale = await scaleOf(page);
+  await touch('touchStart', [350, 600]);
+  await touch('touchMove', [300, 600]);
+  await touch('touchStart', [300, 600], [500, 600]);
+  await touch('touchMove', [250, 640], [650, 640]);
+  await settle(page);
+  assert.ok(Math.abs((await scaleOf(page)) / scale - 2) < 0.001);
+  near(await planAt(page, { x: 450, y: 640 }), under, 0.01, 'between the fingers');
+
+  // The finger that stays down doesn't drag anything.
+  await touch('touchEnd', [250, 640]);
+  const still = await toScreen(page, p(0, 0));
+  await touch('touchMove', [100, 300]);
+  await settle(page);
+  near(await toScreen(page, p(0, 0)), still, 1e-9, 'one finger left');
+  await touch('touchEnd');
+
+  await setLift(page, 1);
+  const before = await toScreen(page, p(0, 0));
+  await touch('touchStart', [400, 600]);
+  await touch('touchMove', [500, 600]);
+  await touch('touchEnd');
+  await settle(page);
+  assert.ok(gap(await toScreen(page, p(0, 0)), before) > 20);
+  assert.equal(await page.evaluate(() => window.scrollY + window.visualViewport.scale), 1);
+});
+
+appTest('drawing happens once per change and stops while idle', {
+  setup: (page) => page.addInitScript(() => {
+    const ask = window.requestAnimationFrame.bind(window);
+    window.countedFrames = 0;
+    window.requestAnimationFrame = (run) => { window.countedFrames += 1; return ask(run); };
+  }),
+}, async (page) => {
+  const during = (action) => page.evaluate(async (name) => {
+    const before = window.countedFrames;
+    const { view } = window.houseBuilder;
+    if (name === 'changes') for (let i = 0; i < 10; i += 1) { view.panBy(1, 1); view.zoomAt(1.01); }
+    if (name === 'lift') { view.animateLift(1); await new Promise((done) => setTimeout(done, 1200)); return 0; }
+    await new Promise((done) => setTimeout(done, 300));
+    return window.countedFrames - before;
+  }, action);
+  assert.equal(await during('nothing'), 0);
+  assert.equal(await during('changes'), 1);
+  await during('lift');
+  assert.equal(await during('nothing'), 0);
+});
+
+appTest('the canvas is as sharp as the screen, up to twice the size', {}, async (page) => {
+  const session = await page.context().newCDPSession(page);
+  const { width, height } = await page.locator('canvas').boundingBox();
+  for (const [ratio, used] of [[2, 2], [3, 2], [1.5, 1.5]]) {
+    await session.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: ratio, mobile: false });
+    // Emulation changes the ratio without the event a real screen sends.
+    await page.evaluate(() => window.houseBuilder.view.render());
+    await settle(page);
+    const pixels = await page.evaluate(() => { const { canvas } = window.houseBuilder.view; return [canvas.width, canvas.height]; });
+    assert.deepEqual(pixels, [width * used, height * used], `ratio ${ratio}`);
+  }
+});
+
+appTest('old models are freed', {
+  setup: (page) => page.addInitScript(() => {
+    window.buffers = 0;
+    const { createBuffer, deleteBuffer } = WebGL2RenderingContext.prototype;
+    Object.assign(WebGL2RenderingContext.prototype, {
+      createBuffer() { window.buffers += 1; return createBuffer.call(this); },
+      deleteBuffer(buffer) { window.buffers -= 1; return deleteBuffer.call(this, buffer); },
+    });
+  }),
+}, async (page) => {
+  const buffersAfterLoad = async () => {
+    await page.evaluate(() => window.houseBuilder.load(window.houseBuilder.house));
+    await setLift(page, 1);
+    await setLift(page, 0);
+    return page.evaluate(() => window.buffers);
+  };
+  const first = await buffersAfterLoad();
+  assert.ok(first > 50);
+  for (let i = 0; i < 3; i += 1) assert.equal(await buffersAfterLoad(), first);
+});
+
+appTest('flat, half lifted and 3D all draw, and look different', {}, async (page) => {
+  const shots = [];
+  for (const lift of [0, 0.5, 1]) {
+    await setLift(page, lift);
+    shots.push((await page.screenshot()).toString('base64'));
+  }
+  assert.equal(new Set(shots).size, 3);
+});
+
+appTest('the paper shows only the floor being drawn, over a grey Floor 1', {}, async (page) => {
+  await page.evaluate(() => window.houseBuilder.setFloor(1));
+  await settle(page);
+  const second = await page.screenshot();
+  await page.evaluate(() => window.houseBuilder.setFloor(0));
+  await settle(page);
+  assert.notDeepEqual(await page.screenshot(), second);
+});
+
+appTest('every control is named and large enough to touch', { viewport: { width: 375, height: 812 }, touch: true }, async (page) => {
+  const controls = await page.locator('button, input').all();
+  assert.equal(controls.length, 6);
+  const boxes = [];
+  for (const control of controls) {
+    const box = await control.boundingBox();
+    assert.ok(box.width >= 44 && box.height >= 44);
+    assert.ok(box.x >= 0 && box.x + box.width <= 375 && box.y + box.height <= 812);
+    boxes.push(box);
+  }
+  boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) =>
+    assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y, 'controls overlap')));
+  for (const name of ['Flat', '3D', 'Zoom in', 'Zoom out', 'Show the whole house']) await button(page, name).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+});
+
+appTest('without 3D graphics the page says so', {
+  house: null,
+  setup: (page) => page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; }),
+}, async (page) => {
+  const message = page.getByRole('alert');
+  assert.equal(await message.textContent(), 'This page needs 3D graphics, and this browser has them turned off.');
+  assert.equal(await page.locator('button, input').count(), 0);
+});
+
+test('the built page works alone, without the test hook or other sites', async () => {
+  // The development server marks this process as development, so the build gets its own.
+  const { NODE_ENV, ...env } = process.env;
+  execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'error'], { cwd: ROOT, env });
+  const server = await preview({ root: ROOT, logLevel: 'error', preview: { host: HOST, port: 0 } });
+  try {
+    const url = `http://${HOST}:${server.httpServer.address().port}`;
+    const requests = [];
+    const { page, close } = await openPage(`${url}/`, { setup: (opened) => opened.on('request', (request) => requests.push(request.url())) });
+    try {
+      await page.getByRole('button', { name: '3D' }).click();
+      await page.waitForFunction(() => document.querySelector('input').value === '1');
+      await page.evaluate(() => document.fonts.ready);
+      assert.equal(await page.evaluate(() => typeof window.houseBuilder), 'undefined');
+      const scripts = await Promise.all(requests.filter((from) => from.endsWith('.js')).map(async (from) => (await fetch(from)).text()));
+      assert.ok(scripts.length > 0 && scripts.every((text) => !text.includes('houseBuilder')));
+      assert.ok(requests.some((from) => from.includes('dm-sans')));
+      assert.deepEqual(requests.filter((from) => !from.startsWith(`${url}/`) && !from.startsWith('data:')), []);
+    } finally {
+      await close();
+    }
+  } finally {
+    await server.close();
+  }
+});

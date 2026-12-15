@@ -14,7 +14,7 @@ export { fromRings, raise, toRings };
 const { wallHeight: WALL, slab: SLAB, stairs: STAIRS } = SIZES;
 const GROUND = 0.5;
 const UPPER = WALL + SLAB;
-const STEPS = 16;
+export const STEPS = 16;
 
 function addSlab(group, area, holes, from, to) {
   const slab = cutHoles(area, holes);
@@ -34,7 +34,9 @@ function buildFloor(data, level, stairs, shared) {
   addSlab(group, outerArea(data.walls), holes, base - (level === 0 ? GROUND : SLAB), base);
 
   const { whole, cut } = joinWalls(data);
-  group.add(new Mesh(raise(fromRings(cut), base, base + WALL), [shared.wallTop, white]));
+  const walls = new Mesh(raise(fromRings(cut), base, base + WALL), [shared.wallTop, white]);
+  walls.name = 'Walls';
+  group.add(walls);
   group.add(planLines(whole, base, base + WALL));
   for (const opening of data.openings) {
     addOpeningParts(group, data.walls.find((w) => w.id === opening.wallId), opening, base, shared);
@@ -69,7 +71,8 @@ function stairGeometry(stairs) {
   return new ExtrudeGeometry(new Shape(points), { depth: STAIRS.width, bevelEnabled: false }).applyMatrix4(placed);
 }
 
-// `show` is '1', '2' or 'both'. The view recolours userData.wallTop and hides userData.fillers.
+// `show` is '1', '2' or 'both'. The view recolours userData.wallTop and, when flat, shows
+// only the parts named Walls.
 export function buildHouse(house, { show = 'both' } = {}) {
   const model = new Group();
   model.userData = { wallTop: surface(0xffffff), fillers: [] };

@@ -1,0 +1,440 @@
+import {
+  Box3, Color, Group, HalfFloatType, MeshBasicMaterial, OrthographicCamera, SRGBColorSpace, Scene, Vector3, WebGLRenderTarget,
+  WebGLRenderer,
+} from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { disposeModel } from './model/building.js';
+import { disposePlanMarks } from './plan-marks.js';
+
+// One scene and one camera show both the flat drawing and the 3D house. `lift` runs from
+// 0 (flat, seen from straight above) to 1 (3D).
+//
+// A framing says what is in the middle of the canvas and how large it is: a point in feet
+// and `scale`, in pixels per foot. There is one for each end of the lift, and the view in
+// between is a mix of both. A pose, from liftPose, says which way the camera looks.
+
+const DEGREE = Math.PI / 180;
+export const START = { azimuth: -32 * DEGREE, polar: 55 * DEGREE };
+const STEEPEST = 5 * DEGREE;
+const LOWEST = 88 * DEGREE;
+const TURN_PER_PIXEL = 0.4 * DEGREE;
+
+const LIFT_MS = 700;
+// By this lift the drawing has given way to the house. The wall tops turn white on the way.
+const FADE = 0.25;
+const INK = 0x17 / 255;
+
+// The house file holds points up to this far from the middle, in feet.
+const PLAN_LIMIT = 1000;
+const LARGEST_SCALE = 200;
+const LARGEST_FIT = 60;
+// Zooming out goes to this scale, or to a third of the fitted size for larger houses.
+const SMALLEST_SCALE = 4;
+// Flat, at least this much of the house stays on the canvas, in pixels.
+const KEEP = 72;
+// What an empty canvas shows, in feet.
+const EMPTY = new Box3(new Vector3(-20, 0, -14), new Vector3(20, 0, 14));
+
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+const mix = (from, to, t) => from + (to - from) * t;
+const smooth = (t) => t * t * (3 - 2 * t);
+
+// Slow at both ends.
+export const easeLift = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
+
+// Adding 0 turns -0 into 0.
+export const liftPose = (t, { azimuth, polar }) => ({
+  azimuth: azimuth * t + 0,
+  polar: polar * t,
+  heightScale: Math.max(t, 0.001),
+});
+
+// The directions that point right, up and towards the viewer.
+function axesOf({ azimuth, polar }) {
+  const [sinA, cosA, sinP, cosP] = [Math.sin(azimuth), Math.cos(azimuth), Math.sin(polar), Math.cos(polar)];
+  return {
+    right: { x: cosA, y: 0, z: -sinA },
+    up: { x: -cosP * sinA, y: sinP, z: -cosP * cosA },
+    back: { x: sinP * sinA, y: cosP, z: sinP * cosA },
+  };
+}
+const dot = (p, q) => p.x * q.x + p.y * q.y + p.z * q.z;
+
+// The framing with its middle moved by some screen pixels: right and down are positive.
+function shifted(framing, pose, dx, dy) {
+  const { right, up } = axesOf(pose);
+  const [ahead, above] = [dx / framing.scale, -dy / framing.scale];
+  const moved = (axis) => framing[axis] + right[axis] * ahead + up[axis] * above;
+  return { x: moved('x'), y: moved('y'), z: moved('z'), scale: framing.scale };
+}
+
+// Where a point lands on the canvas, in pixels from its top left corner.
+export function project(point, framing, pose, { width, height }) {
+  const { right, up } = axesOf(pose);
+  const away = { x: point.x - framing.x, y: point.y - framing.y, z: point.z - framing.z };
+  return { x: width / 2 + dot(away, right) * framing.scale, y: height / 2 - dot(away, up) * framing.scale };
+}
+
+// The point of the ground under a point of the canvas.
+export function planAt({ x, y }, framing, pose, { width, height }) {
+  const { back } = axesOf(pose);
+  const point = shifted(framing, pose, x - width / 2, y - height / 2);
+  const along = point.y / back.y;
+  return { x: point.x - back.x * along, z: point.z - back.z * along };
+}
+
+function cornersOf({ min, max }, { heightScale }) {
+  return [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) =>
+    [min.z, max.z].map((z) => ({ x, y: y * heightScale, z }))));
+}
+
+// The rectangle a box covers on the canvas.
+function screenBounds(box, framing, pose, size) {
+  const points = cornersOf(box, pose).map((corner) => project(corner, framing, pose, size));
+  const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
+  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+}
+
+// The framing that shows all of a box, clear of the controls along the bottom.
+export function fitFraming(box, pose, size) {
+  const side = size.width < 720 ? 32 : 72;
+  const [top, bottom] = [size.width < 720 ? 40 : 56, 104];
+  const centre = middleOf(box, pose);
+  const at = screenBounds(box, { ...centre, scale: 1 }, pose, size);
+  const scale = Math.min(
+    LARGEST_FIT,
+    Math.max(1, size.width - 2 * side) / Math.max(at.right - at.left, 1),
+    Math.max(1, size.height - top - bottom) / Math.max(at.bottom - at.top, 1),
+  );
+  return shifted({ ...centre, scale }, pose, 0, (bottom - top) / 2);
+}
+
+const middleOf = ({ min, max }, { heightScale }) => ({
+  x: (min.x + max.x) / 2,
+  y: ((min.y + max.y) / 2) * heightScale,
+  z: (min.z + max.z) / 2,
+});
+
+// The framing at any lift, between one for each end. The scale changes at an even rate. The
+// middle of the house crosses the canvas in step with it, as if zooming round a fixed
+// point, so a part of the house that shows at both ends shows all the way.
+export function framingAt(t, { flat, solid }, box, angles, size) {
+  if (t === 0) return flat;
+  if (t === 1) return solid;
+  const ends = [[flat, liftPose(0, angles)], [solid, liftPose(1, angles)]].map(([framing, pose]) => {
+    const { left, right, top, bottom } = screenBounds(box, framing, pose, size);
+    const { x, y } = project(middleOf(box, pose), framing, pose, size);
+    return { x: x - size.width / 2, y: y - size.height / 2, width: right - left, height: bottom - top };
+  });
+  const ratio = solid.scale / flat.scale;
+  const part = Math.abs(ratio - 1) < 1e-6 ? t : (ratio ** t - 1) / (ratio - 1);
+  const between = (key, at) => mix(ends[0][key], ends[1][key], at);
+
+  // Half lifted, a turned house takes more room than at either end, so it is made smaller
+  // to keep it clear of the edges. This has no effect at the ends.
+  const pose = liftPose(t, angles);
+  const middle = { ...middleOf(box, pose), scale: flat.scale * ratio ** t };
+  const { left, right, top, bottom } = screenBounds(box, middle, pose, size);
+  const excess = Math.max(1, (right - left) / Math.max(between('width', t), 1), (bottom - top) / Math.max(between('height', t), 1));
+  return shifted({ ...middle, scale: middle.scale / excess }, pose, -between('x', part), -between('y', part));
+}
+
+function scaleLimits(box, pose, size) {
+  const smallest = Math.min(SMALLEST_SCALE, fitFraming(box, pose, size).scale / 3);
+  return [Math.max(smallest, Math.max(size.width, size.height) / (2 * PLAN_LIMIT)), LARGEST_SCALE];
+}
+
+// The nearest framing that keeps some of the house on the canvas.
+function withinReach(framing, box, pose, size) {
+  const scale = clamp(framing.scale, ...scaleLimits(box, pose, size));
+  const { left, right, top, bottom } = screenBounds(box, { ...framing, scale }, pose, size);
+  // A turned house leaves the corners of its bounds empty, so in 3D its middle has to stay.
+  const keep = (length, room) => Math.min(length, mix(KEEP, Math.min(length, room) / 2, pose.heightScale));
+  const [keepX, keepY] = [keep(right - left, size.width), keep(bottom - top, size.height)];
+  const dx = Math.min(0, right - keepX) + Math.max(0, left + keepX - size.width);
+  const dy = Math.min(0, bottom - keepY) + Math.max(0, top + keepY - size.height);
+  return dx === 0 && dy === 0 ? { ...framing, scale } : shifted({ ...framing, scale }, pose, dx, dy);
+}
+
+// Every point of the paper on the canvas can be drawn on and saved.
+function withinPaper(framing, { width, height }) {
+  const [reachX, reachZ] = [width, height].map((pixels) => PLAN_LIMIT - pixels / 2 / framing.scale);
+  return { ...framing, x: clamp(framing.x, -reachX, reachX), z: clamp(framing.z, -reachZ, reachZ) };
+}
+
+const wrapped = (angle) => angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
+
+// Returns null when the browser can't draw 3D graphics.
+export function createView(mount, { onLift } = {}) {
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
+  if (!context) return null;
+  mount.append(canvas);
+
+  const renderer = new WebGLRenderer({ canvas, context });
+  renderer.setClearColor(0xffffff, 1);
+  renderer.autoClear = false;
+  const scene = new Scene();
+  const stage = new Group();
+  scene.add(stage);
+  const camera = new OrthographicCamera();
+  camera.rotation.order = 'YXZ';
+
+  // While the house fades in, it is drawn here first and then laid over the drawing.
+  const layer = new WebGLRenderTarget(1, 1, { samples: 4, type: HalfFloatType });
+  const cover = new FullScreenQuad(new MeshBasicMaterial({ map: layer.texture, transparent: true, depthTest: false, depthWrite: false }));
+
+  let model = null;
+  let marks = null;
+  let floorName = 'Floor 1';
+  let bounds = null;
+  let lift = 0;
+  let angles = START;
+  let flat = null;
+  let solid = null;
+  let isSolidStale = true;
+  let animation = null;
+  let request = 0;
+  let isWarm = false;
+
+  const sizeNow = () => {
+    const { width, height } = canvas.getBoundingClientRect();
+    return { width: Math.max(1, width), height: Math.max(1, height) };
+  };
+  const poseNow = () => liftPose(lift, angles);
+  function framingNow() {
+    const [box, size] = [bounds ?? EMPTY, sizeNow()];
+    const framing = framingAt(lift, { flat, solid }, box, angles, size);
+    // Both ends are already within reach.
+    return lift === 0 || lift === 1 ? framing : withinReach(framing, box, poseNow(), size);
+  }
+  const fitted = (t, box = bounds) => fitFraming(box ?? EMPTY, liftPose(t, angles), sizeNow());
+
+  function limitFramings() {
+    const [size, box] = [sizeNow(), bounds ?? EMPTY];
+    flat = withinPaper(withinReach(flat, box, liftPose(0, angles), size), size);
+    solid = withinReach(solid, box, liftPose(1, angles), size);
+  }
+
+  // Changes whichever framings show right now: one at either end of the lift, both between.
+  // Each changes as it would on its own, and the view between them follows.
+  function reframe(change) {
+    if (lift < 1) flat = change(flat, liftPose(0, angles));
+    if (lift > 0) solid = change(solid, liftPose(1, angles));
+    limitFramings();
+    render();
+  }
+
+  function moveLift(to) {
+    if (to === lift) return;
+    // A full turn looks the same at both ends, but would spin the house on the way down.
+    if (lift === 0 || lift === 1) angles = { ...angles, azimuth: wrapped(angles.azimuth) };
+    if (lift === 0 && isSolidStale) {
+      solid = fitted(1);
+      isSolidStale = false;
+    }
+    lift = to;
+    onLift?.(lift);
+    render();
+  }
+
+  function matchSize() {
+    const { width, height } = sizeNow();
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const [pixelsX, pixelsY] = [Math.floor(width * ratio), Math.floor(height * ratio)];
+    if (canvas.width === pixelsX && canvas.height === pixelsY && renderer.getPixelRatio() === ratio) return;
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(width, height, false);
+    layer.setSize(pixelsX, pixelsY);
+  }
+
+  function placeCamera() {
+    const [{ width, height }, pose, framing] = [sizeNow(), poseNow(), framingNow()];
+    const { back } = axesOf(pose);
+    const [halfX, halfY] = [width / 2 / framing.scale, height / 2 / framing.scale];
+    const far = cornersOf(bounds ?? EMPTY, pose)
+      .map(({ x, y, z }) => Math.hypot(x - framing.x, y - framing.y, z - framing.z));
+    const reach = Math.max(Math.hypot(halfX, halfY), ...far) + 10;
+    Object.assign(camera, { left: -halfX, right: halfX, top: halfY, bottom: -halfY, near: 0, far: 2 * reach });
+    camera.updateProjectionMatrix();
+    camera.rotation.set(pose.polar - Math.PI / 2, pose.azimuth, 0);
+    camera.position.set(framing.x + back.x * reach, framing.y + back.y * reach, framing.z + back.z * reach);
+    stage.scale.y = pose.heightScale;
+  }
+
+  function renderScene(isDrawing, target = null) {
+    if (marks) marks.visible = isDrawing;
+    for (const part of model?.children ?? []) {
+      part.visible = !isDrawing || part.name === floorName;
+      for (const child of part.children) child.visible = !isDrawing || child.name === 'Walls';
+    }
+    renderer.setRenderTarget(target);
+    renderer.clear();
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+  }
+
+  function draw() {
+    matchSize();
+    placeCamera();
+    const risen = smooth(Math.min(1, lift / FADE));
+    const grey = mix(INK, 1, risen);
+    model?.userData.wallTop.color.copy(new Color().setRGB(grey, grey, grey, SRGBColorSpace));
+
+    // The first house is drawn every way once, so the first lift doesn't wait for the graphics card.
+    const isFirst = !isWarm && bounds !== null;
+    if (isFirst) isWarm = true;
+    if (risen === 1 || isFirst) renderScene(false);
+    if (risen === 1) return;
+    if (risen > 0 || isFirst) renderScene(false, layer);
+    renderScene(true);
+    if (risen > 0 || isFirst) {
+      cover.material.opacity = risen;
+      cover.render(renderer);
+    }
+  }
+
+  function frame(now) {
+    // `request` is still set here, so this step of the lift doesn't ask for another frame.
+    if (animation) {
+      animation.start ??= now;
+      const { start, from, to } = animation;
+      const t = Math.min(1, (now - start) / LIFT_MS);
+      if (t === 1) animation = null;
+      moveLift(t === 1 ? to : mix(from, to, easeLift(t)));
+    }
+    request = 0;
+    draw();
+    if (animation) render();
+  }
+
+  // Asks for one redraw. Any number of changes before the next frame share it.
+  function render() {
+    if (request === 0) request = requestAnimationFrame(frame);
+  }
+
+  function setLift(t) {
+    animation = null;
+    moveLift(clamp(t, 0, 1));
+  }
+
+  // A change of size or screen keeps the scale and the point in the middle.
+  function resize() {
+    if (lift === 0) isSolidStale = true;
+    limitFramings();
+    render();
+  }
+  function watchPixelRatio() {
+    window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+      .addEventListener('change', () => { resize(); watchPixelRatio(); }, { once: true });
+  }
+
+  flat = fitted(0);
+  solid = fitted(1);
+  new ResizeObserver(resize).observe(canvas);
+  watchPixelRatio();
+  canvas.addEventListener('webglcontextrestored', render);
+  render();
+
+  return {
+    canvas,
+    get lift() { return lift; },
+    get pixelsPerFoot() { return framingNow().scale; },
+    setLift,
+
+    animateLift(to) {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        setLift(to);
+        return;
+      }
+      animation = { from: lift, to, start: null };
+      render();
+    },
+
+    // `group` is from buildHouse, showing both floors. Flat, only the walls of `floor` are drawn.
+    setModel(group, { floor = 0 } = {}) {
+      floorName = `Floor ${floor + 1}`;
+      if (group !== model) {
+        if (model) {
+          stage.remove(model);
+          disposeModel(model);
+        }
+        model = group;
+        const box = new Box3().setFromObject(group);
+        const isSame = bounds ? bounds.equals(box) : box.isEmpty();
+        if (!isSame) isSolidStale = true;
+        bounds = box.isEmpty() ? null : box;
+        stage.add(group);
+      }
+      render();
+    },
+
+    setMarks(group) {
+      if (marks) {
+        scene.remove(marks);
+        disposePlanMarks(marks);
+      }
+      marks = group;
+      scene.add(group);
+      render();
+    },
+
+    // Shows all of a box, by default the house. In 3D this also returns to the starting angle.
+    fit(box) {
+      if (lift > 0) angles = START;
+      flat = fitted(0, box);
+      solid = fitted(1, box);
+      isSolidStale = false;
+      limitFramings();
+      render();
+    },
+
+    resize,
+    render,
+
+    screenToPlan(clientX, clientY) {
+      const { left, top } = canvas.getBoundingClientRect();
+      return planAt({ x: clientX - left, y: clientY - top }, framingNow(), poseNow(), sizeNow());
+    },
+
+    planToScreen({ x, z }) {
+      const { left, top } = canvas.getBoundingClientRect();
+      const point = project({ x, y: 0, z }, framingNow(), poseNow(), sizeNow());
+      return { x: point.x + left, y: point.y + top };
+    },
+
+    // The drawing follows a pointer that moved this many pixels.
+    panBy(dx, dy) {
+      reframe((framing, pose) => shifted(framing, pose, -dx, -dy));
+    },
+
+    // Zooms around a point of the screen, by default the middle of the canvas.
+    zoomAt(factor, clientX, clientY) {
+      const [size, box] = [sizeNow(), bounds ?? EMPTY];
+      const { left, top } = canvas.getBoundingClientRect();
+      const dx = clientX === undefined ? 0 : clientX - left - size.width / 2;
+      const dy = clientY === undefined ? 0 : clientY - top - size.height / 2;
+      // Between the ends both change by the same amount, as far as both limits allow.
+      const limits = [[flat, 0], [solid, 1]].filter(([, end]) => Math.abs(lift - end) < 1).map(([{ scale }, end]) =>
+        scaleLimits(box, liftPose(end, angles), size).map((limit) => limit / scale));
+      const lowest = Math.max(...limits.map(([low]) => Math.min(low, 1)));
+      const highest = Math.min(...limits.map(([, high]) => Math.max(high, 1)));
+      const by = clamp(factor, lowest, highest);
+      reframe((framing, pose) => ({
+        ...shifted(framing, pose, dx * (1 - 1 / by), dy * (1 - 1 / by)),
+        scale: framing.scale * by,
+      }));
+    },
+
+    // Turns the house as if the pointer were dragging its near side. Does nothing when flat.
+    turnBy(dx, dy) {
+      if (lift === 0) return;
+      angles = {
+        azimuth: angles.azimuth - dx * TURN_PER_PIXEL,
+        polar: clamp(angles.polar - dy * TURN_PER_PIXEL, STEEPEST, LOWEST),
+      };
+      limitFramings();
+      render();
+    },
+  };
+}

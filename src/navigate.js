@@ -1,0 +1,81 @@
+// Turning, panning and zooming with a mouse, a trackpad or fingers.
+// Flat, a left drag or a single finger does nothing here: it belongs to the drawing tools.
+
+const ZOOM_PER_PIXEL = 0.0015;
+// Trackpad pinches arrive as small wheel movements with Ctrl held.
+const PINCH_PER_PIXEL = 0.01;
+// One notch of any wheel zooms by at most this.
+const LARGEST_STEP = 0.25;
+const LINE = 16;
+const PAGE = 400;
+
+const RIGHT_BUTTON = 2;
+
+const middleOf = ([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+const apart = ([a, b]) => Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+
+export function addNavigation(view) {
+  const { canvas } = view;
+  const pointers = new Map();
+  // 'turn', 'pan' or 'pinch' while something is being dragged.
+  let action = null;
+
+  const begin = (next) => {
+    action = next;
+    canvas.classList.toggle('is-dragging', action !== null);
+  };
+
+  canvas.addEventListener('pointerdown', (event) => {
+    const isTouch = event.pointerType === 'touch';
+    if (!isTouch && action) return;
+    // A third finger changes nothing.
+    if (pointers.size === 2) return;
+    if (pointers.size === 1) {
+      begin('pinch');
+    } else if (event.button === RIGHT_BUTTON) {
+      begin('pan');
+    } else if (event.button === 0) {
+      begin(view.lift > 0 ? 'turn' : null);
+    } else {
+      return;
+    }
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    canvas.setPointerCapture(event.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (event) => {
+    const last = pointers.get(event.pointerId);
+    if (!last) return;
+    const before = [...pointers.values()];
+    const next = { x: event.clientX, y: event.clientY };
+    pointers.set(event.pointerId, next);
+    if (action === 'turn') view.turnBy(next.x - last.x, next.y - last.y);
+    if (action === 'pan') view.panBy(next.x - last.x, next.y - last.y);
+    if (action === 'pinch' && pointers.size === 2) {
+      const after = [...pointers.values()];
+      const [from, to] = [middleOf(before), middleOf(after)];
+      view.panBy(to.x - from.x, to.y - from.y);
+      view.zoomAt(apart(after) / apart(before), to.x, to.y);
+    }
+  });
+
+  // Also runs when a drag is cancelled. The finger left after a pinch does nothing until
+  // it is lifted, so the house doesn't jump.
+  canvas.addEventListener('lostpointercapture', (event) => {
+    pointers.delete(event.pointerId);
+    if (pointers.size === 0) begin(null);
+  });
+
+  canvas.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    const pixels = event.deltaY * [1, LINE, PAGE][event.deltaMode];
+    const amount = pixels * (event.ctrlKey ? PINCH_PER_PIXEL : ZOOM_PER_PIXEL);
+    const step = Math.min(LARGEST_STEP, Math.max(-LARGEST_STEP, amount));
+    view.zoomAt(Math.exp(-step), event.clientX, event.clientY);
+  }, { passive: false });
+
+  // Safari zooms the whole page on these. `contextmenu` would open at the end of a right drag.
+  for (const type of ['contextmenu', 'gesturestart', 'gesturechange']) {
+    canvas.addEventListener(type, (event) => event.preventDefault());
+  }
+}
