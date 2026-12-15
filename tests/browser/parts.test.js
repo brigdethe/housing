@@ -142,6 +142,38 @@ appTest('stairs are placed and turned, a door is flipped, and the keyboard delet
   assert.equal((await getHouse(page)).floors[0].openings.length, 1);
 });
 
+appTest('the example can be opened with Stairs chosen', { house: null }, async (page) => {
+  await choose(page, 'Stairs');
+  const example = button(page, 'Open an example');
+  const { x, y, width, height } = await example.boundingBox();
+  await page.mouse.move(x + width / 2 - 200, y + height / 2);
+  await page.mouse.move(x + width / 2, y + height / 2, { steps: 10 });
+  await settle(page);
+  assert.equal(await example.isVisible(), true);
+  // While stairs are being placed it makes room.
+  await page.mouse.move(x + width / 2 - 200, y + height / 2);
+  await page.mouse.down();
+  await settle(page);
+  assert.equal(await example.isVisible(), false);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await page.mouse.click(x + width / 2, y + height / 2);
+  assert.deepEqual(await getHouse(page), exampleHouse());
+});
+
+appTest('a finger on a wall beside stairs erases the wall', { house: addStairs(exampleHouse(), p(2, 17)), ...TABLET }, async (page) => {
+  const touch = await touchInput(page);
+  const before = await getHouse(page);
+  await choose(page, 'Erase');
+  for (const x of [-0.2, 0, 0.2]) {
+    await touch('touchStart', Object.values(await toScreen(page, p(x, 18))));
+    await touch('touchEnd');
+    const { floors, stairs } = await getHouse(page);
+    assert.deepEqual([floors[0].walls.length, stairs.length], [before.floors[0].walls.length - 1, 1], `${x}`);
+    await undoOnly(page, before);
+  }
+});
+
 appTest('Delete leaves typing alone and does nothing in 3D', { house: furnished() }, async (page) => {
   await choose(page, 'Select');
   await clickPlan(page, p(20, 3));
@@ -151,14 +183,42 @@ appTest('Delete leaves typing alone and does nothing in 3D', { house: furnished(
   for (const key of ['Backspace', 'Delete']) await page.keyboard.press(key);
   assert.deepEqual(await getHouse(page), before);
   await page.evaluate(() => document.querySelector('#name').remove());
+  const marks = page.locator('.overlay > :visible');
+  assert.equal(await page.locator('.handle:visible').count(), 2);
+  await page.evaluate(() => window.houseBuilder.view.setLift(0.4));
+  await settle(page);
+  assert.equal(await marks.count(), 0, 'no marks on the way up');
   await choose(page, '3D');
   await waitForLift(page, 1);
+  assert.equal(await marks.count(), 0, 'no marks in 3D');
+  await page.mouse.move(640, 400);
+  await settle(page);
+  assert.equal(await marks.count(), 0);
+  // The light blue on the wall goes too.
+  const shot = await page.locator('canvas').screenshot();
+  const blue = await page.evaluate(async ([data, [r, g, bl]]) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const paint = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    paint.drawImage(image, 0, 0);
+    const { data: all } = paint.getImageData(0, 0, image.width, image.height);
+    let count = 0;
+    for (let i = 0; i < all.length; i += 4) if (all[i] === r && all[i + 1] === g && all[i + 2] === bl) count += 1;
+    return count;
+  }, [shot.toString('base64'), SELECTION]);
+  assert.equal(blue, 0);
   assert.equal(await page.locator('.actions').isVisible(), false);
   await page.keyboard.press('Delete');
   assert.deepEqual(await getHouse(page), before);
   await choose(page, 'Flat');
   await waitForLift(page, 0);
   assert.equal(await page.locator('.actions').isVisible(), true);
+  const centres = await page.locator('.handle:visible').evaluateAll((all) => all.map((one) => {
+    const { x, y, width, height } = one.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  }));
+  const ends = await Promise.all([p(20, 0), p(20, 12)].map((end) => toScreen(page, end)));
+  assert.equal(centres.length, 2);
+  centres.forEach(({ x, y }, i) => assert.ok(Math.hypot(x - ends[i].x, y - ends[i].y) < 1, 'the handles are back on the ends'));
   await page.keyboard.press('Delete');
   assert.notDeepEqual(await getHouse(page), before);
 });

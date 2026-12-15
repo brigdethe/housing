@@ -52,10 +52,10 @@ const tools = view && createTools({
   view,
   state,
   commit,
-  showPreview: (next) => {
+  showPreview: (next, isPressed = false) => {
     showPlan(next?.house ?? state.house);
     preview.show(next, state.house);
-    ui.showDrawing(Boolean(next?.house || next?.walls?.length || next?.stairs));
+    ui.showDrawing(isPressed && Boolean(next?.house || next?.walls?.length || next?.stairs));
   },
   showSelection,
 });

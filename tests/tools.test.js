@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { LIMITS, createHouse } from '../src/house.js';
 import { addOpening, addRoom, addStairs, addWall, copyOutsideWalls, moveWall, removePart, rotateStairs } from '../src/edits.js';
+import { exampleHouse } from '../src/example.js';
 import { createTools, formatFeet, keepPart, pickPart } from '../src/tools.js';
 
 const p = (x, z) => ({ x, z });
@@ -34,7 +35,7 @@ function setUp({ house = createHouse(), tool = 'wall', floor = 0, scale = 20, li
     view,
     state,
     commit: (next) => { if (next !== state.house) { state.house = next; seen.commits.push(next); } },
-    showPreview: (preview) => { seen.preview = preview; },
+    showPreview: (preview, isPressed = false) => Object.assign(seen, { preview, isPressed }),
     showSelection: () => { seen.selections += 1; },
   });
   // Events at plan points, moved by a few pixels if asked.
@@ -323,6 +324,35 @@ test('a door can be picked by its swing, and the nearest of a kind wins', () => 
   assert.deepEqual(pickPart(close, 0, p(1.1, 0.9), 2), { kind: 'end', point: p(0, 1), floor: 0 });
 });
 
+test('a part right under the pointer comes before one that is only near', () => {
+  // Stairs beside the left wall, whose faces are at x = 0.25 and 0.5.
+  const house = addStairs(exampleHouse(), p(2, 17));
+  const left = house.floors[0].walls.find(({ a, b }) => a.x === 0 && b.x === 0).id;
+  // A mouse at 24 pixels per foot and a finger at 18.
+  for (const tolerance of [10 / 24, 1]) {
+    for (const x of [-0.2, 0, 0.1, 0.2]) assert.deepEqual(pickPart(house, 0, p(x, 18), tolerance), wallAt(left), `${x}`);
+    assert.equal(pickPart(house, 0, p(0.6, 18), tolerance).kind, 'stairs');
+    assert.equal(pickPart(house, 0, p(0.4, 18), tolerance).kind, 'stairs', 'between them the order decides');
+  }
+  // Beside a door the wall is picked, and on it the door.
+  const short = addOpening(addWall(createHouse(), 0, p(0, 0), p(8, 0)), 0, 'door', 'w1', 4);
+  assert.equal(pickPart(short, 0, p(2.3, 0), 1).kind, 'wall');
+  assert.equal(pickPart(short, 0, p(2.7, 0.2), 1).kind, 'opening');
+});
+
+test('wall ends stay easy to grab, also with a finger and beside stairs', () => {
+  const house = addStairs(exampleHouse(), p(2, 17));
+  for (const at of [p(0, 23.2), p(0.8, 24), p(-0.6, 24.6), p(0, 24)]) {
+    assert.deepEqual(pickPart(house, 0, at, 1), { kind: 'end', point: p(0, 24), floor: 0 });
+  }
+  const { down, move, up, state } = setUp({ house: addRoom(createHouse(), 0, p(0, 0), p(10, 12)), tool: 'select' });
+  // 14 pixels along the wall from its end.
+  down(10, 11.3, FINGER);
+  move(12, 13.3, FINGER);
+  up(12, 13.3, FINGER);
+  assert.ok(state.house.floors[0].walls.some(({ b }) => b.x === 12 && b.z === 14));
+});
+
 test('all of a wall can be picked however far it is zoomed in', () => {
   const house = addWall(createHouse(), 0, p(0, 0), p(20, 0));
   assert.deepEqual(pickPart(house, 0, p(10, 0.24), 0.05), wallAt('w1'));
@@ -432,7 +462,9 @@ test('stairs land on the grid, and only on Floor 1', () => {
   const { move, down, up, seen, state } = setUp({ tool: 'stairs' });
   move(4.1, 6.2, { buttons: 0 });
   assert.deepEqual([seen.preview.stairs.x, seen.preview.stairs.z, seen.preview.stairs.turn], [4, 6, 0]);
+  assert.equal(seen.isPressed, false);
   down(4.1, 6.2);
+  assert.equal(seen.isPressed, true);
   up(4.1, 6.2);
   assert.deepEqual(state.house.stairs.map(({ x, z }) => [x, z]), [[4, 6]]);
   const upper = setUp({ tool: 'stairs', floor: 1 });
@@ -549,6 +581,22 @@ test('a door slides along its wall, and jumps to a wall the pointer is over', ()
   assert.equal(door(state.house).wallId, RIGHT);
   assert.deepEqual(state.selection, openingAt(DOOR));
   assert.equal(seen.commits.length, 1);
+});
+
+test('a wall whose id stands for only a piece of it after the drag is let go', () => {
+  // The top wall ends up over the right one and past its end, at (18, 12).
+  const house = addRoom(createHouse(), 0, p(14, 6), p(18, 12));
+  const { down, move, up, seen, state } = setUp({ house, tool: 'select' });
+  const [top] = wallIds(house);
+  down(14, 6);
+  move(18, 14);
+  assert.equal(seen.preview.part, null);
+  assert.deepEqual(seen.preview.walls.map((ends) => ends.map(plain)), [[p(18, 6), p(18, 14)]]);
+  up(18, 14);
+  assert.deepEqual(wallIds(state.house).sort(), wallIds(house).sort());
+  const { a, b } = state.house.floors[0].walls.find(({ id }) => id === top);
+  assert.deepEqual([a.z, b.z].sort((m, n) => m - n), [12, 14], 'only the piece past the corner');
+  assert.equal(state.selection, null);
 });
 
 test('moving a wall onto another lets go of it', () => {

@@ -288,6 +288,7 @@ button:not(:disabled, [aria-pressed='true']):active {
 [hidden],
 .is-lifted .start,
 .is-lifted .actions,
+.is-lifted .handle,
 .is-drawing .start,
 .is-drawing .actions {
   display: none !important;
