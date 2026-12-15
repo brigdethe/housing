@@ -367,17 +367,30 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
 }
 
 .notices {
+  --below: calc(52px + max(var(--edge), env(safe-area-inset-bottom)));
+
   position: relative;
   z-index: 4;
+  display: flex;
   flex: none;
-  box-sizing: border-box;
-  min-height: clamp(24px, 14%, 120px);
-  padding: 12px 12px 16px;
+  flex-direction: column;
+  min-height: clamp(28px, 14%, 120px);
+  /* Many of them scroll, and never cover the slider. */
+  max-height: calc(100% - var(--below));
 }
 
 .notice-list {
   display: grid;
   gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* Inside the list, so that scrolling doesn't cut off their shadows. */
+.notice-list:not(:empty) {
+  padding: 12px 12px 16px;
 }
 
 .notice {
@@ -713,5 +726,12 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
   .zoom {
     bottom: calc(var(--edge) + 64px);
     flex-direction: column;
+  }
+}
+
+/* Upright phones have room for notices above the zoom buttons, too. */
+@media (max-width: 719px) and (min-height: 560px) {
+  .notices {
+    --below: 220px;
   }
 }

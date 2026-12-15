@@ -11,6 +11,7 @@ const EMPTY = { house: null };
 const BAD_FILE = "This file isn't a house this page can open.";
 const DAMAGED = "Your last house couldn't be loaded, so this is a new one.";
 const NOT_SAVING = "This browser isn't saving your house. Use Save a copy to keep it.";
+const OTHER_TAB = 'Another tab changed this house, so it changed here too. Undo goes back to what you had.';
 const p = (x, z) => ({ x, z });
 const choose = (page, name) => button(page, name).click();
 const saved = (page) => page.evaluate((key) => localStorage.getItem(key), KEY);
@@ -356,9 +357,8 @@ appTest('leaving a house that is not saved asks first, and tries once more', EMP
   const download = page.waitForEvent('download');
   await chooseFromFile(page, 'Save a copy');
   await download;
-  assert.equal(await leave(), false, 'a copy is enough');
-  await dragPlan(page, p(-9, 3), p(9, 3));
-  assert.equal(await leave(), true);
+  // The page can't see whether the download finished.
+  assert.equal(await leave(), true, 'a copy may not have been kept');
   await failSaving(page, false);
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   assert.equal(await saved(page), serializeHouse(await getHouse(page)));
@@ -375,6 +375,52 @@ appTest('closing the page right after an edit keeps it', EMPTY, async (page) => 
   await next.waitForFunction(() => window.houseBuilder?.view);
   assert.deepEqual(await getHouse(next), house);
 });
+
+for (const [width, height] of [[812, 375], [1280, 420], [375, 667]]) {
+  appTest(`many notices leave the slider free and scroll on a screen of ${width} x ${height}`, {
+    ...startWith('{oops'), viewport: { width, height }, touch: width < 1000,
+  }, async (page) => {
+    await notice(page, DAMAGED).waitFor();
+    await openFile(page, fileOf('{oops'));
+    await notice(page, BAD_FILE).waitFor();
+    await failSaving(page, true);
+    await commit(page, exampleHouse());
+    await notice(page, NOT_SAVING).waitFor();
+    await page.evaluate(([key, text]) => {
+      window.realSetItem.call(localStorage, key, text);
+      window.dispatchEvent(new Event('pageshow'));
+    }, [KEY, serializeHouse(addWall(exampleHouse(), 0, p(5, 5), p(15, 5)))]);
+    await notice(page, OTHER_TAB).waitFor();
+    assert.equal(await page.locator('.notice').count(), 4);
+
+    const list = await page.locator('.notice-list').boundingBox();
+    for (const selector of ['.lift', '.zoom']) {
+      const box = await page.locator(selector).boundingBox();
+      const isApart = list.y + list.height <= box.y || list.x + list.width <= box.x || box.x + box.width <= list.x;
+      assert.ok(isApart, `clear of ${selector}`);
+    }
+    // The newest one shows at once, and scrolling reaches the others.
+    const isInView = (which) => page.waitForFunction((index) => {
+      const area = document.querySelector('.notice-list').getBoundingClientRect();
+      const box = [...document.querySelectorAll('.notice')].at(index).getBoundingClientRect();
+      return box.top >= area.top && box.bottom <= area.bottom;
+    }, which, { timeout: 3000 });
+    await isInView(-1);
+    const { x, y, height: tall } = await page.locator('.notice').last().boundingBox();
+    await page.mouse.move(x + 30, y + tall / 2);
+    await page.mouse.wheel(0, -1000);
+    await isInView(0);
+    await page.mouse.wheel(0, 1000);
+    await isInView(-1);
+    await page.locator('.notice').last().getByRole('button').click();
+    assert.equal(await page.locator('.notice').count(), 3);
+    // The slider works beside them.
+    const slider = await page.getByRole('slider').boundingBox();
+    await page.mouse.click(slider.x + slider.width / 2, slider.y + slider.height / 2);
+    const lift = await page.evaluate(() => window.houseBuilder.lift);
+    assert.ok(lift > 0.4 && lift < 0.6, `${lift}`);
+  });
+}
 
 appTest('two notices can both be read, on a phone too, clear of the tools and the slider', {
   ...startWith('{oops'), viewport: { width: 375, height: 812 }, touch: true,
@@ -475,4 +521,85 @@ appTest('a house from another tab waits for the end of a drag', EMPTY, async (on
   // What was drawn meanwhile is one undo away.
   await choose(one, 'Undo');
   assert.ok((await getHouse(one)).floors[0].walls.some(({ a, b }) => a.z === -3 && b.z === -3 && b.x === 3));
+});
+
+// Saves a house the way another tab would, without the news of it reaching this one.
+const saveUnseen = (page, house) => page.evaluate(([key, text]) => localStorage.setItem(key, text), [KEY, serializeHouse(house)]);
+
+const REPLACING = {
+  New: { run: (page) => chooseFromFile(page, 'New'), after: createHouse() },
+  Open: { run: (page) => openFile(page, fileOf(fullHouse())), after: fullHouse() },
+  'Open an example': { run: (page) => chooseFromFile(page, 'Open an example'), after: exampleHouse() },
+};
+for (const [name, { run, after }] of Object.entries(REPLACING)) {
+  appTest(`${name} takes away notices about the house it replaces`, startWith('{oops'), async (page) => {
+    await notice(page, DAMAGED).waitFor();
+    await saveUnseen(page, addWall(createHouse(), 0, p(0, 0), p(9, 0)));
+    await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+    await notice(page, OTHER_TAB).waitFor();
+    await openFile(page, fileOf('{oops'));
+    await notice(page, BAD_FILE).waitFor();
+    await run(page);
+    await agree(page);
+    assert.deepEqual(await getHouse(page), after);
+    assert.equal(await page.locator('.notice').count(), 0);
+  });
+
+  appTest(`${name} asks about a newer house from another tab, not the one it knew`, EMPTY, async (page) => {
+    const newer = addWall(createHouse(), 0, p(0, 0), p(9, 0));
+    await saveUnseen(page, newer);
+    await run(page);
+    await question(page).waitFor();
+    assert.deepEqual(await getHouse(page), newer, 'it shows behind the question');
+    await choose(page, 'Cancel');
+    assert.deepEqual(await getHouse(page), newer);
+    assert.equal(await saved(page), serializeHouse(newer));
+  });
+
+  appTest(`${name} asks again when another tab changes the house meanwhile`, {}, async (page) => {
+    await commit(page, exampleHouse());
+    const two = await openTab(page);
+    await page.bringToFront();
+    const changes = {
+      'in view': (house) => two.evaluate((next) => window.houseBuilder.commit(next), house),
+      unseen: (house) => saveUnseen(page, house),
+    };
+    let z = 2;
+    for (const [how, change] of Object.entries(changes)) {
+      await run(page);
+      await question(page).waitFor();
+      z += 2;
+      const newer = addWall(await getHouse(page), 0, p(2, z), p(12, z));
+      await change(newer);
+      if (how === 'in view') await page.waitForFunction((text) => JSON.stringify(window.houseBuilder.house) === text, serializeHouse(newer));
+      await question(page).getByRole('button', { name: 'Replace' }).click();
+      await question(page).getByText('Another tab has just changed this house.').waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Cancel');
+      assert.deepEqual(await getHouse(page), newer, how);
+      assert.equal(await saved(page), serializeHouse(newer), how);
+      await choose(page, 'Cancel');
+      await page.locator('dialog').waitFor({ state: 'detached' });
+      assert.deepEqual(await getHouse(page), newer, how);
+    }
+    await run(page);
+    await agree(page);
+    assert.deepEqual(await getHouse(page), after);
+    assert.equal(await saved(page), serializeHouse(after));
+  });
+}
+
+appTest('an example opened on an empty canvas takes away the message about a damaged house', startWith('{oops'), async (page) => {
+  await notice(page, DAMAGED).waitFor();
+  await choose(page, 'Open an example');
+  assert.equal(await page.locator('.notice').count(), 0);
+  assert.equal(await button(page, 'Undo').isEnabled(), true);
+});
+
+appTest('replacing a house keeps the notice that the browser is not saving', EMPTY, async (page) => {
+  await failSaving(page, true);
+  await dragPlan(page, p(0, 0), p(9, 0));
+  await notice(page, NOT_SAVING).waitFor();
+  await chooseFromFile(page, 'New');
+  await agree(page);
+  assert.equal(await notice(page, NOT_SAVING).count(), 1);
 });

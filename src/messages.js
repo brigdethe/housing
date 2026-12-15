@@ -30,6 +30,8 @@ export function createMessages(parent, focusTarget) {
       const element = add(list, 'div', 'notice');
       add(element, 'p', '', { textContent: text });
       addIconButton(element, 'close', 'Close message', () => hide(key));
+      // A long list scrolls, and the newest notice is at its end.
+      list.scrollTop = list.scrollHeight;
       notices.set(key, { element, timer: isBrief ? setTimeout(hide, BRIEF_MS, key) : 0 });
     },
   };

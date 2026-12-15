@@ -197,6 +197,9 @@ test('walls that cross, touch or overlap without being joined are refused', () =
     [[0, 0, 100, 0], [0, 1, 100, -0.5]], // at a shallow angle
     [[0, 0, 5, 0], [5, 0, 10, 0]], // one straight wall in two pieces
     [[0, 0, 0.05, 0]], // too short to keep
+    [[0, 0, 0.0999984, 0]], // only just too short
+    [[0, 0, 10, 0], [5, 0.0099995, 5, 8]], // only just a T
+    [[0, 0, 10, 0], [10.01, 0.000001, 10.01, 8]], // ends that joining takes for one
   ]) {
     for (const floor of [0, 1]) {
       refuses(withWalls(lines, floor));
@@ -209,6 +212,8 @@ test('walls that cross, touch or overlap without being joined are refused', () =
     [[0, 0, 10, 0], [5, 0.02, 5, 8]],
     [[0, 0, 10, 0], [10.02, 0, 15, 0]],
     [[0, 0, 10, 0], [0, 0, 10, 0.5]],
+    [[0, 0, 0.1, 0]],
+    [[0, 0, 10, 0], [5, 0.010001, 5, 8]],
   ]) parseHouse(withWalls(lines));
 });
 
@@ -218,6 +223,7 @@ test('walls that would take minutes to join are refused at once', () => {
     many(400, (i) => (i % 2 ? [i, 0, i, 400] : [0, i, 400, i])), // a grid
     many(2000, (i) => [i / 2, 0, i / 2 + 0.5, 0]), // one long line in pieces
     many(2000, (i) => [i % 50, Math.floor(i / 50), (i % 50) + 0.05, Math.floor(i / 50)]), // crumbs
+    many(2000, (i) => [i % 50, Math.floor(i / 50), (i % 50) + 0.0999985, Math.floor(i / 50)]), // larger crumbs
   ]) {
     const text = withWalls(lines);
     const start = performance.now();

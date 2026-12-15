@@ -25,6 +25,8 @@ const history = createHistory(createHouse());
 // `floor` is the one being drawn, and `shown` the floors that 3D shows: '1', '2' or 'both'.
 const state = { house: history.current, floor: 0, shown: 'both', selection: null, tool: 'wall' };
 
+// Notices about a house, which go when another one replaces it.
+const HOUSE_NOTICES = ['damaged', 'otherTab', 'file', 'roof'];
 const ROOF_NAMES = { none: 'off', flat: 'a flat roof', gable: 'a gable roof', hip: 'a hip roof' };
 
 const ui = createUI(document.querySelector('#app'), {
@@ -127,10 +129,13 @@ function tryToBuild(house) {
   }
 }
 
+const hideHouseNotices = () => HOUSE_NOTICES.forEach(ui.messages.hide);
+
 // Starts afresh with a house: undo, the floor and the view all start over.
 function startWith(house, nextModel) {
   tools.cancel();
   tools.clearSelection();
+  hideHouseNotices();
   history.reset(house);
   Object.assign(state, { floor: 0, shown: 'both' });
   showHouse(nextModel);
@@ -195,16 +200,31 @@ function chooseRoof(roof) {
   commit(setRoof(state.house, roof));
 }
 
-// Replaces the house for good. With something to lose, it asks first.
+// Stops any drag and takes over a newer house from another tab, so that what shows is what
+// would be replaced.
+function catchUp() {
+  tools.cancel();
+  saving.takeNewer();
+}
+
+// Replaces the house for good. With something to lose, it asks first. Another tab can change
+// the house while the question is open. Then it asks again, about the house that shows now.
 async function replaceHouse(house, nextModel) {
-  const isAgreed = isEmpty(state.house) || await ask({
-    title: 'Replace the current house?',
-    text: "You can't undo this. To keep the house, cancel and choose Save a copy first.",
-    agree: 'Replace',
-  });
-  if (!isAgreed) {
-    if (nextModel) disposeModel(nextModel);
-    return false;
+  catchUp();
+  let asked = null;
+  while (!isEmpty(state.house) && state.house !== asked) {
+    const news = asked ? 'Another tab has just changed this house. ' : '';
+    asked = state.house;
+    const isAgreed = await ask({
+      title: 'Replace the current house?',
+      text: `${news}You can't undo this. To keep the house, cancel and choose Save a copy first.`,
+      agree: 'Replace',
+    });
+    if (!isAgreed) {
+      if (nextModel) disposeModel(nextModel);
+      return false;
+    }
+    catchUp();
   }
   saving.save(house);
   startWith(house, nextModel);
@@ -213,11 +233,13 @@ async function replaceHouse(house, nextModel) {
 
 // On an empty canvas there is nothing to lose, so the example is a step like any other.
 function openExample() {
+  catchUp();
   if (!isEmpty(state.house)) {
     replaceHouse(exampleHouse());
     return;
   }
   drawFloor(0);
+  hideHouseNotices();
   commit(exampleHouse());
   view.fit();
 }
@@ -241,8 +263,8 @@ async function openFile(reading) {
 // On an empty canvas this only goes back to the start. Undo and Redo stay, and so does
 // whatever is stored, which may be a house that couldn't be read.
 async function startNew() {
+  catchUp();
   if (isEmpty(state.house)) {
-    tools.cancel();
     drawFloor(0);
     showOnly('both');
     view.fit();
@@ -254,10 +276,7 @@ async function startNew() {
 const fileActions = {
   new: startNew,
   open: view && createFilePicker(openFile),
-  save() {
-    saveCopy(state.house);
-    saving.noteCopy(state.house);
-  },
+  save: () => saveCopy(state.house),
   example: openExample,
 };
 

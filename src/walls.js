@@ -11,6 +11,7 @@ const round = (value) => Math.round(value * DIGITS) / DIGITS + 0;
 const roundPoint = (p) => ({ x: round(p.x), z: round(p.z) });
 
 export const isSamePoint = (p, q) => distance(p, q) <= JOIN;
+const isTooShort = (p, q) => distance(p, q) < SHORTEST - 1 / DIGITS;
 
 // How far along a-b (in feet) the point nearest to `p` lies, and its distance from `p`.
 export function nearestOnLine(p, a, b) {
@@ -132,7 +133,7 @@ function removeRepeats(pieces) {
 // Removes the first piece that is too short, closing the gap it would leave.
 // Returns null when there is none.
 function removeShort(pieces) {
-  const short = pieces.find((piece) => distance(piece.a, piece.b) < SHORTEST - 1 / DIGITS);
+  const short = pieces.find((piece) => isTooShort(piece.a, piece.b));
   if (!short) return null;
   const rest = pieces.filter((piece) => piece !== short);
 
@@ -188,12 +189,12 @@ function settle(walls) {
 }
 
 // Whether walls are joined the way connectFloor leaves them. Joining takes far too long
-// on many walls that aren't, so a file is checked with this first. The slack is for
-// rounding: walls that only just pass are still quick to join.
+// on many walls that aren't, so a file is checked with this first. It rounds and measures
+// just as joining does, so joining has nothing left to do on walls that pass.
 export function isConnected(walls) {
-  const slack = 2 / DIGITS;
   const points = new Map();
-  const shared = (p) => {
+  const shared = (end) => {
+    const p = roundPoint(end);
     const key = `${p.x},${p.z}`;
     if (!points.has(key)) points.set(key, { x: p.x, z: p.z, meeting: [] });
     return points.get(key);
@@ -203,27 +204,27 @@ export function isConnected(walls) {
     const piece = {
       a,
       b,
-      left: Math.min(a.x, b.x) - JOIN,
-      right: Math.max(a.x, b.x) + JOIN,
-      top: Math.min(a.z, b.z) - JOIN,
-      bottom: Math.max(a.z, b.z) + JOIN,
+      left: Math.min(a.x, b.x) - JOIN - EPS,
+      right: Math.max(a.x, b.x) + JOIN + EPS,
+      top: Math.min(a.z, b.z) - JOIN - EPS,
+      bottom: Math.max(a.z, b.z) + JOIN + EPS,
     };
     a.meeting.push(piece);
     b.meeting.push(piece);
     return piece;
   });
-  const isOn = (p, a, b) => nearestOnLine(p, a, b).gap <= JOIN - slack;
+  const isOn = (p, { a, b }) => isStraight(p, a, b) || nearestPoint([a, b], p) !== null;
 
-  if (pieces.some(({ a, b }) => distance(a, b) < SHORTEST - slack)) return false;
+  if (pieces.some(({ a, b }) => isTooShort(a, b))) return false;
   for (const point of points.values()) {
     for (const piece of pieces) {
       if (point.x < piece.left || point.x > piece.right || point.z < piece.top || point.z > piece.bottom) continue;
-      if (!touches(piece, point) && isOn(point, piece.a, piece.b)) return false;
+      if (!touches(piece, point) && isOn(point, piece)) return false;
     }
     // Two walls in a straight line would have been merged.
     if (point.meeting.length === 2) {
       const [p, q] = point.meeting;
-      if (isOn(point, otherEnd(p, point), otherEnd(q, point))) return false;
+      if (isStraight(point, otherEnd(p, point), otherEnd(q, point))) return false;
     }
   }
   for (let i = 0; i < pieces.length; i += 1) {

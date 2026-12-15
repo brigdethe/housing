@@ -23,8 +23,6 @@ function findStorage() {
 export function createSaving({ history, tools, messages, tryToBuild, showHouse, startWith, isEmpty }) {
   const autosave = createAutosave(findStorage());
   let isSaving = true;
-  // The last house that was downloaded.
-  let copied = null;
 
   // Says so once when saving stops working, and takes that back when it works again.
   function save(house) {
@@ -75,10 +73,6 @@ export function createSaving({ history, tools, messages, tryToBuild, showHouse, 
       if (newer) takeOver(newer);
     },
 
-    noteCopy(house) {
-      copied = house;
-    },
-
     // Opens the saved house, and from then on follows other tabs and people leaving the page.
     // One that can't be read or drawn is left alone until the next edit replaces it.
     start(blank) {
@@ -93,10 +87,11 @@ export function createSaving({ history, tools, messages, tryToBuild, showHouse, 
       window.addEventListener('storage', takeNewer);
       window.addEventListener('pageshow', takeNewer);
       document.addEventListener('visibilitychange', takeNewer);
-      // Every step is saved at once. Only where that failed is there something to lose.
+      // Every step is saved at once. Only where that failed is there something to lose. Having
+      // saved a copy changes nothing, because the page can't tell whether the download finished.
       window.addEventListener('pagehide', () => { if (!isSaving) save(history.current); });
       window.addEventListener('beforeunload', (event) => {
-        if (!isSaving && history.current !== copied && !isEmpty(history.current)) event.preventDefault();
+        if (!isSaving && !isEmpty(history.current)) event.preventDefault();
       });
     },
   };

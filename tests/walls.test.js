@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SIZES, pointOnWall, wallLength } from '../src/house.js';
-import { connectFloor } from '../src/walls.js';
+import { connectFloor, isConnected } from '../src/walls.js';
 
 const walls = (...lines) => lines.map(([x1, z1, x2, z2], i) => ({ id: `w${i + 1}`, a: { x: x1, z: z1 }, b: { x: x2, z: z2 } }));
 const opening = (id, wallId, offset, type = 'door', flip = false) => ({ id, wallId, type, offset, flip });
@@ -199,4 +199,22 @@ test('messy drawings settle, with every opening in place', () => {
     assert.equal(new Set(ids(result.floor)).size, result.floor.walls.length);
     assert.ok(result.floor.walls.every((w) => wallLength(w) > 0.0999));
   }
+});
+test('walls count as joined exactly when joining them changes nothing', () => {
+  let seed = 11;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  // Right at the distances where joining starts or stops, in millionths of a foot.
+  const nudges = [0, 0, 0, 1, 9_998, 9_999, 10_000, 10_001, 10_002, 99_997, 99_998, 99_999, 100_000, 100_001];
+  const value = () => Math.floor(random() * 4) * 5 + nudges[Math.floor(random() * nudges.length)] / 1e6;
+  const counts = { joined: 0, unjoined: 0 };
+  for (let drawing = 0; drawing < 4000; drawing += 1) {
+    const lines = Array.from({ length: 1 + (drawing % 3) }, () => [value(), value(), value(), value()])
+      .map((numbers) => numbers.map((number) => Math.round(number * 1e6) / 1e6));
+    const floor = { walls: walls(...lines), openings: [] };
+    const { floor: after } = connectFloor(floor, 100);
+    const isSame = JSON.stringify(after) === JSON.stringify(floor);
+    assert.equal(isConnected(floor.walls), isSame, JSON.stringify(lines));
+    counts[isSame ? 'joined' : 'unjoined'] += 1;
+  }
+  assert.ok(counts.joined > 500 && counts.unjoined > 500, JSON.stringify(counts));
 });
