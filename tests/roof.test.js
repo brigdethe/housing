@@ -330,8 +330,7 @@ test('200 random houses take every roof', () => {
   const seen = new Set();
   const check = (house) => {
     for (const style of STYLES) {
-      const model = buildHouse(setRoof(house, style));
-      const roof = model.getObjectByName('Roof');
+      const roof = buildRoof(setRoof(house, style));
       const shown = effectiveRoof(setRoof(house, style));
       seen.add(`${style} as ${shown}`);
       assert.equal(Boolean(roof), shown !== 'none');
@@ -341,7 +340,7 @@ test('200 random houses take every roof', () => {
         for (const { array } of Object.values(object.geometry?.attributes ?? {})) assert.ok(array.every(Number.isFinite));
       });
       if (roof && shown === 'flat') for (const { geometry } of meshes(roof)) assertFilled(geometry);
-      disposeModel(model);
+      if (roof) disposeModel(roof);
     }
   };
   for (const { house } of randomHouses(Number(process.env.RANDOM_HOUSES ?? 200))) check(house);

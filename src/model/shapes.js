@@ -8,7 +8,7 @@ import { ink } from './ink.js';
 // outside, then any holes), and a ring is a list of [x, z] pairs.
 
 // Steps and gaps up to this many feet are leftovers from joining, not part of the plan.
-export const HAIRLINE = 0.0001;
+const HAIRLINE = 0.0001;
 // How far filled plans may differ from their true area, in square feet.
 const AREA_SLACK = 0.01;
 // Bends smaller than this (about one degree) get no upright line.
@@ -31,7 +31,7 @@ export function fromRings(multiPolygon) {
 // The corners of a ring as {x, z} points. Joining repeats the first point at the end and
 // can leave hairline steps and gaps where walls meet at odd angles. Those go, because
 // they would draw stray lines and can break the shape builder.
-export function cornersOf(ring) {
+function cornersOf(ring) {
   const corners = ring.map(([x, z]) => ({ x, z }));
   for (let i = 0; i < corners.length && corners.length > 2; ) {
     const before = corners.at(i - 1);

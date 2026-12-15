@@ -1,9 +1,9 @@
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh } from 'three';
 import { SIZES } from '../house.js';
 import { findOutlines } from '../rooms.js';
-import { joinWalls, outerArea } from './building.js';
 import { outlined, white } from './ink.js';
 import { combine, cutHoles, edgesOf, fromRings, planLines, raise, step, strip, unit } from './shapes.js';
+import { joinWalls, outerArea } from './wall-plan.js';
 
 const { wallHeight: WALL, wallThickness: THICK, slab: SLAB } = SIZES;
 // Measured straight up, on flat and sloped roofs alike.

@@ -6,8 +6,9 @@ import { SIZES, createHouse, pointOnWall } from '../src/house.js';
 import { addOpening, addRoom, addStairs, addWall, copyOutsideWalls, flipDoor, rotateStairs } from '../src/edits.js';
 import { nearestOnLine } from '../src/walls.js';
 import { exampleHouse } from '../src/example.js';
-import { buildHouse, disposeModel, fromRings, outerArea, raise, stairFootprint, toRings } from '../src/model/building.js';
+import { buildHouse, disposeModel, fromRings, raise, stairFootprint, toRings } from '../src/model/building.js';
 import { glass, ink, outlined, white } from '../src/model/ink.js';
+import { outerArea } from '../src/model/wall-plan.js';
 import {
   assertFilled, bottom, close, firstHit, isPartOf, meshes, named, p, planAreas, randomHouses, segments, top,
 } from './model-helpers.js';
