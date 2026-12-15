@@ -159,29 +159,29 @@ test('the plan is not mirrored', () => {
   close(heightAt(model, 15, 10), 9);
 });
 
-test('only wall tops use the wall top colour', () => {
+test('only wall tops use the wall top colour of their floor', () => {
   const house = addOpening(copyOutsideWalls(exampleHouse()), 1, 'window', copyOutsideWalls(exampleHouse()).floors[1].walls[0].id, 8);
   const model = buildHouse(house);
-  const { wallTop } = model.userData;
+  const { wallTops } = model.userData;
   const materialOf = (hit) => [hit.object.material].flat()[hit.face.materialIndex];
   const seen = (show, x, z) => {
     const part = buildHouse(house, { show });
     const hit = firstHit(part, [x, 60, z], DOWN);
-    return [materialOf(hit) === part.userData.wallTop, hit.point.y];
+    return [part.userData.wallTops.indexOf(materialOf(hit)), hit.point.y];
   };
-  assert.deepEqual(seen('1', 0, 3), [true, 9]);
-  assert.deepEqual(seen('2', 0, 3), [true, 19]);
+  assert.deepEqual(seen('1', 0, 3), [0, 9]);
+  assert.deepEqual(seen('2', 0, 3), [1, 19]);
   // Above a door the wall carries on at the same height.
-  assert.deepEqual(seen('1', 14, 24), [true, 9]);
-  assert.deepEqual(seen('1', 10, 12), [false, 0]);
+  assert.deepEqual(seen('1', 14, 24), [0, 9]);
+  assert.deepEqual(seen('1', 10, 12), [-1, 0]);
   assert.equal(materialOf(firstHit(model, [3, 4, 40], [0, 0, -1])), white);
   assert.equal(materialOf(firstHit(buildHouse(addWall(createHouse(), 0, p(0, 0), p(10, 0))), [5, -5, 0], [0, 1, 0])), white);
   // Below a window there is a ledge, not a wall top.
   for (const filler of model.userData.fillers) {
     const { max } = new Box3().setFromObject(filler);
-    assert.equal([filler.material].flat().includes(wallTop), max.y === 9 || max.y === 19);
+    assert.equal([filler.material].flat().some((one) => wallTops.includes(one)), max.y === 9 || max.y === 19);
   }
-  assert.notEqual(buildHouse(house).userData.wallTop, wallTop);
+  assert.ok(buildHouse(house).userData.wallTops.every((top) => !wallTops.includes(top)));
 });
 
 test('fillers close the wall above and below openings, without lines', () => {
@@ -329,21 +329,21 @@ test('outlined adds a white surface with black edges', () => {
   assert.equal(ink.color.getHex(), 0x171717);
 });
 
-test('disposing frees geometry and the wall top colour, but not shared colours', () => {
+test('disposing frees geometry and the wall top colours, but not shared colours', () => {
   const model = buildHouse(addStairs(copyOutsideWalls(exampleHouse()), p(10, 12)));
   const geometries = new Set();
   model.traverse((object) => object.geometry && geometries.add(object.geometry));
   const freed = new Set();
   const listen = (item) => item.addEventListener('dispose', () => freed.add(item));
-  [...geometries, model.userData.wallTop, white, ink, glass].forEach(listen);
+  [...geometries, ...model.userData.wallTops, white, ink, glass].forEach(listen);
   disposeModel(model);
-  assert.ok([...geometries, model.userData.wallTop].every((item) => freed.has(item)));
+  assert.ok([...geometries, ...model.userData.wallTops].every((item) => freed.has(item)));
   assert.ok([white, ink, glass].every((item) => !freed.has(item)));
 
   const empty = buildHouse(createHouse());
-  listen(empty.userData.wallTop);
+  empty.userData.wallTops.forEach(listen);
   disposeModel(empty);
-  assert.ok(freed.has(empty.userData.wallTop));
+  assert.ok(empty.userData.wallTops.every((top) => freed.has(top)));
 });
 
 test('when joining fails, walls are drawn one by one', (t) => {

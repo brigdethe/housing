@@ -1,20 +1,10 @@
-const ICONS = {
-  plus: '<path d="M10 4v12M4 10h12"/>',
-  minus: '<path d="M4 10h12"/>',
-  select: '<path d="M5 3l11 6.2-4.9 1.3L8.7 15.5z"/>',
-  wall: '<path d="M4.5 14.5l11-9"/><circle cx="3.5" cy="15.3" r="1.5"/><circle cx="16.5" cy="4.7" r="1.5"/>',
-  room: '<path d="M3.5 4.5h13v11h-13z"/>',
-  door: '<path d="M6 17V3.5h8V17M3 17h14"/><circle cx="11.6" cy="10.4" r=".6"/>',
-  window: '<path d="M4 3.5h12v13H4zM10 3.5v13M4 10h12"/>',
-  stairs: '<path d="M3 16.5h3.6v-3.6h3.6V9.3h3.6V5.7h3.2"/>',
-  erase: '<path d="M8.2 16 3.9 11.7a1.2 1.2 0 0 1 0-1.7l6.2-6.2a1.2 1.2 0 0 1 1.7 0l4.3 4.3a1.2 1.2 0 0 1 0 1.7L9.9 16zM7 6.9l6 6M8.2 16H17"/>',
-  flip: '<path d="M10 3v14M7.5 6.5v7L3 13.5zM12.5 6.5v7l4.5 0z"/>',
-  rotate: '<path d="M15.8 11.5a6 6 0 1 1-1.5-5.7L16 7.5M16 3.8v3.7h-3.7"/>',
-  delete: '<path d="M3.5 5.5h13M8 5.5V3.5h4v2M5.5 5.5l.7 11h7.6l.7-11M8.5 8.5v5M11.5 8.5v5"/>',
-  undo: '<path d="M7 4 3.5 7.5 7 11M4 7.5h8a4 4 0 0 1 0 8H8"/>',
-  redo: '<path d="M13 4l3.5 3.5L13 11M16 7.5H8a4 4 0 0 0 0 8h4"/>',
-  fit: '<path d="M4 8V4h4M12 4h4v4M16 12v4h-4M8 16H4v-4"/>',
-};
+import {
+  add, addButton, addGroup, addIconButton, addLabelledButton, describe, handFocus, isBlocked, setBlocked,
+} from './elements.js';
+import { createMenu } from './menu.js';
+import { createMessages } from './messages.js';
+import { effectiveRoof, roofProblem } from './model/roof.js';
+
 // The toolbar's tools, in order, with what an empty canvas says about each. Their names are
 // the ones createTools knows.
 const TOOLS = [
@@ -30,68 +20,90 @@ const TOOLS = [
 const ACTIONS = { flip: 'Flip', rotate: 'Rotate', delete: 'Delete' };
 const PART_ACTIONS = { wall: ['delete'], door: ['flip', 'delete'], window: ['delete'], stairs: ['rotate', 'delete'] };
 const STAIRS_ONLY_BELOW = 'Stairs start on Floor 1';
+const FLOORS = [{ name: '1', label: 'Floor 1' }, { name: '2', label: 'Floor 2' }, { name: 'both', label: 'Both' }];
+const ROOFS = [
+  { name: 'none', label: 'Off' }, { name: 'flat', label: 'Flat' }, { name: 'gable', label: 'Gable' }, { name: 'hip', label: 'Hip' },
+];
+const ROOF_REASONS = { open: 'Close the outside walls first', shape: 'Sloped roofs need a rectangular house' };
+const FILE_ITEMS = [
+  { name: 'new', label: 'New' },
+  { name: 'open', label: 'Open' },
+  {
+    name: 'save', label: 'Save a copy',
+    note: 'Your house is also saved in this browser. Clearing browser data deletes it.',
+  },
+  { name: 'example', label: 'Open an example' },
+];
 // How far each key moves the lift slider.
 const KEY_STEPS = {
   ArrowRight: 0.05, ArrowUp: 0.05, ArrowLeft: -0.05, ArrowDown: -0.05, PageUp: 0.25, PageDown: -0.25,
 };
 
-function add(parent, tag, className, properties = {}) {
-  const element = document.createElement(tag);
-  element.className = className;
-  Object.assign(element, properties);
-  parent.append(element);
-  return element;
-}
-
-const addButton = (parent, className, onclick, properties) =>
-  add(parent, 'button', className, { type: 'button', onclick, ...properties });
-
-const drawIcon = (icon) => `<svg viewBox="0 0 20 20" aria-hidden="true">${ICONS[icon]}</svg>`;
-
-function addIconButton(parent, icon, label, onclick) {
-  const button = addButton(parent, 'icon-button', onclick, { title: label });
-  button.setAttribute('aria-label', label);
-  button.innerHTML = drawIcon(icon);
-  return button;
-}
-
-function addLabelledButton(parent, className, icon, label, onclick) {
-  const button = addButton(parent, className, onclick, { title: label });
-  button.innerHTML = drawIcon(icon);
-  add(button, 'span', 'label', { textContent: label });
-  return button;
-}
-
-function addGroup(parent, className, label) {
-  const group = add(parent, 'div', className);
-  group.setAttribute('role', 'group');
-  group.setAttribute('aria-label', label);
-  return group;
-}
-
-// Call it when a focused control is about to go or stop working. Otherwise the page would
-// lose its place for anyone using the keyboard.
-function handFocus(from, to) {
-  if (from.contains(document.activeElement)) to.focus();
+// What the Roof menu says about a house: which roof is chosen, why some can't be, and a note
+// when the chosen one isn't what shows. `shown` is '1', '2' or 'both' floors.
+export function describeRoof(house, shown) {
+  const { roof } = house;
+  const choices = Object.fromEntries(ROOFS.map(({ name }) =>
+    [name, { reason: ROOF_REASONS[roofProblem(house, name)] ?? null, isChosen: name === roof }]));
+  const effective = effectiveRoof(house);
+  let note = '';
+  if (roof !== 'none') {
+    if (effective === 'none') note = `The ${roof} roof shows once the outside walls are closed.`;
+    else if (shown !== 'both') note = 'The roof shows with both floors.';
+    else if (effective !== roof) note = `Showing a flat roof for now, because a ${roof} roof needs a rectangular house.`;
+  }
+  return { note, choices };
 }
 
 // Builds the page round the canvas.
-export function createUI(app, { onTool, onAction, onUndo, onRedo, onExample, onLift, onAnimate, onZoom, onFit }) {
+export function createUI(app, {
+  onTool, onAction, onUndo, onRedo, onFloor, onRoof, onFile, onExample, onCopyWalls, onLift, onAnimate, onZoom, onFit,
+}) {
   const toolbar = add(app, 'header', 'toolbar');
   add(toolbar, 'h1', 'app-name', { textContent: 'House builder' });
   const drawing = addGroup(toolbar, 'tools', 'Drawing tools');
   const tools = new Map(TOOLS.map(({ name, label }) =>
-    [name, addLabelledButton(drawing, 'tool-button', name, label, () => onTool(name))]));
+    [name, addLabelledButton(drawing, 'tool-button', name, label, (event) => act(event, () => onTool(name)))]));
   const steps = addGroup(toolbar, 'steps', 'History');
   const undo = addIconButton(steps, 'undo', 'Undo', onUndo);
   const redo = addIconButton(steps, 'redo', 'Redo', onRedo);
+  // "Both" and the roof only make sense in 3D. Their space is kept, so lifting moves no button.
+  const choosing = addGroup(toolbar, 'floors', 'Floors');
+  const floors = new Map(FLOORS.map(({ name, label }) =>
+    [name, addButton(choosing, 'floor-button', (event) => act(event, () => onFloor(name)), { textContent: label })]));
+  floors.get('both').classList.add('only-lifted');
+  const roof = createMenu(toolbar, { label: 'Roof', items: ROOFS, isChoice: true, onChoose: onRoof });
+  roof.root.classList.add('only-lifted');
+  createMenu(toolbar, { label: 'File', items: FILE_ITEMS, onChoose: onFile });
 
   const paper = add(app, 'main', 'paper');
   const mount = add(paper, 'div', 'canvas');
 
-  const start = add(paper, 'div', 'start');
+  const top = add(paper, 'div', 'top');
+  const messages = createMessages(top, () => currentTool);
+  const start = add(top, 'div', 'start');
   const hint = add(start, 'p', 'hint');
-  addButton(start, 'start-button', onExample, { textContent: 'Open an example' });
+  const example = addButton(start, 'start-button', onExample, { textContent: 'Open an example' });
+  const copyWalls = addButton(start, 'start-button', onCopyWalls, { textContent: 'Copy outside walls' });
+
+  // Why a greyed-out button can't be used, for screen readers, for a mouse resting on it and,
+  // as a message, for whoever presses it.
+  const reasons = new Map();
+  function setReason(button, reason) {
+    if (!reasons.has(button)) reasons.set(button, { note: add(app, 'p', '', { hidden: true }), title: button.title });
+    const { note, title } = reasons.get(button);
+    // Its message is out of date.
+    if (note.textContent !== (reason ?? '')) messages.hide('reason');
+    note.textContent = reason ?? '';
+    button.title = reason ?? title;
+    setBlocked(button, reason !== null);
+    if (reason) describe(button, note);
+    else button.removeAttribute('aria-describedby');
+  }
+  function act({ currentTarget }, run) {
+    if (isBlocked(currentTarget)) messages.show('reason', currentTarget.title, { isBrief: true });
+    else run();
+  }
 
   const lifting = addGroup(paper, 'panel lift', 'Lift');
   const flat = addButton(lifting, 'text-button', () => onAnimate(0), { textContent: 'Flat' });
@@ -126,7 +138,12 @@ export function createUI(app, { onTool, onAction, onUndo, onRedo, onExample, onL
     slider.setAttribute('aria-valuetext', lift === 0 ? 'Flat' : lift === 1 ? '3D' : `${Math.round(lift * 100)}% lifted`);
     flat.classList.toggle('is-current', lift === 0);
     solid.classList.toggle('is-current', lift === 1);
-    paper.classList.toggle('is-lifted', lift > 0);
+    if (lift === 0) {
+      roof.close();
+      handFocus(roof.root, flat);
+      handFocus(floors.get('both'), [...floors.values()].find((button) => button.getAttribute('aria-pressed') === 'true') ?? flat);
+    }
+    app.classList.toggle('is-lifted', lift > 0);
   }
   showLift(0);
 
@@ -141,7 +158,8 @@ export function createUI(app, { onTool, onAction, onUndo, onRedo, onExample, onL
     mount,
     overlay,
     bar,
-    controls: [lifting, zooming],
+    controls: [lifting, zooming, messages.list],
+    messages,
     showLift,
     showTool(name) {
       for (const [tool, button] of tools) button.setAttribute('aria-pressed', tool === name);
@@ -157,18 +175,27 @@ export function createUI(app, { onTool, onAction, onUndo, onRedo, onExample, onL
       undo.disabled = !canUndo;
       redo.disabled = !canRedo;
     },
-    // The hint and the example, for an empty canvas.
-    showStart(isShown) {
-      if (!isShown) handFocus(start, currentTool);
-      start.hidden = !isShown;
+    // The hint for an empty floor, with the buttons that can fill it.
+    showStart({ isEmpty, hasExample, canCopy }) {
+      if (!isEmpty) handFocus(start, currentTool);
+      if (!hasExample) handFocus(example, currentTool);
+      if (!canCopy) handFocus(copyWalls, currentTool);
+      start.hidden = !isEmpty;
+      example.hidden = !hasExample;
+      copyWalls.hidden = !canCopy;
     },
-    // Stairs can't be placed on Floor 2, and the button says why.
-    showFloor(floor) {
-      const stairs = tools.get('stairs');
-      if (floor > 0) handFocus(stairs, currentTool);
-      stairs.disabled = floor > 0;
-      stairs.title = floor > 0 ? STAIRS_ONLY_BELOW : 'Stairs';
+    // `chosen` is the floor being drawn or, in 3D, what shows: '1', '2' or 'both'. `empty`
+    // lists the floors that can't be shown alone. Stairs can't be placed on Floor 2.
+    showFloors({ chosen, isLifted, isDrawingUpstairs, empty }) {
+      choosing.setAttribute('aria-label', isLifted ? 'Floors to show' : 'Floor to draw');
+      for (const { name, label } of FLOORS) {
+        const button = floors.get(name);
+        button.setAttribute('aria-pressed', name === chosen);
+        setReason(button, isLifted && empty.includes(name) ? `Nothing is drawn on ${label} yet` : null);
+      }
+      setReason(tools.get('stairs'), isDrawingUpstairs ? STAIRS_ONLY_BELOW : null);
     },
+    showRoof: (house, shown) => roof.show(describeRoof(house, shown)),
     // The buttons for a selected part: 'wall', 'door', 'window', 'stairs' or null for nothing.
     showActions(type) {
       if (!type) handFocus(bar, currentTool);
@@ -184,8 +211,7 @@ export function createUI(app, { onTool, onAction, onUndo, onRedo, onExample, onL
     // Replaces the canvas and its controls when nothing can be drawn.
     showProblem(text) {
       paper.replaceChildren();
-      drawing.remove();
-      steps.remove();
+      for (const control of [...toolbar.children].slice(1)) control.remove();
       add(paper, 'p', 'problem', { textContent: text }).setAttribute('role', 'alert');
     },
   };

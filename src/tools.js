@@ -46,7 +46,8 @@ const ACTIONS = {
   delete: removePart,
 };
 
-export function createTools({ view, state, commit, showPreview, showSelection }) {
+// `onDragEnd` runs after every drag, however it ended.
+export function createTools({ view, state, commit, showPreview, showSelection, onDragEnd = () => {} }) {
   // The pointer that is dragging, where it was pressed, its tool and what that tool remembers.
   let drag = null;
   // The pen or mouse that is pressed, even after its drag was cancelled.
@@ -286,6 +287,7 @@ export function createTools({ view, state, commit, showPreview, showSelection })
     const wasDragging = drag !== null;
     drag = null;
     showPreview(null);
+    if (wasDragging) onDragEnd();
     return wasDragging;
   }
 
@@ -297,6 +299,7 @@ export function createTools({ view, state, commit, showPreview, showSelection })
       if (name in tools) view.animateLift(0);
     },
     cancel,
+    get isDragging() { return drag !== null; },
     clearSelection: () => select(null),
 
     // Changes the selection as one of its buttons says. Returns whether it could be used.
@@ -338,9 +341,11 @@ export function createTools({ view, state, commit, showPreview, showSelection })
       const { house, selection } = tool.release(event);
       drag = null;
       commit(house);
-      if (selection !== undefined) select(selection);
+      // Unless the house became another one.
+      if (selection !== undefined && state.house === house) select(selection);
       resting = tool.showsNext ? null : { x: event.clientX, y: event.clientY };
       showHover(event);
+      onDragEnd();
     },
 
     // The browser took the pointer away.

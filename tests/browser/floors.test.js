@@ -1,0 +1,347 @@
+import assert from 'node:assert/strict';
+import { createHouse } from '../../src/house.js';
+import { addOpening, addRoom, addStairs, addWall, copyOutsideWalls, moveWallEnd, setRoof } from '../../src/edits.js';
+import { exampleHouse } from '../../src/example.js';
+import {
+  appTest, button, colourAt, commit, differentPixels, dragPlan, getHouse, menuItem, setLift, settle, toScreen, touchInput, waitForLift,
+} from './helpers.js';
+
+const INK = [0x17, 0x17, 0x17];
+const GUIDE = [0xd9, 0xdc, 0xdf];
+const OPEN = 'Close the outside walls first';
+const SHAPE = 'Sloped roofs need a rectangular house';
+const STAIRS = 'Stairs start on Floor 1';
+const FLAT_FLOORS = ['Floor 1', 'Floor 2'];
+const ALL_FLOORS = [...FLAT_FLOORS, 'Both'];
+const TOUCH = { viewport: { width: 820, height: 1180 }, touch: true };
+const p = (x, z) => ({ x, z });
+const choose = (page, name) => button(page, name).click();
+const lShape = () => addRoom(addRoom(createHouse(), 0, p(0, 0), p(20, 10)), 0, p(0, 10), p(8, 24));
+const twoFloors = () => copyOutsideWalls(exampleHouse());
+const withoutFloor = (house, floor) => ({ ...house, floors: house.floors.map((data, i) => (i === floor ? { walls: [], openings: [] } : data)) });
+const viewNow = (page) => page.evaluate(() => {
+  const { view } = window.houseBuilder;
+  return [view.planToScreen({ x: 0, z: 0 }), view.planToScreen({ x: 36, z: 24 }), view.pixelsPerFoot];
+});
+// The floor buttons that are on, of those that show.
+const chosen = async (page) => {
+  const on = [];
+  for (const name of ALL_FLOORS) {
+    const one = button(page, name);
+    if (await one.isVisible() && await one.getAttribute('aria-pressed') === 'true') on.push(name);
+  }
+  return on;
+};
+async function lift(page) {
+  await choose(page, '3D');
+  await waitForLift(page, 1);
+}
+async function lower(page) {
+  await choose(page, 'Flat');
+  await waitForLift(page, 0);
+}
+async function chooseRoof(page, name) {
+  await choose(page, 'Roof');
+  await menuItem(page, name).click();
+  await settle(page);
+}
+const shot = (page) => page.locator('canvas').screenshot();
+
+appTest('Copy outside walls fills Floor 2 in one step, over a grey Floor 1', {}, async (page) => {
+  const copy = button(page, 'Copy outside walls');
+  assert.equal(await copy.isVisible(), false, 'not on Floor 1');
+  await choose(page, 'Floor 2');
+  assert.deepEqual(await chosen(page), ['Floor 2']);
+  await settle(page);
+  assert.deepEqual(await colourAt(page, await toScreen(page, p(20, 10))), GUIDE);
+  const before = await getHouse(page);
+  await copy.click();
+  const { floors } = await getHouse(page);
+  assert.deepEqual([floors[1].walls.length, floors[1].openings.length], [4, 0]);
+  assert.equal(await copy.isVisible(), false);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Wall', 'the focus moves to the tool');
+  await settle(page);
+  assert.deepEqual(await colourAt(page, await toScreen(page, p(20, 10))), GUIDE);
+  assert.deepEqual(await colourAt(page, await toScreen(page, p(36, 10))), INK);
+  await choose(page, 'Undo');
+  assert.deepEqual(await getHouse(page), before);
+  assert.equal(await copy.isVisible(), true);
+  assert.equal(await button(page, 'Undo').isEnabled(), false);
+
+  // Drawing a wall there also ends the offer.
+  await dragPlan(page, p(5, 5), p(15, 5));
+  assert.equal((await getHouse(page)).floors[1].walls.length, 1);
+  assert.equal(await copy.isVisible(), false);
+});
+
+appTest('Copy outside walls needs closed outside walls', { house: addWall(createHouse(), 0, p(0, 0), p(9, 0)) }, async (page) => {
+  await choose(page, 'Floor 2');
+  assert.equal(await button(page, 'Copy outside walls').isVisible(), false);
+  assert.equal(await page.getByText('Drag to draw a wall').isVisible(), true);
+});
+
+appTest('switching floors keeps the view and the tool, except for Stairs', {}, async (page) => {
+  await choose(page, 'Room');
+  await page.evaluate(() => { window.houseBuilder.view.zoomAt(1.7, 300, 300); window.houseBuilder.view.panBy(40, 25); });
+  const before = await viewNow(page);
+  for (const name of ['Floor 2', 'Floor 1']) {
+    await choose(page, name);
+    await settle(page);
+    assert.deepEqual(await viewNow(page), before, name);
+    assert.equal(await button(page, 'Room').getAttribute('aria-pressed'), 'true');
+  }
+  await choose(page, 'Stairs');
+  await choose(page, 'Floor 2');
+  assert.equal(await button(page, 'Wall').getAttribute('aria-pressed'), 'true');
+});
+
+appTest('Stairs on Floor 2 say why they cannot be used, by keyboard and by touch', { house: twoFloors(), ...TOUCH }, async (page) => {
+  await button(page, 'Floor 2').tap();
+  const stairs = button(page, 'Stairs');
+  assert.equal(await stairs.getAttribute('aria-disabled'), 'true');
+  assert.equal(await stairs.evaluate((one) => document.getElementById(one.getAttribute('aria-describedby')).textContent), STAIRS);
+  const notice = page.getByRole('status').getByText(STAIRS);
+  await stairs.focus();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent.includes('Stairs')), true, 'the keyboard reaches it');
+  await page.keyboard.press('Enter');
+  assert.equal(await notice.isVisible(), true);
+  await button(page, 'Close message').tap();
+  assert.equal(await notice.count(), 0);
+  const { x, y, width, height } = await stairs.boundingBox();
+  const touch = await touchInput(page);
+  await touch('touchStart', [x + width / 2, y + height / 2]);
+  await touch('touchEnd');
+  await notice.waitFor();
+  assert.equal(await button(page, 'Wall').getAttribute('aria-pressed'), 'true', 'the tool is still the same');
+  // It goes on its own, or when it no longer holds.
+  await button(page, 'Floor 1').tap();
+  assert.equal(await notice.count(), 0);
+  assert.equal(await stairs.getAttribute('aria-disabled'), null);
+});
+
+appTest('undo and redo go to the floor they change', { house: exampleHouse() }, async (page) => {
+  await dragPlan(page, p(5, 5), p(15, 5));
+  await choose(page, 'Floor 2');
+  await choose(page, 'Copy outside walls');
+  await choose(page, 'Floor 1');
+  await choose(page, 'Undo');
+  assert.equal((await getHouse(page)).floors[1].walls.length, 0);
+  assert.deepEqual(await chosen(page), ['Floor 2'], 'where the walls went away');
+  await choose(page, 'Undo');
+  assert.deepEqual(await chosen(page), ['Floor 1']);
+  await choose(page, 'Redo');
+  assert.deepEqual(await chosen(page), ['Floor 1'], 'it stays where the change shows');
+  await choose(page, 'Redo');
+  assert.deepEqual(await chosen(page), ['Floor 2']);
+  // Stairs belong to Floor 1.
+  await choose(page, 'Floor 1');
+  await commit(page, addStairs(await getHouse(page), p(10, 12)));
+  await choose(page, 'Floor 2');
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await chosen(page), ['Floor 1']);
+});
+
+appTest('undoing a roof while flat says what changed', {}, async (page) => {
+  await lift(page);
+  await chooseRoof(page, 'Gable');
+  await lower(page);
+  await choose(page, 'Undo');
+  assert.equal((await getHouse(page)).roof, 'none');
+  assert.equal(await page.getByRole('status').getByText('The roof is now off.').isVisible(), true);
+  await choose(page, 'Redo');
+  assert.equal(await page.getByRole('status').getByText('The roof is now a gable roof.').isVisible(), true);
+});
+
+appTest('in 3D each floor shows alone, without moving the view or changing the house', { house: twoFloors(), reducedMotion: true }, async (page) => {
+  let house = twoFloors();
+  house = addOpening(house, 1, 'window', house.floors[1].walls[0].id, 8);
+  await commit(page, house);
+  await lift(page);
+  assert.deepEqual(await chosen(page), ['Both']);
+  const both = await shot(page);
+  const before = await viewNow(page);
+  const shots = {};
+  for (const name of FLAT_FLOORS) {
+    await choose(page, name);
+    await settle(page);
+    assert.deepEqual(await chosen(page), [name]);
+    assert.deepEqual(await viewNow(page), before, name);
+    assert.deepEqual(await getHouse(page), house);
+    shots[name] = await shot(page);
+  }
+  assert.equal(await button(page, 'Undo').isEnabled(), true, 'only the commit above');
+  assert.ok(await differentPixels(page, shots['Floor 1'], both) > 5000);
+  // Each looks like a house that only has that floor.
+  for (const [i, name] of FLAT_FLOORS.entries()) {
+    await choose(page, 'Both');
+    await commit(page, withoutFloor(house, 1 - i));
+    assert.deepEqual(await viewNow(page), before);
+    assert.ok(await differentPixels(page, shots[name], await shot(page)) < 60, `only ${name}`);
+  }
+  await commit(page, house);
+  await settle(page);
+  assert.ok(await differentPixels(page, await shot(page), both) < 60);
+});
+
+appTest('stairs show with Floor 1 and not with Floor 2', { house: twoFloors(), reducedMotion: true }, async (page) => {
+  const seen = {};
+  await lift(page);
+  for (const [key, house] of [['without', twoFloors()], ['with', addStairs(twoFloors(), p(10, 12))]]) {
+    await commit(page, house);
+    await choose(page, 'Floor 1');
+    await settle(page);
+    seen[key] = await shot(page);
+    await choose(page, 'Both');
+  }
+  assert.ok(await differentPixels(page, seen.with, seen.without) > 500);
+  // Alone, Floor 2 only has the hole: nothing shows below its slab.
+  await choose(page, 'Floor 2');
+  await settle(page);
+  const names = await page.evaluate(() => window.houseBuilder.shownParts);
+  assert.deepEqual(names, ['Floor 2']);
+});
+
+appTest('lifting starts with both floors, and lowering returns to the floor being drawn', { house: twoFloors(), reducedMotion: true }, async (page) => {
+  await choose(page, 'Floor 2');
+  await lift(page);
+  assert.deepEqual(await chosen(page), ['Both']);
+  await choose(page, 'Floor 1');
+  await lower(page);
+  assert.deepEqual(await chosen(page), ['Floor 2']);
+  assert.equal(await button(page, 'Both').isVisible(), false);
+  await lift(page);
+  assert.deepEqual(await chosen(page), ['Both']);
+  // A focused control that goes hands the keyboard on.
+  await button(page, 'Both').focus();
+  await page.evaluate(() => window.houseBuilder.view.setLift(0));
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Floor 2');
+});
+
+appTest('an empty floor cannot be shown alone, and says why', { reducedMotion: true }, async (page) => {
+  await lift(page);
+  const second = button(page, 'Floor 2');
+  assert.equal(await second.getAttribute('aria-disabled'), 'true');
+  await second.focus();
+  await page.keyboard.press('Space');
+  assert.equal(await page.getByRole('status').getByText('Nothing is drawn on Floor 2 yet').isVisible(), true);
+  assert.deepEqual(await chosen(page), ['Both']);
+  await lower(page);
+  assert.equal(await second.getAttribute('aria-disabled'), null, 'flat, it can be drawn on');
+
+  await choose(page, 'Floor 2');
+  await choose(page, 'Copy outside walls');
+  await lift(page);
+  await choose(page, 'Floor 2');
+  assert.deepEqual(await chosen(page), ['Floor 2']);
+  await choose(page, 'Undo');
+  assert.deepEqual(await chosen(page), ['Both'], 'never a blank canvas');
+});
+
+appTest('undo in 3D shows what it changed', { house: twoFloors(), reducedMotion: true }, async (page) => {
+  await commit(page, addWall(await getHouse(page), 1, p(5, 5), p(15, 5)));
+  await lift(page);
+  await choose(page, 'Floor 1');
+  await choose(page, 'Undo');
+  assert.deepEqual(await chosen(page), ['Both']);
+  await chooseRoof(page, 'Hip');
+  await choose(page, 'Floor 1');
+  await choose(page, 'Undo');
+  assert.equal((await getHouse(page)).roof, 'none');
+  assert.deepEqual(await chosen(page), ['Both']);
+});
+
+appTest('the roof goes on, steps aside for one floor and comes back with Both', { house: twoFloors(), reducedMotion: true }, async (page) => {
+  assert.equal(await button(page, 'Roof').isVisible(), false, 'not while flat');
+  await lift(page);
+  const bare = await shot(page);
+  await chooseRoof(page, 'Gable');
+  assert.equal((await getHouse(page)).roof, 'gable');
+  const before = await viewNow(page);
+  const roofed = await shot(page);
+  assert.ok(await differentPixels(page, bare, roofed) > 5000);
+  await choose(page, 'Floor 2');
+  await settle(page);
+  assert.equal((await getHouse(page)).roof, 'gable', 'it is still on');
+  assert.deepEqual(await page.evaluate(() => window.houseBuilder.shownParts), ['Floor 2']);
+  await choose(page, 'Roof');
+  assert.equal(await page.getByText('The roof shows with both floors.').isVisible(), true);
+  await page.keyboard.press('Escape');
+  await choose(page, 'Both');
+  await settle(page);
+  assert.equal(await differentPixels(page, await shot(page), roofed), 0);
+  assert.deepEqual(await viewNow(page), before);
+
+  // Choosing a roof shows it.
+  await choose(page, 'Floor 1');
+  await chooseRoof(page, 'Hip');
+  assert.deepEqual(await chosen(page), ['Both']);
+  await choose(page, 'Undo');
+  await settle(page);
+  assert.equal(await differentPixels(page, await shot(page), roofed), 0, 'undo shows in 3D');
+});
+
+appTest('roofs that do not fit are greyed out with the reason', { house: lShape(), reducedMotion: true }, async (page) => {
+  const reasonOf = (name) => menuItem(page, name).evaluate((item) => {
+    const id = item.getAttribute('aria-describedby');
+    return item.ariaDisabled === 'true' ? document.getElementById(id).textContent : null;
+  });
+  const reasons = async () => Promise.all(['Off', 'Flat', 'Gable', 'Hip'].map(reasonOf));
+  await lift(page);
+  await choose(page, 'Roof');
+  assert.deepEqual(await reasons(), [null, null, SHAPE, SHAPE]);
+  assert.equal(await page.getByText(SHAPE).first().isVisible(), true);
+  await menuItem(page, 'Gable').click({ force: true });
+  assert.equal((await getHouse(page)).roof, 'none');
+  assert.equal(await menuItem(page, 'Gable').isVisible(), true, 'the menu stays open');
+  await page.keyboard.press('Escape');
+
+  await commit(page, addWall(createHouse(), 0, p(0, 0), p(9, 0)));
+  await choose(page, 'Roof');
+  assert.deepEqual(await reasons(), [null, OPEN, OPEN, OPEN]);
+  await page.keyboard.press('Escape');
+
+  await commit(page, exampleHouse());
+  await choose(page, 'Roof');
+  assert.deepEqual(await reasons(), [null, null, null, null]);
+  await menuItem(page, 'Gable').click();
+
+  // Reshaped, the house shows a flat roof, but the choice is kept.
+  await commit(page, moveWallEnd(await getHouse(page), 0, p(0, 0), p(-6, -4)));
+  await choose(page, 'Roof');
+  assert.equal(await menuItem(page, 'Gable').getAttribute('aria-checked'), 'true');
+  assert.equal(await reasonOf('Gable'), SHAPE);
+  assert.equal(await page.getByText('Showing a flat roof for now, because a gable roof needs a rectangular house.').isVisible(), true);
+  await page.keyboard.press('Escape');
+  await choose(page, 'Undo');
+  await choose(page, 'Roof');
+  assert.equal(await page.getByText('Showing a flat roof').isVisible(), false);
+});
+
+appTest('lifting while Floor 2 is drawn never darkens the paper', { house: addRoom(exampleHouse(), 1, p(0, 0), p(10, 24)) }, async (page) => {
+  await choose(page, 'Floor 2');
+  const points = { 'the guide': p(30, 12), 'a wall': p(10, 14) };
+  const last = {};
+  for (const at of [0, 0.02, 0.05, 0.08, 0.12, 0.16, 0.2, 0.25]) {
+    await setLift(page, at);
+    // Walls rise, so what was drawn on the ground is looked for where the wall's top went.
+    const scale = await page.evaluate(() => window.houseBuilder.view.pixelsPerFoot);
+    for (const [name, point] of Object.entries(points)) {
+      const height = name === 'the guide' ? 9 : 19;
+      const { x, y } = await toScreen(page, point);
+      const [red] = await colourAt(page, { x, y: y - height * at * Math.sin((at * 55 * Math.PI) / 180) * scale });
+      assert.ok(red >= (last[name] ?? 0) - 1, `${name} at ${at}: ${red} after ${last[name]}`);
+      last[name] = red;
+    }
+  }
+  assert.deepEqual(last, { 'the guide': 255, 'a wall': 255 });
+});
+appTest('lifting while Floor 1 is drawn, Floor 2 does not flash over it', { house: addRoom(exampleHouse(), 1, p(4, 4), p(16, 20)) }, async (page) => {
+  // The middle of a Floor 2 wall, where Floor 1 has nothing.
+  for (const at of [0.05, 0.1, 0.15]) {
+    await setLift(page, at);
+    const scale = await page.evaluate(() => window.houseBuilder.view.pixelsPerFoot);
+    const { x, y } = await toScreen(page, p(16, 10.25));
+    const [red] = await colourAt(page, { x, y: y - 19 * at * Math.sin((at * 55 * Math.PI) / 180) * scale });
+    assert.ok(red > 240, `${red} at ${at}`);
+  }
+});

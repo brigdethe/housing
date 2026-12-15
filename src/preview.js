@@ -343,7 +343,7 @@ export function createPreview(view, { overlay, bar, controls }) {
       const boxes = controls.map((control) => {
         const box = control.getBoundingClientRect();
         return { x: box.x - left + box.width / 2, y: box.y - top + box.height / 2, width: box.width, height: box.height };
-      });
+      }).filter(({ width: wide }) => wide > 0);
       const { from, to, half } = selection.strip;
       const { x, y } = barPlace({ from: onCanvas(from), to: onCanvas(to), half: half * scale }, size, { width, height }, boxes);
       // Whole pixels keep the text sharp.

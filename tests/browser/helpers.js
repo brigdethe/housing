@@ -127,3 +127,23 @@ export async function penInput(page) {
     type, x, y, pointerType: 'pen', button: isDown || type === 'mouseReleased' ? 'left' : 'none', buttons: isDown ? 1 : 0, clickCount: 1,
   });
 }
+
+export const button = (page, name) => page.getByRole('button', { name, exact: true });
+// An entry of the menu that is open.
+export const menuItem = (page, name) => page.locator('[role^="menuitem"]:visible').and(page.getByLabel(name, { exact: true }));
+export const setLift = (page, lift) => page.evaluate((to) => window.houseBuilder.view.setLift(to), lift).then(() => settle(page));
+export const commit = (page, house) => page.evaluate((next) => window.houseBuilder.commit(next), house).then(() => settle(page));
+
+// How many pixels of two screenshots of the same size are clearly different.
+export const differentPixels = (page, ...shots) => page.evaluate(async (both) => {
+  const [one, two] = await Promise.all(both.map(async (data) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const paint = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    paint.drawImage(image, 0, 0);
+    return paint.getImageData(0, 0, image.width, image.height).data;
+  }));
+  if (one.length !== two.length) return Infinity;
+  let count = 0;
+  for (let i = 0; i < one.length; i += 4) if (Math.abs(one[i] - two[i]) > 40) count += 1;
+  return count;
+}, shots.map((shot) => shot.toString('base64')));

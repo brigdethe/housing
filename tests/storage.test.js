@@ -273,3 +273,34 @@ test('autosave treats another version as a problem', () => {
   assert.deepEqual(createAutosave(store).load(), { house: null, problem: true });
   assert.equal(store.getItem(KEY), '{"version":2}');
 });
+
+test('autosave tells blocked storage from a damaged house', () => {
+  const blocked = createAutosave(throwingStorage);
+  blocked.load();
+  assert.equal(blocked.isBlocked, true);
+  const damaged = createAutosave(fakeStorage({ [KEY]: '{oops' }));
+  damaged.load();
+  assert.equal(damaged.isBlocked, false);
+});
+
+test('a house another tab saved is handed over once', () => {
+  const store = fakeStorage({});
+  const [here, there] = [createAutosave(store), createAutosave(store)];
+  here.load();
+  assert.equal(here.readNewer(), null);
+  there.save(exampleHouse());
+  assert.deepEqual(here.readNewer(), exampleHouse());
+  assert.equal(here.readNewer(), null);
+  here.save(createHouse());
+  assert.equal(here.readNewer(), null, 'its own save is not newer');
+  assert.deepEqual(there.readNewer(), createHouse());
+
+  // Text that can't be read, cleared storage and blocked storage are all ignored.
+  store.setItem(KEY, '{oops');
+  assert.equal(here.readNewer(), null);
+  assert.equal(createAutosave(fakeStorage({})).readNewer(), null);
+  assert.equal(createAutosave(throwingStorage).readNewer(), null);
+  const untouched = createAutosave(fakeStorage({ [KEY]: '{oops' }));
+  untouched.load();
+  assert.equal(untouched.readNewer(), null);
+});

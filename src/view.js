@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { LIMITS } from './house.js';
-import { disposeModel } from './model/building.js';
+import { disposeModel, isPartShown } from './model/building.js';
 import { disposePlanMarks } from './plan-marks.js';
 
 // One scene and one camera show both the flat drawing and the 3D house. `lift` runs from
@@ -23,7 +23,9 @@ const TURN_PER_PIXEL = 0.4 * DEGREE;
 const LIFT_MS = 700;
 // By this lift the drawing has given way to the house. The wall tops turn white on the way.
 const FADE = 0.25;
-const INK = 0x17 / 255;
+// How light the top of a wall starts: on the floor being drawn, on Floor 1 as its guide and on
+// Floor 2, which doesn't show in the drawing of Floor 1.
+const [INK, GUIDE, HIDDEN] = [0x17 / 255, 0xd9 / 255, 1];
 
 const LARGEST_SCALE = 200;
 const LARGEST_FIT = 60;
@@ -200,7 +202,9 @@ export function createView(mount, { onLift, onDraw } = {}) {
   let model = null;
   let marks = null;
   let preview = null;
-  let floorName = 'Floor 1';
+  // The floor that is drawn flat, and what shows in 3D: '1', '2' or 'both'.
+  let floor = 0;
+  let shown = 'both';
   let bounds = null;
   let lift = 0;
   let angles = START;
@@ -301,7 +305,7 @@ export function createView(mount, { onLift, onDraw } = {}) {
     if (marks) marks.visible = isDrawing;
     if (preview) preview.visible = isDrawing;
     for (const part of model?.children ?? []) {
-      part.visible = !isDrawing || part.name === floorName;
+      part.visible = isDrawing ? part.name === `Floor ${floor + 1}` : isPartShown(part.name, shown);
       for (const child of part.children) child.visible = !isDrawing || (child.name === 'Walls' && !marks?.userData.hasWalls);
     }
     renderer.setRenderTarget(target);
@@ -314,8 +318,10 @@ export function createView(mount, { onLift, onDraw } = {}) {
     matchSize();
     placeCamera();
     const risen = smooth(Math.min(1, lift / FADE));
-    const grey = mix(INK, 1, risen);
-    model?.userData.wallTop.color.copy(new Color().setRGB(grey, grey, grey, SRGBColorSpace));
+    model?.userData.wallTops.forEach((top, level) => {
+      const grey = mix(level === floor ? INK : level < floor ? GUIDE : HIDDEN, 1, risen);
+      top.color.copy(new Color().setRGB(grey, grey, grey, SRGBColorSpace));
+    });
 
     // The first house is drawn every way once, so the first lift doesn't wait for the graphics card.
     const isFirst = !isWarm && bounds !== null;
@@ -388,9 +394,12 @@ export function createView(mount, { onLift, onDraw } = {}) {
       render();
     },
 
-    // `group` is from buildHouse, showing both floors. Flat, only the walls of `floor` are drawn.
-    setModel(group, { floor = 0 } = {}) {
-      floorName = `Floor ${floor + 1}`;
+    // `group` is from buildHouse, with both floors. Flat, only the walls of `floor` are drawn.
+    // In 3D `show` says what is seen: '1', '2' or 'both' floors. The view stays where it is, as
+    // if all of the house showed. Giving the same group again only changes what shows.
+    setModel(group, { floor: drawnFloor = 0, show = 'both' } = {}) {
+      floor = drawnFloor;
+      shown = show;
       if (group !== model) {
         if (model) {
           stage.remove(model);

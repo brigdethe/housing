@@ -5,7 +5,7 @@ import { connectFloor } from '../src/walls.js';
 import { findOutlines, findRooms } from '../src/rooms.js';
 import { exampleHouse } from '../src/example.js';
 import {
-  addOpening, addRoom, addStairs, addWall, copyOutsideWalls, flipDoor, moveOpening, moveStairs, moveWall,
+  addOpening, addRoom, addStairs, addWall, changedParts, copyOutsideWalls, flipDoor, moveOpening, moveStairs, moveWall,
   moveWallEnd, removePart, rotateStairs, setRoof,
 } from '../src/edits.js';
 
@@ -461,4 +461,16 @@ test('two flights never share a place and turn', () => {
   // With every turn taken there is nothing to turn to.
   const full = { ...house, stairs: [0, 1, 2, 3].map((turn) => ({ id: `s${turn + 1}`, x: 0, z: 0, turn })) };
   assert.equal(rotateStairs(full, 's2'), full);
+});
+
+test('two houses are compared floor by floor, whoever made them', () => {
+  const house = copyOutsideWalls(exampleHouse());
+  const none = { floors: [false, false], roof: false };
+  assert.deepEqual(changedParts(house, house), none);
+  assert.deepEqual(changedParts(house, JSON.parse(JSON.stringify(house))), none);
+  assert.deepEqual(changedParts(house, addWall(house, 1, p(5, 5), p(9, 5))), { ...none, floors: [false, true] });
+  assert.deepEqual(changedParts(house, addWall(house, 0, p(5, 5), p(9, 5))), { ...none, floors: [true, false] });
+  // Stairs belong to Floor 1.
+  assert.deepEqual(changedParts(house, addStairs(house, p(5, 5))), { ...none, floors: [true, false] });
+  assert.deepEqual(changedParts(house, setRoof(house, 'hip')), { ...none, roof: true });
 });

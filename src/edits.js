@@ -20,6 +20,13 @@ function sameData(p, q) {
   return keys.length === Object.keys(q).length && keys.every((key) => sameData(p[key], q[key]));
 }
 
+// Which floors differ between two houses, and whether the roof does. Stairs belong to Floor 1.
+export function changedParts(before, after) {
+  const floors = after.floors.map((floor, i) => !sameData(before.floors[i], floor));
+  if (!sameData(before.stairs, after.stairs)) floors[0] = true;
+  return { floors, roof: before.roof !== after.roof };
+}
+
 // False for anything that isn't a number, too.
 const isInReach = ({ x, z }) => Math.abs(x) <= LIMITS.reach && Math.abs(z) <= LIMITS.reach;
 const isFull = ({ walls, openings }) => walls.length > LIMITS.walls || openings.length > LIMITS.openings;

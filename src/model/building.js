@@ -24,22 +24,23 @@ function addSlab(group, area, holes, from, to) {
   group.add(planLines(slab, from, to, { drawn: edgesOf(area) }));
 }
 
-function buildFloor(data, level, stairs, shared) {
+function buildFloor(data, level, stairs, { wallTops, fillers }) {
   const group = new Group();
   group.name = `Floor ${level + 1}`;
   if (data.walls.length === 0) return group;
 
   const base = level * UPPER;
+  const wallTop = wallTops[level];
   const holes = level === 0 ? [] : stairs.map((s) => toRings(stairFootprint(s)));
   addSlab(group, outerArea(data.walls), holes, base - (level === 0 ? GROUND : SLAB), base);
 
   const { whole, cut } = joinWalls(data);
-  const walls = new Mesh(raise(fromRings(cut), base, base + WALL), [shared.wallTop, white]);
+  const walls = new Mesh(raise(fromRings(cut), base, base + WALL), [wallTop, white]);
   walls.name = 'Walls';
   group.add(walls);
   group.add(planLines(whole, base, base + WALL));
   for (const opening of data.openings) {
-    addOpeningParts(group, data.walls.find((w) => w.id === opening.wallId), opening, base, shared);
+    addOpeningParts(group, data.walls.find((w) => w.id === opening.wallId), opening, base, { wallTop, fillers });
   }
   return group;
 }
@@ -61,27 +62,32 @@ function stairGeometry(stairs) {
   return new ExtrudeGeometry(new Shape(points), { depth: STAIRS.width, bevelEnabled: false }).applyMatrix4(placed);
 }
 
-// `show` is '1', '2' or 'both'. The view recolours userData.wallTop and, when flat, shows
-// only the parts named Walls.
+// What shows with only one of the floors. Stairs belong to Floor 1, and the roof needs both.
+const SHOWN_ALONE = { 1: ['Floor 1', 'Stairs'], 2: ['Floor 2'] };
+// Whether the part of the model called `name` shows when `show` is '1', '2' or 'both'.
+export const isPartShown = (name, show) => show === 'both' || SHOWN_ALONE[show].includes(name);
+
+// `show` is '1', '2' or 'both'. The view recolours userData.wallTops, one for each floor, and,
+// when flat, shows only the parts named Walls.
 export function buildHouse(house, { show = 'both' } = {}) {
   const model = new Group();
-  model.userData = { wallTop: surface(0xffffff), fillers: [] };
+  model.userData = { wallTops: house.floors.map(() => surface(0xffffff)), fillers: [] };
   house.floors.forEach((data, level) => {
-    if (show === 'both' || show === `${level + 1}`) model.add(buildFloor(data, level, house.stairs, model.userData));
+    if (isPartShown(`Floor ${level + 1}`, show)) model.add(buildFloor(data, level, house.stairs, model.userData));
   });
-  if (show !== '2') {
+  if (isPartShown('Stairs', show)) {
     const flights = new Group();
     flights.name = 'Stairs';
     for (const stairs of house.stairs) outlined(flights, stairGeometry(stairs));
     model.add(flights);
   }
-  const roof = show === 'both' ? buildRoof(house) : null;
+  const roof = isPartShown('Roof', show) ? buildRoof(house) : null;
   if (roof) model.add(roof);
   return model;
 }
 
 export function disposeModel(group) {
-  const materials = new Set([group.userData.wallTop]);
+  const materials = new Set(group.userData.wallTops);
   group.traverse((object) => {
     object.geometry?.dispose();
     for (const material of [object.material].flat()) materials.add(material);

@@ -45,7 +45,7 @@ appTest('3D and Flat lift and lower the house', {}, async (page) => {
 
 appTest('reduced motion switches at once', { reducedMotion: true }, async (page) => {
   const liftAfter = (name) => page.evaluate((text) => {
-    [...document.querySelectorAll('button')].find((element) => element.textContent === text).click();
+    [...document.querySelectorAll('.lift button')].find((element) => element.textContent === text).click();
     return window.houseBuilder.lift;
   }, name);
   assert.equal(await liftAfter('3D'), 1);
@@ -543,8 +543,8 @@ appTest('wall tops turn from black to white by a quarter of the lift', {}, async
 });
 
 appTest('every control is named and large enough to touch', { viewport: { width: 375, height: 812 }, touch: true }, async (page) => {
-  const controls = await page.locator('button:visible, input').all();
-  assert.equal(controls.length, 15);
+  const controls = await page.locator('button:visible, input[type="range"]').all();
+  assert.equal(controls.length, 18);
   const boxes = [];
   for (const control of controls) {
     const box = await control.boundingBox();

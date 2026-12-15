@@ -333,7 +333,7 @@ appTest('on Floor 2 stairs show as an outline and cannot be placed', { house: co
   assert.equal(await stairs.isDisabled(), true);
   assert.equal(await stairs.getAttribute('title'), 'Stairs start on Floor 1');
   assert.equal(await button(page, 'Wall').getAttribute('aria-pressed'), 'true');
-  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Wall', 'the focus moves along');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Stairs', 'the keyboard keeps its place');
   await choose(page, 'Select');
   await clickPlan(page, p(16, 8));
   assert.equal(await selection(page), null, 'they belong to Floor 1');

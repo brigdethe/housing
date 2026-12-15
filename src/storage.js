@@ -6,7 +6,8 @@ import { LIMITS, findOpeningSlot, wallLength } from './house.js';
 
 const KEY = 'house-builder:current';
 const MESSAGE = "This file isn't a house this page can open.";
-const MAX_TEXT = 5 * 1024 * 1024;
+// The longest house file, in characters.
+export const MAX_TEXT = 5 * 1024 * 1024;
 const MAX_ID_LENGTH = 40;
 const SHORTEST_WALL = 0.01;
 const SLOT_TOLERANCE = 1e-6;
@@ -126,11 +127,27 @@ function checkOpeningPlaces(wallsById, openings) {
   }
 }
 
+// Keeps the current house in the browser's storage, which the same page in other tabs shares.
 export function createAutosave(storage) {
+  // The stored text this tab read or wrote last. Any other text is from another tab.
+  let known = null;
+  let isBlocked = false;
   return {
+    // Whether the storage couldn't even be read. Then `load` reports a problem, but no house
+    // was damaged.
+    get isBlocked() {
+      return isBlocked;
+    },
     load() {
+      let text;
       try {
-        const text = storage.getItem(KEY);
+        text = storage.getItem(KEY);
+      } catch {
+        isBlocked = true;
+        return { house: null, problem: true };
+      }
+      known = text;
+      try {
         if (text === null || text === undefined) return { house: null, problem: false };
         return { house: parseHouse(text), problem: false };
       } catch {
@@ -139,10 +156,24 @@ export function createAutosave(storage) {
     },
     save(house) {
       try {
-        storage.setItem(KEY, serializeHouse(house));
+        const text = serializeHouse(house);
+        storage.setItem(KEY, text);
+        known = text;
         return true;
       } catch {
         return false;
+      }
+    },
+    // The house another tab saved since this one last looked, or null. It looks at the storage
+    // itself, because news of several saves can arrive late.
+    readNewer() {
+      try {
+        const text = storage.getItem(KEY);
+        if (text === null || text === known) return null;
+        known = text;
+        return parseHouse(text);
+      } catch {
+        return null;
       }
     },
   };
