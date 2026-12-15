@@ -83,11 +83,11 @@ test('both ends snap to walls that are there', () => {
 
 test('fingers snap from further away than a mouse', () => {
   const house = addWall(createHouse(), 0, p(0, 0), p(0, 12));
-  for (const [pointer, start] of [[{}, p(0.5, 12.5)], [FINGER, p(0, 12)]]) {
+  for (const [pointer, start] of [[{}, p(0, 13)], [FINGER, p(0, 12)]]) {
     const { down, move, seen } = setUp({ house });
-    // About 14 pixels from the wall's end.
-    down(0.5, 12.5, pointer);
-    move(10, 12.5, pointer);
+    // 16 pixels from the wall's end. Any closer, the two walls would look joined.
+    down(0, 12.8, pointer);
+    move(10, 12.8, pointer);
     assert.deepEqual(plain(seen.preview.walls[0][0]), start);
   }
 });

@@ -13,8 +13,8 @@ const markLine = new LineMaterial({ color: 0x171717, linewidth: 2.5, depthTest: 
 const thinLine = new LineMaterial({ color: 0x171717, linewidth: 1, depthTest: false, depthWrite: false });
 const HALF_WALL = SIZES.wallThickness / 2;
 
-// The most walls and lengths one drag shows.
-const PREVIEW_WALLS = 4;
+// The most walls and lengths one drag shows: a room and loose ends that join it.
+const PREVIEW_WALLS = 8;
 const PREVIEW_LENGTHS = 2;
 // Pixels between a wall and its length, between a selected part and its buttons, and between
 // either of those and the edge of the canvas.

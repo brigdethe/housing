@@ -516,6 +516,19 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
   -webkit-user-select: none;
 }
 
+/* Why a start button isn't there. Like the hint, it can lie over the grey walls. */
+.start-note {
+  max-width: calc(100vw - 2 * var(--edge));
+  margin: -6px 0 0;
+  padding: 2px 10px;
+  border-radius: 8px;
+  color: var(--muted);
+  background: var(--paper);
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .start-button {
   padding: 0 18px;
   border: 1px solid var(--line);

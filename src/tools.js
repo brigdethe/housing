@@ -4,7 +4,7 @@ import {
 } from './edits.js';
 import { LIMITS, SIZES, findOpeningSlot, onGrid, pointOnWall, unit, wallLength } from './house.js';
 import { keepPart, pickPart, pickWhole } from './pick.js';
-import { snapPoint } from './snap.js';
+import { looseEndsBeside, snapPoint, snapRoom } from './snap.js';
 import { isSamePoint, nearestOnLine } from './walls.js';
 
 // Turns pointer actions on the canvas into edits. Nothing changes until a drag ends: on the
@@ -23,6 +23,9 @@ import { isSamePoint, nearestOnLine } from './walls.js';
 // How close things snap and how far from a part it can be picked, in screen pixels.
 // Fingers are less exact.
 const REACH = { touch: 18, other: 10 };
+// Snapping never reaches further than this, in feet. Zoomed out, the pixels above would cover
+// several feet, and nothing could be drawn 1 ft from a wall.
+const LONGEST_SNAP = 0.85;
 // Moving less than this is a click.
 const STILL = { touch: 8, other: 4 };
 const MAIN_BUTTON = 0;
@@ -59,6 +62,8 @@ export function createTools({ view, state, commit, showPreview, showSelection, o
   let resting = null;
 
   const wallsHere = () => state.house.floors[state.floor].walls;
+  // Floor 2 also snaps to Floor 1, which shows underneath.
+  const guidesHere = () => (state.floor > 0 ? state.house.floors[0].walls : []);
   const toleranceOf = (event) => reachOf(REACH, event) / view.pixelsPerFoot;
   function pointOf(event) {
     const { x, z } = view.screenToPlan(event.clientX, event.clientY);
@@ -66,28 +71,48 @@ export function createTools({ view, state, commit, showPreview, showSelection, o
   }
 
   // Where a point, by default the event's own, lands on the plan.
-  function land(event, { from = null, raw = pointOf(event), without = [] } = {}) {
-    // Floor 2 also snaps to Floor 1, which shows underneath.
-    const walls = state.house.floors.slice(0, state.floor + 1).flatMap((floor) => floor.walls)
-      .filter((wall) => !without.includes(wall));
-    return snapPoint(raw, walls, { tolerance: toleranceOf(event), from });
+  function land(event, { from = null, starts, raw = pointOf(event), without = [] } = {}) {
+    const walls = wallsHere().filter((wall) => !without.includes(wall));
+    return snapPoint(raw, walls, { tolerance: Math.min(LONGEST_SNAP, toleranceOf(event)), from, starts, guides: guidesHere() });
+  }
+
+  // Moves the loose ends that `lines` would only seem to touch, so that they join them.
+  const joinEnds = (house, lines, walls) => looseEndsBeside(lines, walls)
+    .reduce((next, { from, to }) => moveWallEnd(next, state.floor, from, to), house);
+
+  // The house after an `edit` that takes walls to `lines`, with loose ends beside them joined.
+  // `moving` are the walls it moves.
+  function editWithEnds(lines, edit, moving = []) {
+    const ready = joinEnds(state.house, lines, wallsHere().filter((wall) => !moving.includes(wall)));
+    const house = edit(ready);
+    // Now for the ends of walls that moved, and of pieces that the lines cut off.
+    return house === ready ? state.house : joinEnds(house, lines, house.floors[state.floor].walls);
   }
 
   // Draws from one point to another. `lines` gives the walls `add` would draw, the first
-  // ones being those that show a length.
-  function drawingTool({ add, lines, straightens }) {
-    // Close to where it was pressed, a drag ends where it started, so a click can't join two
-    // things that are near each other.
-    const endOf = (event) => (isStill(event) ? drag.start : land(event, { from: straightens ? drag.start : null }));
+  // ones being those that show a length. `settle` can still move both points.
+  function drawingTool({ add, lines, straightens, settle = (start, at) => [start, at] }) {
+    function place(event) {
+      // Close to where it was pressed, a drag ends where it started, so a click can't join two
+      // things that are near each other.
+      if (isStill(event)) return { at: drag.start, ends: [drag.start, drag.start], walls: [] };
+      const landed = land(event, { from: straightens ? drag.start : null });
+      const ends = settle(drag.start, landed);
+      const isMoved = !isSamePoint(ends[1], landed);
+      return { at: { ...ends[1], kind: isMoved ? 'wall' : landed.kind }, ends, walls: lines(...ends) };
+    }
     return {
       hover: (event) => ({ at: land(event), walls: [], lengths: [] }),
       press: (event) => ({ start: land(event) }),
       move(event) {
-        const at = endOf(event);
-        const walls = lines(drag.start, at);
-        return { at, walls, lengths: walls.slice(0, LENGTHS_SHOWN).map(lengthOf) };
+        const { at, walls } = place(event);
+        const stretched = looseEndsBeside(walls, wallsHere()).map(({ far, to }) => [far, to]);
+        return { at, walls: [...walls, ...stretched], lengths: walls.slice(0, LENGTHS_SHOWN).map(lengthOf) };
       },
-      release: (event) => ({ house: add(state.house, state.floor, drag.start, endOf(event)) }),
+      release(event) {
+        const { ends, walls } = place(event);
+        return { house: editWithEnds(walls, (house) => add(house, state.floor, ...ends)) };
+      },
       showsNext: true,
     };
   }
@@ -173,10 +198,11 @@ export function createTools({ view, state, commit, showPreview, showSelection, o
       const fars = moving.map(({ a, b }) => (isSamePoint(a, point) ? b : a));
       const raw = { x: limited(point.x + by.x), z: limited(point.z + by.z) };
       // Back where it was pressed, an end that is off the grid stays off it.
-      const at = isStill(event) ? { ...point, kind: 'end' } : land(event, { from: fars[0], raw, without: moving });
+      const at = isStill(event) ? { ...point, kind: 'end' } : land(event, { from: fars[0], starts: fars, raw, without: moving });
       return {
         key: `${at.x},${at.z}`,
-        edit: () => moveWallEnd(state.house, state.floor, point, { x: at.x, z: at.z }),
+        edit: () => editWithEnds(fars.map((far) => [far, at]), (house) =>
+          moveWallEnd(house, state.floor, point, { x: at.x, z: at.z }), moving),
         ends: [fars[0], at],
         at,
         lines: fars.slice(0, LENGTHS_SHOWN).map((far) => [far, at]),
@@ -244,7 +270,9 @@ export function createTools({ view, state, commit, showPreview, showSelection, o
   // With `showsNext`, letting go shows at once what the next press would do.
   const tools = {
     wall: drawingTool({ add: addWall, lines: wallLines, straightens: true }),
-    room: drawingTool({ add: addRoom, lines: roomLines, straightens: false }),
+    room: drawingTool({
+      add: addRoom, lines: roomLines, straightens: false, settle: (start, at) => snapRoom(start, at, wallsHere(), guidesHere()),
+    }),
     door: openingTool('door'),
     window: openingTool('window'),
     stairs: spotTool({

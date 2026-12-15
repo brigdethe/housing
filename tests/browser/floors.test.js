@@ -78,6 +78,17 @@ appTest('Copy outside walls needs closed outside walls', { house: addWall(create
   await choose(page, 'Floor 2');
   assert.equal(await button(page, 'Copy outside walls').isVisible(), false);
   assert.equal(await page.getByText('Drag to draw a wall').isVisible(), true);
+  // It says why, in the same words as the Roof menu.
+  const reason = page.locator('.start').getByText(OPEN);
+  assert.equal(await reason.isVisible(), true);
+  await choose(page, 'Floor 1');
+  assert.equal(await reason.isVisible(), false);
+  await commit(page, addRoom(await getHouse(page), 0, p(0, 0), p(9, 9)));
+  await choose(page, 'Floor 2');
+  assert.deepEqual([await button(page, 'Copy outside walls').isVisible(), await reason.isVisible()], [true, false]);
+  await commit(page, addWall(createHouse(), 0, p(0, 0), p(9, 0)));
+  await commit(page, createHouse());
+  assert.equal(await reason.isVisible(), false, 'not while Floor 1 is empty too');
 });
 
 appTest('switching floors keeps the view and the tool, except for Stairs', {}, async (page) => {

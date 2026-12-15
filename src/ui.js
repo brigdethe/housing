@@ -26,6 +26,7 @@ const ROOFS = [
   { name: 'none', label: 'Off' }, { name: 'flat', label: 'Flat' }, { name: 'gable', label: 'Gable' }, { name: 'hip', label: 'Hip' },
 ];
 const ROOF_REASONS = { open: 'Close the outside walls first', shape: 'Sloped roofs need a rectangular house' };
+const NOTHING_TO_COPY = `${ROOF_REASONS.open} to copy them from Floor 1`;
 const FILE_ITEMS = [
   { name: 'new', label: 'New' },
   { name: 'open', label: 'Open' },
@@ -87,6 +88,7 @@ export function createUI(app, {
   const hint = add(start, 'p', 'hint');
   const example = addButton(start, 'start-button', onExample, { textContent: 'Open an example' });
   const copyWalls = addButton(start, 'start-button', onCopyWalls, { textContent: 'Copy outside walls' });
+  const noCopy = add(start, 'p', 'start-note', { textContent: NOTHING_TO_COPY });
 
   // Why a greyed-out button can't be used, for screen readers, for a mouse resting on it and,
   // as a message, for whoever presses it.
@@ -183,8 +185,9 @@ export function createUI(app, {
       redo.disabled = !canRedo;
     },
     // The hint for an empty floor, with the buttons that can fill it. In 3D it only shows
-    // while both floors are empty, which is also when there is an example to open.
-    showStart({ isEmpty, hasExample, canCopy, isLifted }) {
+    // while both floors are empty, which is also when there is an example to open. Where Floor 1
+    // `hasOpenWalls`, it says why they can't be copied.
+    showStart({ isEmpty, hasExample, canCopy, hasOpenWalls, isLifted }) {
       isEmptyIn3D = isLifted && hasExample;
       showHint();
       start.classList.toggle('only-flat', !hasExample);
@@ -194,6 +197,7 @@ export function createUI(app, {
       start.hidden = !isEmpty;
       example.hidden = !hasExample;
       copyWalls.hidden = !canCopy;
+      noCopy.hidden = !hasOpenWalls;
     },
     // `chosen` is the floor being drawn or, in 3D, what shows: '1', '2' or 'both'. `empty`
     // lists the floors that can't be shown alone. Stairs can't be placed on Floor 2.

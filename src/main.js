@@ -104,11 +104,13 @@ function showFloors() {
   showPlan(house);
   ui.showFloors({ chosen: isLifted ? state.shown : `${floor + 1}`, isLifted, isDrawingUpstairs: floor > 0, empty });
   ui.showRoof(house, state.shown);
+  const canCopy = floor > 0 && copyOutsideWalls(house) !== house;
   ui.showStart({
     isEmpty: isFloorEmpty(house, floor),
     hasExample: isEmpty(house),
     isLifted,
-    canCopy: floor > 0 && copyOutsideWalls(house) !== house,
+    canCopy,
+    hasOpenWalls: floor > 0 && !canCopy && house.floors[0].walls.length > 0,
   });
 }
 

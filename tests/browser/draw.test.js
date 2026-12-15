@@ -57,6 +57,21 @@ appTest('four walls make a room', EMPTY, async (page) => {
   assert.deepEqual(findRooms(walls).map(({ area }) => area), [16 * 12]);
 });
 
+appTest('a last wall started 11 px from the corner still closes the room, and the ring says so', EMPTY, async (page) => {
+  const corners = [p(-8, -6), p(8, -6), p(8, 6), p(-8, 6)];
+  for (const i of [0, 1, 2]) await dragPlan(page, corners[i], corners[i + 1]);
+  const [from, to] = [await toScreen(page, corners[3]), await toScreen(page, corners[0])];
+  await page.mouse.move(from.x, from.y - 11);
+  await settle(page);
+  const ring = await page.locator('.landing.is-joined:visible').boundingBox();
+  assert.ok(Math.hypot(ring.x + ring.width / 2 - from.x, ring.y + ring.height / 2 - from.y) < 1, 'it lands on the corner');
+  await drag(page, { x: from.x, y: from.y - 11 }, to);
+  const { walls } = (await getHouse(page)).floors[0];
+  assert.deepEqual([walls.length, findRooms(walls).map(({ area }) => area)], [4, [16 * 12]]);
+  await button(page, 'Floor 2').click();
+  assert.equal(await button(page, 'Copy outside walls').isVisible(), true);
+});
+
 appTest('a Room drag draws four walls in one step', EMPTY, async (page) => {
   await button(page, 'Room').click();
   assert.deepEqual(await Promise.all(['Wall', 'Room'].map((name) => button(page, name).getAttribute('aria-pressed'))), ['false', 'true']);
