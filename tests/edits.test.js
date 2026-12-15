@@ -321,9 +321,9 @@ test('a floor holds no more walls, openings or stairs than a house file', () => 
   assert.equal(addOpening(last, 0, 'door', 'w1060', 5), last);
 
   const flights = { ...createHouse(), nextId: 900, stairs: fill(LIMITS.stairs - 1, (i) => ({ id: `s${i + 1}`, x: i, z: 0, turn: 0 })) };
-  const most = addStairs(flights, p(0, 0));
+  const most = addStairs(flights, p(0, 5));
   assert.equal(most.stairs.length, LIMITS.stairs);
-  assert.equal(addStairs(most, p(0, 0)), most);
+  assert.equal(addStairs(most, p(0, 9)), most);
 });
 test('a wall with no length is refused', () => {
   const house = room();
@@ -447,4 +447,18 @@ test('long runs of random edits keep a tidy house and never change their input',
       }
     }
   }
+});
+
+test('two flights never share a place and turn', () => {
+  const house = freeze(addStairs(addStairs(createHouse(), p(5, 5)), p(9, 5)));
+  const [first, second] = house.stairs;
+  assert.equal(addStairs(house, p(5.2, 4.9)), house);
+  assert.equal(moveStairs(house, second.id, p(5, 5)), house);
+  // Turned, a flight may share the place, and turning it on skips a turn that is taken.
+  const crossed = moveStairs(rotateStairs(house, second.id), second.id, p(5, 5));
+  assert.deepEqual(crossed.stairs.map(({ x, z, turn }) => [x, z, turn]), [[5, 5, 0], [5, 5, 1]]);
+  assert.equal(rotateStairs(crossed, first.id).stairs[0].turn, 2);
+  // With every turn taken there is nothing to turn to.
+  const full = { ...house, stairs: [0, 1, 2, 3].map((turn) => ({ id: `s${turn + 1}`, x: 0, z: 0, turn })) };
+  assert.equal(rotateStairs(full, 's2'), full);
 });

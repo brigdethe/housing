@@ -1,6 +1,6 @@
 import {
   addOpening, addRoom, addStairs, addWall, flipDoor, moveOpening, moveStairs, moveWall, moveWallEnd, removePart, roomLines,
-  rotateStairs, wallLines,
+  rotateStairs, stairsAt, wallLines,
 } from './edits.js';
 import { LIMITS, SIZES, findOpeningSlot, onGrid, pointOnWall, unit, wallLength } from './house.js';
 import { keepPart, pickPart, pickWhole } from './pick.js';
@@ -166,7 +166,8 @@ export function createTools({ view, state, commit, showPreview, showSelection })
         .sort((p, q) => (q.id === id) - (p.id === id));
       const fars = moving.map(({ a, b }) => (isSamePoint(a, point) ? b : a));
       const raw = { x: limited(point.x + by.x), z: limited(point.z + by.z) };
-      const at = land(event, { from: fars[0], raw, without: moving });
+      // Back where it was pressed, an end that is off the grid stays off it.
+      const at = isStill(event) ? { ...point, kind: 'end' } : land(event, { from: fars[0], raw, without: moving });
       return {
         key: `${at.x},${at.z}`,
         edit: () => moveWallEnd(state.house, state.floor, point, { x: at.x, z: at.z }),
@@ -242,9 +243,9 @@ export function createTools({ view, state, commit, showPreview, showSelection })
     window: openingTool('window'),
     stairs: spotTool({
       // Stairs always start on Floor 1.
-      find: (event) => (state.floor === 0 ? pointOf(event) : null),
-      show: (point) => point && { stairs: { x: onGrid(point.x), z: onGrid(point.z), turn: 0 } },
-      change: (point) => addStairs(state.house, point),
+      find: (event) => (state.floor === 0 ? stairsAt(state.house, pointOf(event)) : null),
+      show: (stairs) => stairs && { stairs },
+      change: (stairs) => addStairs(state.house, stairs),
     }),
     erase: spotTool({
       find: (event) => pickWhole(state.house, state.floor, pointOf(event), toleranceOf(event)),

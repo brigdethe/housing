@@ -88,23 +88,40 @@ export function flipDoor(house, floor, id) {
   return opening?.type === 'door' ? changeOpening(house, floor, id, { flip: !opening.flip }) : house;
 }
 
+// Whether another flight already has this place and turn.
+const isTaken = (house, { id, x, z, turn }) =>
+  house.stairs.some((other) => other.id !== id && other.x === x && other.z === z && other.turn === turn);
+
+// The flight that would be placed at a point, or null when the same one already stands there.
+export function stairsAt(house, point) {
+  const stairs = { x: onGrid(point.x), z: onGrid(point.z), turn: 0 };
+  return isTaken(house, stairs) ? null : stairs;
+}
+
 export function addStairs(house, point) {
-  const stairs = { id: `s${house.nextId}`, x: onGrid(point.x), z: onGrid(point.z), turn: 0 };
-  if (house.stairs.length >= LIMITS.stairs || !isInReach(stairs)) return house;
+  const spot = stairsAt(house, point);
+  if (!spot || house.stairs.length >= LIMITS.stairs || !isInReach(spot)) return house;
+  const stairs = { id: `s${house.nextId}`, ...spot };
   return { ...house, nextId: house.nextId + 1, stairs: [...house.stairs, stairs] };
 }
 
-function changeStairs(house, id, change) {
-  const stairs = house.stairs.map((s) => (s.id === id ? { ...s, ...change(s) } : s));
-  return sameData(stairs, house.stairs) || !stairs.every(isInReach) ? house : { ...house, stairs };
+function changeStairs(house, id, changes) {
+  const old = house.stairs.find((s) => s.id === id);
+  const stairs = { ...old, ...changes };
+  if (!old || sameData(stairs, old) || !isInReach(stairs) || isTaken(house, stairs)) return house;
+  return { ...house, stairs: house.stairs.map((s) => (s === old ? stairs : s)) };
 }
 
 export function moveStairs(house, id, point) {
-  return changeStairs(house, id, () => ({ x: onGrid(point.x), z: onGrid(point.z) }));
+  return changeStairs(house, id, { x: onGrid(point.x), z: onGrid(point.z) });
 }
 
+// Turns a flight to the next turn that no other one at its place has.
 export function rotateStairs(house, id) {
-  return changeStairs(house, id, ({ turn }) => ({ turn: (turn + 1) % 4 }));
+  const old = house.stairs.find((s) => s.id === id);
+  if (!old) return house;
+  const turn = [1, 2, 3].map((by) => (old.turn + by) % 4).find((next) => !isTaken(house, { ...old, turn: next }));
+  return turn === undefined ? house : changeStairs(house, id, { turn });
 }
 
 // The walls in line with `wall` and joined to it end to end, itself included.

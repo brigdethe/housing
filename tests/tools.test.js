@@ -648,3 +648,27 @@ test('choosing another tool clears the selection, and choosing Select again does
   assert.equal(state.selection, null);
   assert.deepEqual(seen.lifts, [0, 0]);
 });
+
+test('an off-grid wall end dragged away and back to its start is no change', () => {
+  const house = addWall(createHouse(), 0, p(0.2, 0.3), p(9.6, 0.3));
+  for (const pointer of [{}, FINGER]) {
+    const { down, move, up, seen } = setUp({ house, tool: 'select' });
+    down(9.65, 0.25, pointer);
+    move(14, 5, pointer);
+    move(9.65, 0.25, { ...pointer, dx: 2 });
+    assert.deepEqual(plain(seen.preview.at), p(9.6, 0.3));
+    up(9.65, 0.25, { ...pointer, dx: 2 });
+    assert.equal(seen.commits.length, 0);
+  }
+});
+
+test('stairs are not offered where the same flight already stands', () => {
+  const { move, down, up, seen } = setUp({ house: addStairs(createHouse(), p(5, 5)), tool: 'stairs' });
+  move(5.1, 5, { buttons: 0 });
+  assert.equal(seen.preview, null);
+  down(5.1, 5);
+  up(5.1, 5);
+  assert.equal(seen.commits.length, 0);
+  move(6, 5, { buttons: 0 });
+  assert.deepEqual(seen.preview.stairs, { ...p(6, 5), turn: 0 });
+});
