@@ -226,6 +226,40 @@ appTest('one finger turns the house, and two pan and zoom', { viewport: { width:
   assert.equal(await page.evaluate(() => window.scrollY + window.visualViewport.scale), 1);
 });
 
+// Safari's own pinch events, which Chrome never sends. Returns whether each was cancelled.
+const gesture = (page, selector, { x, y }, ...scales) => page.evaluate(([target, clientX, clientY, steps]) =>
+  steps.map((scale, i) => {
+    const event = new Event(i === 0 ? 'gesturestart' : 'gesturechange', { bubbles: true, cancelable: true });
+    return !document.querySelector(target).dispatchEvent(Object.assign(event, { scale, clientX, clientY }));
+  }), [selector, x, y, scales]);
+
+appTest('a trackpad pinch in Safari zooms round the pointer', { viewport: { width: 820, height: 1180 }, touch: true }, async (page) => {
+  const pointer = { x: 300, y: 500 };
+  const under = await planAt(page, pointer);
+  const start = await scaleOf(page);
+  const isScale = async (times, label) => {
+    const actual = (await scaleOf(page)) / start;
+    assert.ok(Math.abs(actual - times) < 1e-6, `${label}: ${actual} is not ${times}`);
+  };
+  // Scales count from the start of each pinch.
+  assert.deepEqual(await gesture(page, 'canvas', pointer, 1, 1.2, 1.5), [true, true, true]);
+  await isScale(1.5, 'apart');
+  near(await planAt(page, pointer), under, 1e-6, 'under the pointer');
+  await gesture(page, 'canvas', pointer, 1, 0.8);
+  await isScale(1.2, 'together');
+  assert.deepEqual(await gesture(page, 'header', pointer, 1, 2), [false, false]);
+  await isScale(1.2, 'outside the canvas');
+
+  // An iPad sends these beside its touches, which already zoom.
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, ...points) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  await touch('touchStart', [300, 600], [500, 600]);
+  assert.deepEqual(await gesture(page, 'canvas', pointer, 1, 1.5), [true, true]);
+  await isScale(1.2, 'with fingers down');
+  await touch('touchEnd');
+});
+
 appTest('drawing happens once per change and stops while idle', {
   setup: (page) => page.addInitScript(() => {
     const ask = window.requestAnimationFrame.bind(window);

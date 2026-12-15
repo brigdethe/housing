@@ -2,7 +2,7 @@
 // Flat, a left drag or a single finger does nothing here: it belongs to the drawing tools.
 
 const ZOOM_PER_PIXEL = 0.0015;
-// Trackpad pinches arrive as small wheel movements with Ctrl held.
+// Trackpad pinches arrive as small wheel movements with Ctrl held, except in Safari.
 const PINCH_PER_PIXEL = 0.01;
 // One notch of any wheel zooms by at most this.
 const LARGEST_STEP = 0.25;
@@ -74,8 +74,19 @@ export function addNavigation(view) {
     view.zoomAt(Math.exp(-step), event.clientX, event.clientY);
   }, { passive: false });
 
-  // Safari zooms the whole page on these. `contextmenu` would open at the end of a right drag.
-  for (const type of ['contextmenu', 'gesturestart', 'gesturechange']) {
-    canvas.addEventListener(type, (event) => event.preventDefault());
-  }
+  // Safari on a Mac reports trackpad pinches as gestures, whose scale counts from the start.
+  // On an iPad they come as well as the touches, which already zoom.
+  let lastScale = 1;
+  canvas.addEventListener('gesturestart', (event) => {
+    event.preventDefault();
+    lastScale = event.scale;
+  });
+  canvas.addEventListener('gesturechange', (event) => {
+    event.preventDefault();
+    if (pointers.size === 0) view.zoomAt(event.scale / lastScale, event.clientX, event.clientY);
+    lastScale = event.scale;
+  });
+
+  // It would open at the end of a right drag.
+  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 }
