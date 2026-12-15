@@ -96,15 +96,50 @@ test('coordinates keep no float noise', () => {
 
 test('a door keeps its place and details when its wall is merged and reversed', () => {
   const result = connectWith([[0, 0, 10, 0], [20, 0, 10, 0]], [opening('o1', 'w2', 4, 'window', true)]);
-  assert.deepEqual(result.floor.openings, [{ id: 'o1', wallId: 'w1', type: 'window', offset: 16, flip: true }]);
+  assert.deepEqual(result.floor.openings, [{ id: 'o1', wallId: 'w1', type: 'window', offset: 16, flip: false }]);
+});
+test('a door swings to the same side of the plan when its wall is reversed', () => {
+  // A point 1 ft out from the opening: left of a-to-b on screen, or right when flipped.
+  const swing = (floor, o) => {
+    const wall = floor.walls.find((w) => w.id === o.wallId);
+    const side = (o.flip ? -1 : 1) / wallLength(wall);
+    const at = openingPoint(floor, o);
+    return [at.x + (wall.b.z - wall.a.z) * side, at.z - (wall.b.x - wall.a.x) * side].map((v) => Math.round(v * 1e4) / 1e4 + 0);
+  };
+  const reversing = [[0, 0, 10, 0], [20, 0, 10, 0]];
+  const angled = [[0, 0, 6, 8], [12, 16, 6, 8]];
+  const copied = [[0, 0, 10, 0], [10, 0, 0, 0]];
+  for (const lines of [reversing, angled, copied]) {
+    for (const flip of [false, true]) {
+      const before = { walls: walls(...lines), openings: [opening('o1', 'w2', 4, 'door', flip)] };
+      const result = connectFloor(before, 3);
+      assert.equal(result.floor.openings[0].wallId, 'w1');
+      assert.equal(result.floor.openings[0].flip, !flip);
+      assert.deepEqual(swing(result.floor, result.floor.openings[0]), swing(before, before.openings[0]));
+      assertSettled(result);
+    }
+  }
+  const same = connectWith([[0, 0, 10, 0], [10, 0, 20, 0]], [opening('o1', 'w2', 4, 'door', true)]).floor;
+  assert.equal(same.openings[0].flip, true);
 });
 test('a door on a removed copy moves to the wall that stays', () => {
   const { floor } = connectWith([[0, 0, 10, 0], [10, 0, 0, 0]], [opening('o1', 'w2', 3)]);
-  assert.deepEqual(floor.openings, [opening('o1', 'w1', 7)]);
+  assert.deepEqual(floor.openings, [opening('o1', 'w1', 7, 'door', true)]);
 });
 test('a door on a new junction stays on its own wall', () => {
   const { floor } = connectWith([[10, 0, 10, 12], [0, 0, 20, 0]], [opening('o1', 'w2', 10)]);
   assert.deepEqual(openingPoint(floor, floor.openings[0]), { x: 8, z: 0 });
+});
+test('a door on a junction takes the second piece when only that has room', () => {
+  const result = connectWith([[0, 0, 20, 0], [3, 0, 3, 8]], [opening('o1', 'w1', 3)]);
+  const [door] = result.floor.openings;
+  assert.equal(door.wallId, 'w100');
+  assert.deepEqual(openingPoint(result.floor, door), { x: 5, z: 0 });
+  assertSettled(result);
+});
+test('a door on a junction takes the first piece when both have room', () => {
+  const { floor } = connectWith([[0, 0, 20, 0], [10, 0, 10, 8]], [opening('o1', 'w1', 10)]);
+  assert.deepEqual(floor.openings, [opening('o1', 'w1', 8)]);
 });
 test('openings landing on one piece do not overlap', () => {
   const overlap = connectWith([[0, 0, 12, 0], [0, 0, 12, 0]], [opening('o1', 'w1', 5), opening('o2', 'w2', 5.5)]).floor;

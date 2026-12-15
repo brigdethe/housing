@@ -185,39 +185,50 @@ function settle(walls) {
   return pieces;
 }
 
-// Seats openings one at a time on the pieces of their own wall.
-function seatOpenings(openings, centres, walls, sources) {
+// The pieces of an opening's own wall that contain its centre, nearest first and
+// otherwise in order. There are several only when the centre is on a junction.
+function homesFor(wallId, centre, walls, sources) {
+  const spots = walls
+    .map((wall) => ({ wall, ...nearestOnLine(centre, wall.a, wall.b) }))
+    .filter((_, i) => sources[i].includes(wallId));
+  const nearest = Math.min(...spots.map((spot) => spot.gap));
+  const isNearest = (spot) => spot.gap <= nearest + 1 / DIGITS;
+  return [
+    ...spots.filter(isNearest),
+    ...spots.filter((spot) => !isNearest(spot) && spot.gap <= nearest + JOIN),
+  ];
+}
+
+const runsBackwards = (p, q) =>
+  (p.b.x - p.a.x) * (q.b.x - q.a.x) + (p.b.z - p.a.z) * (q.b.z - q.a.z) < 0;
+
+// Seats openings one at a time, dropping those that fit on none of their pieces.
+function seatOpenings(floorData, walls, sources) {
   const seated = [];
-  openings.forEach((opening, i) => {
-    let home = null;
-    let best = null;
-    walls.forEach((wall, k) => {
-      if (!centres[i] || !sources[k].includes(opening.wallId)) return;
-      const spot = nearestOnLine(centres[i], wall.a, wall.b);
-      if (best && spot.gap >= best.gap - 1 / DIGITS) return;
-      home = wall;
-      best = spot;
-    });
-    if (!home) return;
-    const slot = findOpeningSlot({ walls, openings: seated }, home.id, opening.type, best.along);
-    if (slot === null) return;
-    // Rounding up must not push the opening past the end of the wall.
-    const last = wallLength(home) - SIZES.openingMargin - SIZES[opening.type].width / 2;
-    const offset = Math.min(round(slot), Math.floor((last + EPS) * DIGITS) / DIGITS);
-    seated.push({ ...opening, wallId: home.id, offset });
-  });
+  for (const opening of floorData.openings) {
+    const oldWall = floorData.walls.find((w) => w.id === opening.wallId);
+    if (!oldWall) continue;
+    const centre = pointOnWall(oldWall, opening.offset);
+    for (const { wall, along } of homesFor(opening.wallId, centre, walls, sources)) {
+      const slot = findOpeningSlot({ walls, openings: seated }, wall.id, opening.type, along);
+      if (slot === null) continue;
+      // Rounding up must not push the opening past the end of the wall.
+      const last = wallLength(wall) - SIZES.openingMargin - SIZES[opening.type].width / 2;
+      const offset = Math.min(round(slot), Math.floor((last + EPS) * DIGITS) / DIGITS);
+      // On a reversed wall, flipping keeps the swing on the same side of the plan.
+      const flip = runsBackwards(oldWall, wall) ? !opening.flip : opening.flip;
+      seated.push({ ...opening, wallId: wall.id, offset, flip });
+      break;
+    }
+  }
   return seated;
 }
 
 // Tidies a floor after its walls change: joins ends, splits walls where they
 // meet, merges what is left over and moves the openings to match.
 export function connectFloor(floorData, nextId) {
-  const centres = floorData.openings.map((opening) => {
-    const wall = floorData.walls.find((w) => w.id === opening.wallId);
-    return wall ? pointOnWall(wall, opening.offset) : null;
-  });
   const pieces = settle(floorData.walls);
   const walls = pieces.map(({ id, a, b }) => ({ id: id ?? `w${nextId++}`, a: { ...a }, b: { ...b } }));
-  const openings = seatOpenings(floorData.openings, centres, walls, pieces.map((piece) => piece.sources));
+  const openings = seatOpenings(floorData, walls, pieces.map((piece) => piece.sources));
   return { floor: { ...floorData, walls, openings }, nextId };
 }
