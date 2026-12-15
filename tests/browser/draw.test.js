@@ -304,6 +304,20 @@ for (const text of ['{oops', '{"version":2}']) {
   });
 }
 
+appTest('keyboard focus stays on a control when the focused one goes', EMPTY, async (page) => {
+  const focused = () => page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent);
+  await button(page, 'Open an example').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await focused(), 'Wall', 'the tool in use');
+  await button(page, 'Undo').focus();
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await getHouse(page), createHouse());
+  assert.equal(await focused(), 'Redo');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await getHouse(page), exampleHouse());
+  assert.equal(await focused(), 'Undo');
+});
+
 const blockStorage = {
   'throws when used': () => {
     for (const name of ['getItem', 'setItem']) Storage.prototype[name] = () => { throw new DOMException('blocked', 'SecurityError'); };

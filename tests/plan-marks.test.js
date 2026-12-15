@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
-import { createHouse, pointOnWall } from '../src/house.js';
+import { createHouse, doorSwing, pointOnWall } from '../src/house.js';
 import { addOpening, addRoom, addStairs, addWall, copyOutsideWalls, flipDoor } from '../src/edits.js';
 import { exampleHouse } from '../src/example.js';
 import { buildHouse } from '../src/model/building.js';
-import { buildPlanMarks, doorSwing, labelPlace } from '../src/plan-marks.js';
+import { buildPlanMarks } from '../src/plan-marks.js';
 import { close, named, p } from './model-helpers.js';
 
 const between = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -71,22 +71,4 @@ test('an empty house only has its grid', () => {
   const marks = buildPlanMarks({ house: createHouse(), floor: 1 });
   assert.deepEqual(marks.children.map((child) => child.name), ['Grid']);
   assert.equal(buildPlanMarks({ house: addRoom(createHouse(), 0, p(0, 0), p(5, 5)), floor: 0 }).children.length, 1);
-});
-
-test('a length sits beside its wall: above, or to the right of an upright one', () => {
-  const canvas = { width: 800, height: 600 };
-  const label = { width: 60, height: 24 };
-  const at = (from, to) => labelPlace({ x: from[0], y: from[1] }, { x: to[0], y: to[1] }, 5, label, canvas);
-  for (const ends of [[[200, 300], [400, 300]], [[400, 300], [200, 300]]]) assert.deepEqual(at(...ends), { x: 300, y: 275 });
-  for (const ends of [[[300, 200], [300, 400]], [[300, 400], [300, 200]]]) assert.deepEqual(at(...ends), { x: 343, y: 300 });
-  const slanted = at([200, 400], [400, 200]);
-  assert.ok(slanted.x < 300 && slanted.y < 300);
-});
-
-test('a length stays on the canvas, beside the part of its wall that shows', () => {
-  const canvas = { width: 800, height: 600 };
-  const label = { width: 60, height: 24 };
-  assert.deepEqual(labelPlace({ x: 600, y: 300 }, { x: 5000, y: 300 }, 5, label, canvas), { x: 700, y: 275 });
-  assert.deepEqual(labelPlace({ x: 100, y: 2 }, { x: 300, y: 2 }, 5, label, canvas), { x: 200, y: 20 });
-  assert.deepEqual(labelPlace({ x: 900, y: 700 }, { x: 950, y: 700 }, 5, label, canvas), { x: 762, y: 580 });
 });

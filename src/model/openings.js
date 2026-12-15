@@ -1,7 +1,6 @@
 import { BoxGeometry, ExtrudeGeometry, Group, Mesh, Path, PlaneGeometry, Shape, Vector2 } from 'three';
-import { SIZES, pointOnWall } from '../house.js';
+import { SIZES, pointOnWall, unit } from '../house.js';
 import { glass, outlined, white } from './ink.js';
-import { unit } from './shapes.js';
 
 const { wallHeight: WALL } = SIZES;
 

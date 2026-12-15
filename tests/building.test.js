@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3, Path, Shape, ShapeUtils, Vector2, Vector3 } from 'three';
 import polygonClipping from 'polygon-clipping';
-import { SIZES, createHouse, pointOnWall } from '../src/house.js';
+import { SIZES, createHouse, pointOnWall, stairFootprint } from '../src/house.js';
 import { addOpening, addRoom, addStairs, addWall, copyOutsideWalls, flipDoor, rotateStairs } from '../src/edits.js';
 import { nearestOnLine } from '../src/walls.js';
 import { exampleHouse } from '../src/example.js';
-import { buildHouse, disposeModel, fromRings, raise, stairFootprint, toRings } from '../src/model/building.js';
+import { buildHouse, disposeModel, fromRings, raise, toRings } from '../src/model/building.js';
 import { glass, ink, outlined, white } from '../src/model/ink.js';
 import { outerArea } from '../src/model/wall-plan.js';
 import {

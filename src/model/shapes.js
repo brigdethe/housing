@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, LineSegments, Path, Shape, ShapeUtils, Vector2 } from 'three';
 import polygonClipping from 'polygon-clipping';
+import { step, unit } from '../house.js';
 import { nearestOnLine } from '../walls.js';
 import { ink } from './ink.js';
 
@@ -131,16 +132,6 @@ export function raise(shapes, from, to) {
   geometry.computeVertexNormals();
   return geometry;
 }
-
-export const unit = (from, to) => {
-  const length = Math.hypot(to.x - from.x, to.z - from.z);
-  return { x: (to.x - from.x) / length, z: (to.z - from.z) / length };
-};
-// The point `ahead` along a direction from `p`, and `aside` a quarter turn clockwise from it.
-export const step = (p, direction, ahead, aside) => ({
-  x: p.x + direction.x * ahead - direction.z * aside,
-  z: p.z + direction.z * ahead + direction.x * aside,
-});
 
 // The part of a wall or line between two distances from its start, as a rectangle.
 export function strip({ a, b }, from, to, half) {

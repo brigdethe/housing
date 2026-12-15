@@ -146,7 +146,7 @@ test('before pressing, a mouse or pen shows where it will land, and a finger doe
   move(4, 6, { ...FINGER, buttons: 0 });
   assert.equal(seen.preview, null);
   move(4, 6, { buttons: 0 });
-  tools.pointerLeave();
+  tools.pointerLeave({ pointerId: 1 });
   assert.equal(seen.preview, null);
   view.lift = 1;
   move(4, 6, { buttons: 0 });
@@ -206,6 +206,38 @@ test('a resting palm does not stop a pen, and a pen takes over from a palm', () 
   up(8, 0, PEN);
   up(40, 40, FINGER);
   assert.deepEqual(walls(), [[p(0, 0), p(8, 0)]]);
+});
+
+test('after Escape a palm draws nothing until the pen or mouse is released', () => {
+  for (const held of [PEN, {}]) {
+    const { down, move, up, tools, seen, walls } = setUp();
+    down(0, 0, held);
+    move(5, 0, held);
+    tools.cancel();
+    down(20, 20, FINGER);
+    move(30, 20, FINGER);
+    up(30, 20, FINGER);
+    assert.equal(seen.commits.length, 0);
+    up(6, 0, held);
+    down(20, 20, FINGER);
+    up(30, 20, FINGER);
+    assert.deepEqual(walls(), [[p(20, 20), p(30, 20)]]);
+  }
+});
+
+test('a pen or mouse that went away without being released does not block fingers', () => {
+  for (const leave of [
+    ({ tools }) => tools.pointerCancel({ pointerId: 1 }),
+    ({ tools }) => tools.pointerLeave({ pointerId: 1 }),
+    ({ move }) => move(9, 9, { buttons: 0 }),
+  ]) {
+    const run = setUp();
+    run.down(0, 0, { button: 1, buttons: 4 });
+    leave(run);
+    run.down(20, 20, FINGER);
+    run.up(30, 20, FINGER);
+    assert.equal(run.walls().length, 1);
+  }
 });
 
 test('only the main button draws, only when flat', () => {

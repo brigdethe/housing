@@ -42,6 +42,38 @@ export function pointOnWall(wall, offset) {
   };
 }
 
+// The direction from one point to another.
+export const unit = (from, to) => {
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  return { x: (to.x - from.x) / length, z: (to.z - from.z) / length };
+};
+// The point `ahead` along a direction from `p`, and `aside` a quarter turn clockwise from it.
+export const step = (p, direction, ahead, aside) => ({
+  x: p.x + direction.x * ahead - direction.z * aside,
+  z: p.z + direction.z * ahead + direction.x * aside,
+});
+
+// Where a door turns, where it closes, and where its edge is when it stands open. It matches
+// the 3D door: the hinge is nearer the wall's start and the door opens towards (-dz, dx),
+// or the other end and the other side when flipped.
+export function doorSwing(wall, { offset, flip }) {
+  const along = unit(wall.a, wall.b);
+  const { width } = SIZES.door;
+  const way = flip ? -1 : 1;
+  const hinge = pointOnWall(wall, offset - (way * width) / 2);
+  return { hinge, latch: pointOnWall(wall, offset + (way * width) / 2), open: step(hinge, along, 0, way * width) };
+}
+
+// The uphill direction on the plan for each quarter turn.
+export const UPHILL = [{ x: 0, z: -1 }, { x: 1, z: 0 }, { x: 0, z: 1 }, { x: -1, z: 0 }];
+
+// The corners of a flight on the plan, clockwise from the bottom step's left.
+export function stairFootprint(stairs) {
+  const [long, wide] = [SIZES.stairs.length / 2, SIZES.stairs.width / 2];
+  return [[-long, -wide], [long, -wide], [long, wide], [-long, wide]].map(([ahead, aside]) =>
+    step(stairs, UPHILL[stairs.turn], ahead, aside));
+}
+
 // The allowed centre nearest to `offset` for an opening of `type`, or null when
 // the wall has no room. Equally near centres resolve to the lower one.
 export function findOpeningSlot(floorData, wallId, type, offset, ignoreId) {

@@ -7,10 +7,11 @@ const ICONS = {
   redo: '<path d="M13 4l3.5 3.5L13 11M16 7.5H8a4 4 0 0 0 0 8h4"/>',
   fit: '<path d="M4 8V4h4M12 4h4v4M16 12v4h-4M8 16H4v-4"/>',
 };
-// The toolbar's tools, in order. Their names are the ones createTools knows.
+// The toolbar's tools, in order, with what an empty canvas says about each. Their names are
+// the ones createTools knows.
 const TOOLS = [
-  { name: 'wall', label: 'Wall' },
-  { name: 'room', label: 'Room' },
+  { name: 'wall', label: 'Wall', hint: 'Drag to draw a wall' },
+  { name: 'room', label: 'Room', hint: 'Drag to draw a room' },
 ];
 // How far each key moves the lift slider.
 const KEY_STEPS = {
@@ -50,6 +51,12 @@ function addGroup(parent, className, label) {
   group.setAttribute('role', 'group');
   group.setAttribute('aria-label', label);
   return group;
+}
+
+// Call it when a focused control is about to go or stop working. Otherwise the page would
+// lose its place for anyone using the keyboard.
+function handFocus(from, to) {
+  if (from.contains(document.activeElement)) to.focus();
 }
 
 // Builds the page round the canvas.
@@ -106,21 +113,29 @@ export function createUI(app, { onTool, onUndo, onRedo, onExample, onLift, onAni
   }
   showLift(0);
 
+  let currentTool = tools.get(TOOLS[0].name);
+
   return {
     mount,
     overlay,
     showLift,
     showTool(name) {
       for (const [tool, button] of tools) button.setAttribute('aria-pressed', tool === name);
-      const current = TOOLS.find((tool) => tool.name === name);
-      hint.textContent = `Drag to draw a ${current.label.toLowerCase()}`;
+      hint.textContent = TOOLS.find((tool) => tool.name === name).hint;
+      currentTool = tools.get(name);
     },
     showHistory({ canUndo, canRedo }) {
+      // Enabled first, so either can take over the focus from the other.
+      if (canUndo) undo.disabled = false;
+      if (canRedo) redo.disabled = false;
+      if (!canUndo) handFocus(undo, canRedo ? redo : currentTool);
+      if (!canRedo) handFocus(redo, canUndo ? undo : currentTool);
       undo.disabled = !canUndo;
       redo.disabled = !canRedo;
     },
     // The hint and the example, for an empty canvas.
     showStart(isShown) {
+      if (!isShown) handFocus(start, currentTool);
       start.hidden = !isShown;
     },
     // Keeps the hint out of the way while something is being drawn.

@@ -8,7 +8,8 @@ import { createHistory } from './history.js';
 import { createHouse } from './house.js';
 import { buildHouse } from './model/building.js';
 import { addNavigation } from './navigate.js';
-import { buildPlanMarks, createPreview } from './plan-marks.js';
+import { buildPlanMarks } from './plan-marks.js';
+import { createPreview } from './preview.js';
 import { createAutosave } from './storage.js';
 import { createTools } from './tools.js';
 import { createUI } from './ui.js';
@@ -52,7 +53,7 @@ const tools = view && createTools({
   commit,
   showPreview: (next) => {
     preview.show(next);
-    ui.showDrawing(Boolean(next?.walls.length));
+    ui.showDrawing(Boolean(next?.walls?.length));
   },
 });
 

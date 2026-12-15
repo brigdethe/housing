@@ -1,9 +1,9 @@
 import { ExtrudeGeometry, Group, Matrix4, Mesh, Shape, Vector2, Vector3 } from 'three';
-import { SIZES } from '../house.js';
+import { SIZES, UPHILL, stairFootprint } from '../house.js';
 import { isShared, outlined, surface, white } from './ink.js';
 import { addOpeningParts } from './openings.js';
 import { buildRoof } from './roof.js';
-import { cutHoles, edgesOf, fromRings, planLines, raise, step, toRings } from './shapes.js';
+import { cutHoles, edgesOf, fromRings, planLines, raise, toRings } from './shapes.js';
 import { joinWalls, outerArea } from './wall-plan.js';
 
 export { fromRings, raise, toRings };
@@ -42,16 +42,6 @@ function buildFloor(data, level, stairs, shared) {
     addOpeningParts(group, data.walls.find((w) => w.id === opening.wallId), opening, base, shared);
   }
   return group;
-}
-
-// The uphill direction on the plan for each quarter turn.
-const UPHILL = [{ x: 0, z: -1 }, { x: 1, z: 0 }, { x: 0, z: 1 }, { x: -1, z: 0 }];
-
-// The corners of a flight on the plan, clockwise from the bottom step's left.
-export function stairFootprint(stairs) {
-  const [long, wide] = [STAIRS.length / 2, STAIRS.width / 2];
-  return [[-long, -wide], [long, -wide], [long, wide], [-long, wide]].map(([ahead, aside]) =>
-    step(stairs, UPHILL[stairs.turn], ahead, aside));
 }
 
 // One solid flight: its side view, drawn uphill, given the width of the stairs.
