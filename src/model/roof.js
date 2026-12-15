@@ -142,16 +142,18 @@ export function buildRoof(house) {
   const level = roofLevel(house);
   const floor = house.floors[level];
   const base = level * (WALL + SLAB) + WALL;
-  const covered = outerArea(floor.walls);
+  let covered = outerArea(floor.walls);
   if (style === 'flat') addFlat(group, covered, base, wallEdges(floor));
   else for (const outline of findOutlines(floor.walls)) addSlopes(group, rectangleOf(outline), style, base);
 
-  // The part of Floor 1 that sticks out past Floor 2.
-  if (level === 1) {
-    const [below] = house.floors;
+  // Each slab covers only the ceiling immediately below it.
+  for (let i = level - 1; i >= 0; i--) {
+    const below = house.floors[i];
     const upper = edgesOf(covered);
-    const low = withoutSlivers(cutHoles(outerArea(below.walls), covered));
-    addFlat(group, low, WALL, [...wallEdges(below), ...upper], upper.map(([corner]) => corner));
+    const area = outerArea(below.walls);
+    const low = withoutSlivers(cutHoles(area, covered));
+    if (low.length) addFlat(group, low, i * (WALL + SLAB) + WALL, [...wallEdges(below), ...upper], upper.map(([corner]) => corner));
+    covered = area;
   }
   return group;
 }

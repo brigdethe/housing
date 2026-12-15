@@ -328,13 +328,12 @@ appTest('fingers place, erase and select', { house: room(), ...TABLET }, async (
   assert.equal((await getHouse(page)).floors[0].walls.length, 3);
 });
 
-appTest('on Floor 2 stairs show as an outline and cannot be placed', { house: copyOutsideWalls(furnished()) }, async (page) => {
+appTest('on Floor 2 stairs from below show as an unselectable outline', { house: copyOutsideWalls(furnished()) }, async (page) => {
   await choose(page, 'Stairs');
   await page.evaluate(() => window.houseBuilder.setFloor(1));
   const stairs = button(page, 'Stairs');
-  assert.equal(await stairs.isDisabled(), true);
-  assert.equal(await stairs.getAttribute('title'), 'Stairs start on Floor 1');
-  assert.equal(await button(page, 'Wall').getAttribute('aria-pressed'), 'true');
+  assert.equal(await stairs.isEnabled(), true);
+  assert.equal(await stairs.getAttribute('aria-pressed'), 'true');
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Stairs', 'the keyboard keeps its place');
   await choose(page, 'Select');
   await clickPlan(page, p(16, 8));

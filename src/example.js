@@ -1,5 +1,5 @@
 import { createHouse } from './house.js';
-import { addOpening, addRoom, addWall } from './edits.js';
+import { addFloor, addOpening, addRoom, addWall } from './edits.js';
 import { nearestOnLine } from './walls.js';
 
 // Places an opening on the Floor 1 wall that passes through (x, z).
@@ -26,5 +26,5 @@ export function exampleHouse() {
   house = openingAt(house, 'window', 36, 6);
   house = openingAt(house, 'window', 36, 18);
   house = openingAt(house, 'window', 28, 24);
-  return house;
+  return addFloor(house);
 }

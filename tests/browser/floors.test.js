@@ -1,21 +1,23 @@
 import assert from 'node:assert/strict';
 import { createHouse } from '../../src/house.js';
-import { addOpening, addRoom, addStairs, addWall, copyOutsideWalls, moveWallEnd, setRoof } from '../../src/edits.js';
+import { addFloor, addOpening, addRoom, addStairs, addWall, copyOutsideWalls, moveWallEnd, setRoof } from '../../src/edits.js';
 import { exampleHouse } from '../../src/example.js';
 import {
-  appTest, button, colourAt, commit, differentPixels, dragPlan, getHouse, menuItem, setLift, settle, toScreen, touchInput, waitForLift,
+  appTest, button, colourAt, commit, differentPixels, dragPlan, getHouse, menuItem, setLift, settle, toScreen, waitForLift,
 } from './helpers.js';
 
 const INK = [0x17, 0x17, 0x17];
 const GUIDE = [0xd9, 0xdc, 0xdf];
 const OPEN = 'Close the outside walls first';
 const SHAPE = 'Sloped roofs need a rectangular house';
-const STAIRS = 'Stairs start on Floor 1';
 const FLAT_FLOORS = ['Floor 1', 'Floor 2'];
-const ALL_FLOORS = [...FLAT_FLOORS, 'Both'];
 const TOUCH = { viewport: { width: 820, height: 1180 }, touch: true };
 const p = (x, z) => ({ x, z });
-const choose = (page, name) => button(page, name).click();
+const choose = async (page, name) => {
+  if (!/^(Floor |All floors|Remove top floor)/.test(name)) return button(page, name).click();
+  await page.locator('.floors .menu-button').click();
+  await menuItem(page, name).click();
+};
 const lShape = () => addRoom(addRoom(createHouse(), 0, p(0, 0), p(20, 10)), 0, p(0, 10), p(8, 24));
 const twoFloors = () => copyOutsideWalls(exampleHouse());
 const withoutFloor = (house, floor) => ({ ...house, floors: house.floors.map((data, i) => (i === floor ? { walls: [], openings: [] } : data)) });
@@ -23,15 +25,7 @@ const viewNow = (page) => page.evaluate(() => {
   const { view } = window.houseBuilder;
   return [view.planToScreen({ x: 0, z: 0 }), view.planToScreen({ x: 36, z: 24 }), view.pixelsPerFoot];
 });
-// The floor buttons that are on, of those that show.
-const chosen = async (page) => {
-  const on = [];
-  for (const name of ALL_FLOORS) {
-    const one = button(page, name);
-    if (await one.isVisible() && await one.getAttribute('aria-pressed') === 'true') on.push(name);
-  }
-  return on;
-};
+const chosen = (page) => page.locator('.floors .menu-button').allTextContents();
 async function lift(page) {
   await choose(page, '3D');
   await waitForLift(page, 1);
@@ -74,7 +68,7 @@ appTest('Copy outside walls fills Floor 2 in one step, over a grey Floor 1', {},
   assert.equal(await copy.isVisible(), false);
 });
 
-appTest('Copy outside walls needs closed outside walls', { house: addWall(createHouse(), 0, p(0, 0), p(9, 0)) }, async (page) => {
+appTest('Copy outside walls needs closed outside walls', { house: addWall(addFloor(createHouse()), 0, p(0, 0), p(9, 0)) }, async (page) => {
   await choose(page, 'Floor 2');
   assert.equal(await button(page, 'Copy outside walls').isVisible(), false);
   assert.equal(await page.getByText('Drag to draw a wall').isVisible(), true);
@@ -91,7 +85,7 @@ appTest('Copy outside walls needs closed outside walls', { house: addWall(create
   assert.equal(await reason.isVisible(), false, 'not while Floor 1 is empty too');
 });
 
-appTest('switching floors keeps the view and the tool, except for Stairs', {}, async (page) => {
+appTest('switching floors keeps the view and the tool, including Stairs', {}, async (page) => {
   await choose(page, 'Room');
   await page.evaluate(() => { window.houseBuilder.view.zoomAt(1.7, 300, 300); window.houseBuilder.view.panBy(40, 25); });
   const before = await viewNow(page);
@@ -103,31 +97,34 @@ appTest('switching floors keeps the view and the tool, except for Stairs', {}, a
   }
   await choose(page, 'Stairs');
   await choose(page, 'Floor 2');
-  assert.equal(await button(page, 'Wall').getAttribute('aria-pressed'), 'true');
+  assert.equal(await button(page, 'Stairs').getAttribute('aria-pressed'), 'true');
 });
 
-appTest('Stairs on Floor 2 say why they cannot be used, by keyboard and by touch', { house: twoFloors(), ...TOUCH }, async (page) => {
-  await button(page, 'Floor 2').tap();
-  const stairs = button(page, 'Stairs');
-  assert.equal(await stairs.getAttribute('aria-disabled'), 'true');
-  assert.equal(await stairs.evaluate((one) => document.getElementById(one.getAttribute('aria-describedby')).textContent), STAIRS);
-  const notice = page.getByRole('status').getByText(STAIRS);
-  await stairs.focus();
-  assert.equal(await page.evaluate(() => document.activeElement.textContent.includes('Stairs')), true, 'the keyboard reaches it');
-  await page.keyboard.press('Enter');
-  assert.equal(await notice.isVisible(), true);
-  await button(page, 'Close message').tap();
-  assert.equal(await notice.count(), 0);
-  const { x, y, width, height } = await stairs.boundingBox();
-  const touch = await touchInput(page);
-  await touch('touchStart', [x + width / 2, y + height / 2]);
-  await touch('touchEnd');
-  await notice.waitFor();
-  assert.equal(await button(page, 'Wall').getAttribute('aria-pressed'), 'true', 'the tool is still the same');
-  // It goes on its own, or when it no longer holds.
+appTest('stacked stairs on Floor 2 by keyboard and touch add Floor 3 in one step', {
+  house: addStairs(twoFloors(), p(10, 12)), ...TOUCH,
+}, async (page) => {
   await button(page, 'Floor 1').tap();
-  assert.equal(await notice.count(), 0);
-  assert.equal(await stairs.getAttribute('aria-disabled'), null);
+  await menuItem(page, 'Floor 2').tap();
+  await button(page, 'Stairs').focus();
+  await page.keyboard.press('Enter');
+  const { x, y } = await toScreen(page, p(10, 12));
+  await page.touchscreen.tap(x, y);
+  const built = await getHouse(page);
+  assert.deepEqual(built.stairs.map((s) => [s.floor, s.x, s.z]), [[0, 10, 12], [1, 10, 12]]);
+  assert.equal(built.floors.length, 3);
+  assert.deepEqual(await chosen(page), ['Floor 2']);
+  await button(page, 'Undo').tap();
+  assert.equal((await getHouse(page)).floors.length, 2);
+  await button(page, 'Redo').tap();
+  assert.deepEqual(await getHouse(page), built);
+  assert.deepEqual(await chosen(page), ['Floor 2']);
+  await choose(page, 'Remove top floor');
+  await button(page, 'Cancel').tap();
+  assert.deepEqual(await getHouse(page), built);
+  await choose(page, 'Remove top floor');
+  await button(page, 'Remove').tap();
+  await page.locator('dialog').waitFor({ state: 'detached' });
+  assert.deepEqual((await getHouse(page)).stairs, built.stairs.slice(0, 1));
 });
 
 appTest('undo and redo go to the floor they change', { house: exampleHouse() }, async (page) => {
@@ -168,7 +165,7 @@ appTest('in 3D each floor shows alone, without moving the view or changing the h
   house = addOpening(house, 1, 'window', house.floors[1].walls[0].id, 8);
   await commit(page, house);
   await lift(page);
-  assert.deepEqual(await chosen(page), ['Both']);
+  assert.deepEqual(await chosen(page), ['All floors']);
   const both = await shot(page);
   const before = await viewNow(page);
   const shots = {};
@@ -184,7 +181,7 @@ appTest('in 3D each floor shows alone, without moving the view or changing the h
   assert.ok(await differentPixels(page, shots['Floor 1'], both) > 5000);
   // Each looks like a house that only has that floor.
   for (const [i, name] of FLAT_FLOORS.entries()) {
-    await choose(page, 'Both');
+    await choose(page, 'All floors');
     await commit(page, withoutFloor(house, 1 - i));
     assert.deepEqual(await viewNow(page), before);
     assert.ok(await differentPixels(page, shots[name], await shot(page)) < 60, `only ${name}`);
@@ -202,7 +199,7 @@ appTest('stairs show with Floor 1 and not with Floor 2', { house: twoFloors(), r
     await choose(page, 'Floor 1');
     await settle(page);
     seen[key] = await shot(page);
-    await choose(page, 'Both');
+    await choose(page, 'All floors');
   }
   assert.ok(await differentPixels(page, seen.with, seen.without) > 500);
   // Alone, Floor 2 only has the hole: nothing shows below its slab.
@@ -215,9 +212,9 @@ appTest('stairs show with Floor 1 and not with Floor 2', { house: twoFloors(), r
 appTest('lifting starts with both floors, and lowering returns to the floor being drawn or shown alone', { house: twoFloors(), reducedMotion: true }, async (page) => {
   await choose(page, 'Floor 2');
   await lift(page);
-  assert.deepEqual(await chosen(page), ['Both']);
+  assert.deepEqual(await chosen(page), ['All floors']);
   await choose(page, 'Floor 1');
-  await choose(page, 'Both');
+  await choose(page, 'All floors');
   await lower(page);
   assert.deepEqual(await chosen(page), ['Floor 2'], 'with both, the one drawn before');
   for (const name of FLAT_FLOORS) {
@@ -233,11 +230,11 @@ appTest('lifting starts with both floors, and lowering returns to the floor bein
   await page.keyboard.press('Home');
   assert.deepEqual(await chosen(page), ['Floor 1']);
   await choose(page, 'Floor 2');
-  assert.equal(await button(page, 'Both').isVisible(), false);
+  assert.equal(await page.locator('.floors .menu-panel').getByText('All floors').count(), 0);
   await lift(page);
-  assert.deepEqual(await chosen(page), ['Both']);
+  assert.deepEqual(await chosen(page), ['All floors']);
   // A focused control that goes hands the keyboard on.
-  await button(page, 'Both').focus();
+  await button(page, 'All floors').focus();
   await page.evaluate(() => window.houseBuilder.view.setLift(0));
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Floor 2');
 });
@@ -247,48 +244,57 @@ appTest('a floor chosen while the house comes down is the one to draw', { house:
     await lift(page);
     await choose(page, 'Flat');
     await page.waitForTimeout(delay);
-    await page.evaluate(() => [...document.querySelectorAll('.floor-button')].find((one) => one.textContent === 'Floor 2').click());
+    await page.evaluate(() => {
+      document.querySelector('.floors .menu-button').click();
+      [...document.querySelectorAll('.floors .menu-item')].find((one) => one.textContent === 'Floor 2').click();
+    });
     await waitForLift(page, 0);
     assert.deepEqual(await chosen(page), ['Floor 2'], `after ${delay} ms`);
     assert.equal(await page.locator('.notice').count(), 0);
     await choose(page, 'Floor 1');
   }
-  // "Both" is no floor to draw, and going up again shows what it did.
+  // "All floors" is no floor to draw, and going up again shows what it did.
   await lift(page);
   await page.evaluate(() => {
-    const press = (name) => [...document.querySelectorAll('button')].find((one) => one.textContent === name).click();
-    for (const name of ['Flat', 'Both', '3D']) press(name);
+    const press = (name) => [...document.querySelectorAll('.lift button')].find((one) => one.textContent === name).click();
+    press('Flat');
+    document.querySelector('.floors .menu-button').click();
+    if (document.querySelector('.floors .menu-panel').textContent.includes('All floors')) throw Error('All floors shown flat');
+    press('3D');
   });
   await waitForLift(page, 1);
-  assert.deepEqual(await chosen(page), ['Both']);
+  assert.deepEqual(await chosen(page), ['All floors']);
 });
 
-appTest('Stairs chosen while Floor 2 shows alone goes to Floor 1', { house: twoFloors(), reducedMotion: true }, async (page) => {
+appTest('Stairs chosen while Floor 2 shows alone stays there', { house: twoFloors(), reducedMotion: true }, async (page) => {
   await lift(page);
   await choose(page, 'Floor 2');
   await choose(page, 'Stairs');
-  assert.deepEqual(await chosen(page), ['Floor 1']);
+  assert.deepEqual(await chosen(page), ['Floor 2']);
   assert.equal(await button(page, 'Stairs').getAttribute('aria-pressed'), 'true');
 });
 
 appTest('an empty floor cannot be shown alone, and says why', { reducedMotion: true }, async (page) => {
   await lift(page);
-  const second = button(page, 'Floor 2');
+  await button(page, 'All floors').click();
+  const second = menuItem(page, 'Floor 2');
   assert.equal(await second.getAttribute('aria-disabled'), 'true');
   await second.focus();
   await page.keyboard.press('Space');
-  assert.equal(await page.getByRole('status').getByText('Nothing is drawn on Floor 2 yet').isVisible(), true);
-  assert.deepEqual(await chosen(page), ['Both']);
+  assert.equal(await second.getByText('Nothing is drawn on Floor 2 yet').isVisible(), true);
+  assert.deepEqual(await chosen(page), ['All floors']);
+  await page.keyboard.press('Escape');
   await lower(page);
+  await button(page, 'Floor 1').click();
   assert.equal(await second.getAttribute('aria-disabled'), null, 'flat, it can be drawn on');
 
-  await choose(page, 'Floor 2');
+  await second.click();
   await choose(page, 'Copy outside walls');
   await lift(page);
   await choose(page, 'Floor 2');
   assert.deepEqual(await chosen(page), ['Floor 2']);
   await choose(page, 'Undo');
-  assert.deepEqual(await chosen(page), ['Both'], 'never a blank canvas');
+  assert.deepEqual(await chosen(page), ['All floors'], 'never a blank canvas');
 });
 
 appTest('undo in 3D shows what it changed', { house: twoFloors(), reducedMotion: true }, async (page) => {
@@ -296,15 +302,15 @@ appTest('undo in 3D shows what it changed', { house: twoFloors(), reducedMotion:
   await lift(page);
   await choose(page, 'Floor 1');
   await choose(page, 'Undo');
-  assert.deepEqual(await chosen(page), ['Both']);
+  assert.deepEqual(await chosen(page), ['All floors']);
   await chooseRoof(page, 'Hip');
   await choose(page, 'Floor 1');
   await choose(page, 'Undo');
   assert.equal((await getHouse(page)).roof, 'none');
-  assert.deepEqual(await chosen(page), ['Both']);
+  assert.deepEqual(await chosen(page), ['All floors']);
 });
 
-appTest('the roof goes on, steps aside for one floor and comes back with Both', { house: twoFloors(), reducedMotion: true }, async (page) => {
+appTest('the roof goes on, steps aside for one floor and comes back with All floors', { house: twoFloors(), reducedMotion: true }, async (page) => {
   assert.equal(await button(page, 'Roof').isVisible(), false, 'not while flat');
   await lift(page);
   const bare = await shot(page);
@@ -318,9 +324,9 @@ appTest('the roof goes on, steps aside for one floor and comes back with Both', 
   assert.equal((await getHouse(page)).roof, 'gable', 'it is still on');
   assert.deepEqual(await page.evaluate(() => window.houseBuilder.shownParts), ['Floor 2']);
   await choose(page, 'Roof');
-  assert.equal(await page.getByText('The roof shows with both floors.').isVisible(), true);
+  assert.equal(await page.getByText('The roof shows with all floors.').isVisible(), true);
   await page.keyboard.press('Escape');
-  await choose(page, 'Both');
+  await choose(page, 'All floors');
   await settle(page);
   assert.equal(await differentPixels(page, await shot(page), roofed), 0);
   assert.deepEqual(await viewNow(page), before);
@@ -328,7 +334,7 @@ appTest('the roof goes on, steps aside for one floor and comes back with Both', 
   // Choosing a roof shows it.
   await choose(page, 'Floor 1');
   await chooseRoof(page, 'Hip');
-  assert.deepEqual(await chosen(page), ['Both']);
+  assert.deepEqual(await chosen(page), ['All floors']);
   await choose(page, 'Undo');
   await settle(page);
   assert.equal(await differentPixels(page, await shot(page), roofed), 0, 'undo shows in 3D');
@@ -401,7 +407,7 @@ appTest('lifting while Floor 1 is drawn, Floor 2 does not flash over it', { hous
 });
 
 appTest('openings on Floor 2 stay clear over the grey walls of Floor 1', {
-  house: addOpening(addOpening(addRoom(addRoom(createHouse(), 0, p(0, 0), p(36, 24)), 1, p(0, 0), p(36, 24)), 1, 'door', 'w5', 10), 1, 'window', 'w5', 25),
+  house: addOpening(addOpening(addRoom(addRoom(addFloor(createHouse()), 0, p(0, 0), p(36, 24)), 1, p(0, 0), p(36, 24)), 1, 'door', 'w5', 10), 1, 'window', 'w5', 25),
 }, async (page) => {
   await choose(page, 'Floor 2');
   for (const spot of [p(10.2, 0.1), p(25.2, 0.12)]) assert.deepEqual(await colourAt(page, await toScreen(page, spot)), [255, 255, 255]);
@@ -419,3 +425,56 @@ appTest('an empty canvas in 3D says what to do', { house: null, reducedMotion: t
   await waitForLift(page, 0);
   assert.equal(await page.getByText('Drag to draw a wall').isVisible(), true);
 });
+
+appTest('adding from 3D, duplicating and removing the fifth floor are undoable', {
+  house: createHouse(), reducedMotion: true,
+}, async (page) => {
+  await choose(page, 'Room');
+  await dragPlan(page, p(-10, -9), p(10, 9));
+  for (let i = 2; i <= 5; i++) {
+    if (i === 5) await lift(page);
+    await choose(page, '+ Add floor');
+    await waitForLift(page, 0);
+    assert.deepEqual(await chosen(page), ['Floor ' + i]);
+    await choose(page, 'Duplicate floor');
+  }
+  const full = await getHouse(page);
+  assert.deepEqual(full.floors.map((f) => f.walls.length), [4, 4, 4, 4, 4]);
+  await choose(page, 'Remove top floor');
+  await choose(page, 'Remove');
+  await page.locator('dialog').waitFor({ state: 'detached' });
+  assert.deepEqual(await chosen(page), ['Floor 4']);
+  await choose(page, 'Undo');
+  assert.deepEqual(await getHouse(page), full);
+  assert.deepEqual(await chosen(page), ['Floor 5']);
+  await choose(page, 'Redo');
+  assert.deepEqual(await chosen(page), ['Floor 4']);
+});
+
+const tower = (count) => {
+  let house = addRoom(createHouse(), 0, p(0, 0), p(12, 12));
+  for (let i = 1; i < count; i++) house = copyOutsideWalls(addFloor(house), i);
+  return house;
+};
+
+for (const count of [20, 100]) {
+  appTest('the floor menu scrolls and the view fits ' + count + ' floors', {
+    house: tower(count), reducedMotion: true,
+  }, async (page) => {
+    await lift(page);
+    const scale = () => page.evaluate(() => window.houseBuilder.view.pixelsPerFoot);
+    const whole = await scale();
+    await button(page, 'All floors').click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Floor ' + count);
+    assert.ok(await page.locator('.floors .menu-panel').evaluate((panel) => panel.scrollTop > 0));
+    await page.keyboard.press('Enter');
+    await settle(page);
+    assert.deepEqual(await page.evaluate(() => window.houseBuilder.shownParts), ['Floor ' + count]);
+    assert.ok(await scale() > whole * 3);
+    await choose(page, 'All floors');
+    await settle(page);
+    assert.equal(await scale(), whole);
+  });
+}

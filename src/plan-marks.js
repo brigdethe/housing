@@ -124,9 +124,9 @@ export function buildPlanMarks({ house, floor, hasWalls = false }) {
   const group = new Group();
   group.name = 'Plan marks';
   group.add(buildGrid());
-  if (floor === 1 && house.floors[0].walls.length > 0) {
-    group.add(buildWalls(house.floors[0], 'Guide floor', guideGrey, ORDER.guide));
-    if (house.floors[1].openings.length > 0) group.add(buildGaps(house.floors[1]));
+  if (floor > 0 && house.floors[floor - 1].walls.length > 0) {
+    group.add(buildWalls(house.floors[floor - 1], 'Guide floor', guideGrey, ORDER.guide));
+    if (house.floors[floor].openings.length > 0) group.add(buildGaps(house.floors[floor]));
   }
 
   if (hasWalls) group.add(buildWalls(house.floors[floor], 'Moved walls', inkFill, ORDER.walls));
@@ -138,8 +138,9 @@ export function buildPlanMarks({ house, floor, hasWalls = false }) {
     .flatMap((opening) => draw(walls.find((wall) => wall.id === opening.wallId), opening));
   addLines(group, 'Door swings', linesFor('door', doorLines));
   addLines(group, 'Window lines', linesFor('window', windowLines));
-  addLines(group, 'Stairs', house.stairs.flatMap((stairs) => stairLines(stairs, floor === 0)));
-  if (floor === 0) addLines(group, 'Stair arrows', house.stairs.flatMap(stairArrow));
+  const flights = house.stairs.filter((s) => s.floor === floor || s.floor + 1 === floor);
+  addLines(group, 'Stairs', flights.flatMap((s) => stairLines(s, s.floor === floor)));
+  addLines(group, 'Stair arrows', flights.filter((s) => s.floor === floor).flatMap(stairArrow));
   return group;
 }
 

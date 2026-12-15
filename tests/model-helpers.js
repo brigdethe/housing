@@ -1,3 +1,4 @@
+import { addFloor } from '../src/edits.js';
 import assert from 'node:assert/strict';
 import { Box3, Raycaster, Triangle, Vector3 } from 'three';
 import { createHouse } from '../src/house.js';
@@ -85,7 +86,7 @@ export function* randomHouses(count) {
   const anywhere = () => p(random() * 30, random() * 30);
   const shift = () => Math.round(random() * 24 - 12) / 2;
   for (let run = 0; run < count; run += 1) {
-    let house = run % 4 ? createHouse() : exampleHouse();
+    let house = run % 4 ? addFloor(createHouse()) : exampleHouse();
     // Half the plans are drawn only, mixing rooms and walls at any angle.
     const drawn = run % 2 ? 4 + Math.floor(random() * 9) : 0;
     for (let step = 0; step < drawn; step += 1) house = (random() < 0.5 ? addRoom : addWall)(house, 0, point(), point());

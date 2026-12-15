@@ -58,29 +58,55 @@ function stairGeometry(stairs) {
   const [start] = stairFootprint(stairs);
   const placed = new Matrix4()
     .makeBasis(new Vector3(x, 0, z), new Vector3(0, 1, 0), new Vector3(-z, 0, x))
-    .setPosition(start.x, 0, start.z);
+    .setPosition(start.x, stairs.floor * UPPER, start.z);
   return new ExtrudeGeometry(new Shape(points), { depth: STAIRS.width, bevelEnabled: false }).applyMatrix4(placed);
 }
 
-// What shows with only one of the floors. Stairs belong to Floor 1, and the roof needs both.
-const SHOWN_ALONE = { 1: ['Floor 1', 'Stairs'], 2: ['Floor 2'] };
-// Whether the part of the model called `name` shows when `show` is '1', '2' or 'both'.
-export const isPartShown = (name, show) => show === 'both' || SHOWN_ALONE[show].includes(name);
+const stairName = (level) => level === 0 ? 'Stairs' : `Stairs ${level + 1}`;
+export const isPartShown = (name, show) =>
+  show === 'both' || name === `Floor ${show}` || name === stairName(Number(show) - 1);
 
-// `show` is '1', '2' or 'both'. The view recolours userData.wallTops, one for each floor, and,
-// when flat, shows only the parts named Walls.
-export function buildHouse(house, { show = 'both' } = {}) {
+const unchanged = (a, b) => a && a.length === b.length && a.every((item, i) => item === b[i]);
+
+// Passing previous transfers ownership of reusable groups and their materials.
+// The view then disposes only what remains on the old model.
+export function buildHouse(house, { show = 'both', previous } = {}) {
   const model = new Group();
-  model.userData = { wallTops: house.floors.map(() => surface(0xffffff)), fillers: [] };
+  const old = new Map(previous?.children.map((part) => [part.name, part]));
+  const wallTops = [];
+  const fillers = [];
+  model.userData = { wallTops, fillers };
+  const flights = house.floors.map(() => []);
+  for (const s of house.stairs) flights[s.floor].push(s);
   house.floors.forEach((data, level) => {
-    if (isPartShown(`Floor ${level + 1}`, show)) model.add(buildFloor(data, level, house.stairs, model.userData));
+    const name = `Floor ${level + 1}`;
+    if (!isPartShown(name, show)) return;
+    const holes = flights[level - 1] ?? [];
+    let group = old.get(name);
+    if (group?.userData.data === data && unchanged(group.userData.holes, holes)) {
+      wallTops[level] = previous.userData.wallTops[level];
+      delete previous.userData.wallTops[level];
+    } else {
+      wallTops[level] = surface(0xffffff);
+      const local = [];
+      group = buildFloor(data, level, holes, { wallTops, fillers: local });
+      group.userData = { data, holes, fillers: local };
+    }
+    fillers.push(...group.userData.fillers);
+    model.add(group);
   });
-  if (isPartShown('Stairs', show)) {
-    const flights = new Group();
-    flights.name = 'Stairs';
-    for (const stairs of house.stairs) outlined(flights, stairGeometry(stairs));
-    model.add(flights);
-  }
+  flights.forEach((stairs, level) => {
+    const name = stairName(level);
+    if ((!stairs.length && level !== 0) || !isPartShown(name, show)) return;
+    let group = old.get(name);
+    if (!unchanged(group?.userData.stairs, stairs)) {
+      group = new Group();
+      group.name = name;
+      group.userData.stairs = stairs;
+      for (const flight of stairs) outlined(group, stairGeometry(flight));
+    }
+    model.add(group);
+  });
   const roof = isPartShown('Roof', show) ? buildRoof(house) : null;
   if (roof) model.add(roof);
   return model;

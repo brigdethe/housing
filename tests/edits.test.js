@@ -1,3 +1,4 @@
+import { addFloor } from '../src/edits.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LIMITS, createHouse, doorSwing, findOpeningSlot, pointOnWall, wallLength } from '../src/house.js';
@@ -261,9 +262,9 @@ test('a door keeps its swing side on the plan when it moves to a wall drawn the 
 });
 test('stairs sit on the grid and move', () => {
   const house = addStairs(createHouse(), p(5.2, -0.1));
-  assert.deepEqual(house.stairs, [{ id: 's1', x: 5, z: 0, turn: 0 }]);
+  assert.deepEqual(house.stairs, [{ floor: 0, id: 's1', x: 5, z: 0, turn: 0 }]);
   const moved = moveStairs(rotateStairs(house, 's1'), 's1', p(7.3, 2));
-  assert.deepEqual(moved.stairs, [{ id: 's1', x: 7.5, z: 2, turn: 1 }]);
+  assert.deepEqual(moved.stairs, [{ floor: 0, id: 's1', x: 7.5, z: 2, turn: 1 }]);
 });
 test('removing parts leaves the rest', () => {
   const house = freeze(addStairs(divided(), p(5, 5)));
@@ -275,7 +276,7 @@ test('removing parts leaves the rest', () => {
   assert.deepEqual(removePart(example, { kind: 'opening', id: first.id, floor: 0 }).floors[0].openings, rest);
 });
 test('outside walls are copied only onto an empty Floor 2, from closed walls', () => {
-  const open = addWall(createHouse(), 0, p(0, 0), p(10, 0));
+  const open = addWall(addFloor(createHouse()), 0, p(0, 0), p(10, 0));
   assert.equal(copyOutsideWalls(open), open);
   const started = addWall(exampleHouse(), 1, p(0, 0), p(10, 0));
   assert.equal(copyOutsideWalls(started), started);
@@ -284,7 +285,7 @@ test('outside walls are copied only onto an empty Floor 2, from closed walls', (
 });
 test('nothing is drawn or moved further out than a house file holds', () => {
   const { reach } = LIMITS;
-  const edge = addRoom(createHouse(), 0, p(reach - 10, 0), p(reach, 12));
+  const edge = addRoom(addFloor(createHouse()), 0, p(reach - 10, 0), p(reach, 12));
   assert.equal(edge.floors[0].walls.length, 4);
   const right = between(edge, p(reach, 0), p(reach, 12)).id;
   const stairs = addStairs(edge, p(reach, -reach));
@@ -320,7 +321,7 @@ test('a floor holds no more walls, openings or stairs than a house file', () => 
   assert.equal(last.floors[0].openings.length, LIMITS.openings);
   assert.equal(addOpening(last, 0, 'door', 'w1060', 5), last);
 
-  const flights = { ...createHouse(), nextId: 900, stairs: fill(LIMITS.stairs - 1, (i) => ({ id: `s${i + 1}`, x: i, z: 0, turn: 0 })) };
+  const flights = { ...addFloor(createHouse()), nextId: 900, stairs: fill(LIMITS.stairs - 1, (i) => ({ floor: 0, id: `s${i + 1}`, x: i, z: 0, turn: 0 })) };
   const most = addStairs(flights, p(0, 5));
   assert.equal(most.stairs.length, LIMITS.stairs);
   assert.equal(addStairs(most, p(0, 9)), most);
@@ -407,7 +408,7 @@ test('long runs of random edits keep a tidy house and never change their input',
   const point = () => p(Math.round(random() * 60) / 2, Math.round(random() * 60) / 2);
   const shift = () => Math.round(random() * 24 - 12) / 2;
   for (let run = 0; run < 40; run += 1) {
-    let house = freeze(run % 2 ? exampleHouse() : createHouse());
+    let house = freeze(run % 2 ? exampleHouse() : addFloor(createHouse()));
     for (let step = 0; step < 30; step += 1) {
       const floor = random() < 0.8 ? 0 : 1;
       const { walls, openings } = house.floors[floor];

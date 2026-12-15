@@ -20,10 +20,15 @@ function sameData(p, q) {
   return keys.length === Object.keys(q).length && keys.every((key) => sameData(p[key], q[key]));
 }
 
-// Which floors differ between two houses, and whether the roof does. Stairs belong to Floor 1.
+// Which floors differ between two houses, and whether the roof does.
 export function changedParts(before, after) {
   const floors = after.floors.map((floor, i) => !sameData(before.floors[i], floor));
-  if (!sameData(before.stairs, after.stairs)) floors[0] = true;
+  if (before.stairs !== after.stairs) {
+    const flights = (house, level) => house.stairs.filter((s) => s.floor === level);
+    for (const { floor } of [...before.stairs, ...after.stairs]) {
+      if (after.floors[floor] && !sameData(flights(before, floor), flights(after, floor))) floors[floor] = true;
+    }
+  }
   return { floors, roof: before.roof !== after.roof };
 }
 
@@ -96,20 +101,22 @@ export function flipDoor(house, floor, id) {
 }
 
 // Whether another flight already has this place and turn.
-const isTaken = (house, { id, x, z, turn }) =>
-  house.stairs.some((other) => other.id !== id && other.x === x && other.z === z && other.turn === turn);
+const isTaken = (house, { id, x, z, turn, floor }) =>
+  house.stairs.some((other) => other.floor === floor && other.id !== id && other.x === x && other.z === z && other.turn === turn);
 
 // The flight that would be placed at a point, or null when the same one already stands there.
-export function stairsAt(house, point) {
-  const stairs = { x: onGrid(point.x), z: onGrid(point.z), turn: 0 };
+export function stairsAt(house, point, floor = 0) {
+  if (!Number.isInteger(floor) || !house.floors[floor]) return null;
+  const stairs = { floor, x: onGrid(point.x), z: onGrid(point.z), turn: 0 };
   return isTaken(house, stairs) ? null : stairs;
 }
 
-export function addStairs(house, point) {
-  const spot = stairsAt(house, point);
+export function addStairs(house, point, floor = 0) {
+  const spot = stairsAt(house, point, floor);
   if (!spot || house.stairs.length >= LIMITS.stairs || !isInReach(spot)) return house;
   const stairs = { id: `s${house.nextId}`, ...spot };
-  return { ...house, nextId: house.nextId + 1, stairs: [...house.stairs, stairs] };
+  const connected = house.floors[floor + 1] ? house : addFloor(house);
+  return { ...connected, nextId: house.nextId + 1, stairs: [...house.stairs, stairs] };
 }
 
 function changeStairs(house, id, changes) {
@@ -228,10 +235,39 @@ export function removePart(house, { kind, id, floor }) {
   return house;
 }
 
-// Fills an empty Floor 2 with the outline of Floor 1.
-export function copyOutsideWalls(house) {
-  if (house.floors[1].walls.length > 0) return house;
-  return addLines(house, 1, findOutlines(house.floors[0].walls).flatMap(loopLines));
+export function addFloor(house) {
+  return { ...house, floors: [...house.floors, { walls: [], openings: [] }] };
+}
+
+export function removeTopFloor(house) {
+  if (house.floors.length === 1) return house;
+  const floors = house.floors.slice(0, -1);
+  return { ...house, floors, stairs: house.stairs.filter((s) => s.floor + 1 < floors.length) };
+}
+
+export function isFloorEmpty(house, floor) {
+  return house.floors[floor].walls.length === 0 && !house.stairs.some((s) => s.floor === floor);
+}
+
+function canFill(house, floor) {
+  return floor > 0 && house.floors[floor] && isFloorEmpty(house, floor) && house.floors[floor - 1].walls.length;
+}
+
+export function duplicateFloor(house, floor) {
+  if (!canFill(house, floor)) return house;
+  const source = house.floors[floor - 1];
+  let { nextId } = house;
+  const ids = new Map(source.walls.map(({ id }) => [id, `w${nextId++}`]));
+  const walls = source.walls.map(({ id, a, b }) => ({ id: ids.get(id), a: { ...a }, b: { ...b } }));
+  const openings = source.openings.map((o) => ({ ...o, id: `o${nextId++}`, wallId: ids.get(o.wallId) }));
+  const floors = house.floors.slice();
+  floors[floor] = { walls, openings };
+  return { ...house, floors, nextId };
+}
+
+export function copyOutsideWalls(house, floor = 1) {
+  if (!canFill(house, floor)) return house;
+  return addLines(house, floor, findOutlines(house.floors[floor - 1].walls).flatMap(loopLines));
 }
 
 export function setRoof(house, roof) {

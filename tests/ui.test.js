@@ -33,7 +33,7 @@ test('the saved roof stays chosen, and the menu says why another one or none sho
 
 test('with one floor showing, the menu says where the roof went', () => {
   const house = setRoof(copyOutsideWalls(exampleHouse()), 'hip');
-  assert.match(describeRoof(house, '1').note, /both floors/i);
-  assert.match(describeRoof(house, '2').note, /both floors/i);
+  assert.match(describeRoof(house, '1').note, /all floors/i);
+  assert.match(describeRoof(house, '2').note, /all floors/i);
   assert.equal(describeRoof(setRoof(house, 'none'), '1').note, '');
 });

@@ -1,3 +1,4 @@
+import { addFloor } from '../src/edits.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHouse } from '../src/house.js';
@@ -66,7 +67,7 @@ test('whatever edits are made, in any order, the house can be saved and opened',
     // On the grid, or anywhere.
     const point = () => (run % 4 ? p(Math.round(near() / size) * size, Math.round(near() / size) * size) : p(near(), near()));
     const shift = () => Math.round((random() - 0.5) * 48) / 2;
-    let house = createHouse();
+    let house = addFloor(createHouse());
     for (let step = 0; step < 25; step += 1) {
       const floor = random() < 0.75 ? 0 : 1;
       const { walls, openings } = house.floors[floor];
@@ -109,13 +110,13 @@ test('a house with stairs, two floors, a flipped door and a gable roof survives'
 });
 
 test('damaged files are refused', () => {
-  for (const text of ['', '{', '[]', 'null', '7', '"x"', '{"version":2}',
+  for (const text of ['', '{', '[]', 'null', '7', '"x"', '{"version":3}',
     broken((h) => { h.floors[0].walls[0].a.x = null; }),
     broken((h) => { h.floors[0].walls[0].a.x = 1e9; }),
     broken((h) => { h.floors[0].walls[0].a.x = '3'; }),
     broken((h) => { h.floors[0].walls[1].id = h.floors[0].walls[0].id; }),
     broken((h) => { h.floors[0].openings[0].wallId = 'missing'; }),
-    broken((h) => { h.floors.pop(); }),
+    broken((h) => { h.floors = []; }),
   ]) refuses(text);
 });
 
@@ -145,10 +146,10 @@ test('more damage is refused', () => {
     broken((h) => { h.floors = 'x'; }),
     broken((h) => { h.floors[0].walls = {}; }),
     broken((h) => { h.stairs = null; }),
-    broken((h) => { h.stairs = [{ id: 's1', x: 0, z: 0, turn: 4 }]; }),
-    broken((h) => { h.stairs = [{ id: 's1', x: 0, z: 0, turn: 1.5 }]; }),
-    broken((h) => { h.stairs = [{ id: 's1', x: 5000, z: 0, turn: 0 }]; }),
-    broken((h) => { h.stairs = [{ id: h.floors[0].walls[0].id, x: 0, z: 0, turn: 0 }]; }),
+    broken((h) => { h.stairs = [{ floor: 0, id: 's1', x: 0, z: 0, turn: 4 }]; }),
+    broken((h) => { h.stairs = [{ floor: 0, id: 's1', x: 0, z: 0, turn: 1.5 }]; }),
+    broken((h) => { h.stairs = [{ floor: 0, id: 's1', x: 5000, z: 0, turn: 0 }]; }),
+    broken((h) => { h.stairs = [{ floor: 0, id: h.floors[0].walls[0].id, x: 0, z: 0, turn: 0 }]; }),
     broken((h) => { h.floors[0].walls[0] = null; }),
     broken((h) => { h.floors[0].walls[0].a = [1, 2]; }),
   ];
@@ -164,8 +165,8 @@ test('size limits are enforced', () => {
   house.floors[0].walls = Array.from({ length: 2000 }, (_, i) => wall(i));
   parseHouse(JSON.stringify(house));
 
-  const stairs = (n) => Array.from({ length: n }, (_, i) => ({ id: `s${i + 1}`, x: 0, z: 0, turn: 0 }));
-  const withStairs = (n) => ({ ...createHouse(), nextId: 500, stairs: stairs(n) });
+  const stairs = (n) => Array.from({ length: n }, (_, i) => ({ floor: 0, id: `s${i + 1}`, x: 0, z: 0, turn: 0 }));
+  const withStairs = (n) => ({ ...addFloor(createHouse()), nextId: 500, stairs: stairs(n) });
   parseHouse(JSON.stringify(withStairs(200)));
   refuses(JSON.stringify(withStairs(201)));
 
@@ -176,7 +177,7 @@ test('size limits are enforced', () => {
 
 // A house with these [x, z, x, z] lines as its Floor 1 or Floor 2 walls, joined or not.
 const withWalls = (lines, floor = 0) => {
-  const house = createHouse();
+  const house = addFloor(createHouse());
   house.nextId = 5000;
   house.floors[floor].walls = lines.map(([ax, az, bx, bz], i) => ({ id: `w${i + 1}`, a: p(ax, az), b: p(bx, bz) }));
   return JSON.stringify(house);
@@ -259,7 +260,7 @@ test('a wall packed with doors edge to edge is accepted, and doors on top of eac
 test('unknown fields are dropped and prototype tricks do nothing', () => {
   const house = exampleHouse();
   const text = JSON.stringify(house)
-    .replace('"version":1', '"version":1,"extra":{"a":1},"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}}');
+    .replace('"version":2', '"version":2,"extra":{"a":1},"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}}');
   const parsed = parseHouse(text);
   assert.deepEqual(parsed, house);
   assert.equal(({}).polluted, undefined);
@@ -327,9 +328,9 @@ test('autosave survives storage that throws on any access', () => {
 });
 
 test('autosave treats another version as a problem', () => {
-  const store = fakeStorage({ [KEY]: '{"version":2}' });
+  const store = fakeStorage({ [KEY]: '{"version":3}' });
   assert.deepEqual(createAutosave(store).load(), { house: null, problem: true });
-  assert.equal(store.getItem(KEY), '{"version":2}');
+  assert.equal(store.getItem(KEY), '{"version":3}');
 });
 
 test('autosave tells blocked storage from a damaged house', () => {

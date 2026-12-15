@@ -20,13 +20,11 @@ const TOOLS = [
 const ACTIONS = { flip: 'Flip', rotate: 'Rotate', delete: 'Delete' };
 const PART_ACTIONS = { wall: ['delete'], door: ['flip', 'delete'], window: ['delete'], stairs: ['rotate', 'delete'] };
 const NOTHING_IN_3D = 'Nothing to show in 3D yet. Choose Flat to draw.';
-const STAIRS_ONLY_BELOW = 'Stairs start on Floor 1';
-const FLOORS = [{ name: '1', label: 'Floor 1' }, { name: '2', label: 'Floor 2' }, { name: 'both', label: 'Both' }];
 const ROOFS = [
   { name: 'none', label: 'Off' }, { name: 'flat', label: 'Flat' }, { name: 'gable', label: 'Gable' }, { name: 'hip', label: 'Hip' },
 ];
 const ROOF_REASONS = { open: 'Close the outside walls first', shape: 'Sloped roofs need a rectangular house' };
-const NOTHING_TO_COPY = `${ROOF_REASONS.open} to copy them from Floor 1`;
+const NOTHING_TO_COPY = `${ROOF_REASONS.open} to copy them from the floor below`;
 const FILE_ITEMS = [
   { name: 'new', label: 'New' },
   { name: 'open', label: 'Open' },
@@ -51,7 +49,7 @@ export function describeRoof(house, shown) {
   let note = '';
   if (roof !== 'none') {
     if (effective === 'none') note = `The ${roof} roof shows once the outside walls are closed.`;
-    else if (shown !== 'both') note = 'The roof shows with both floors.';
+    else if (shown !== 'both') note = 'The roof shows with all floors.';
     else if (effective !== roof) note = `Showing a flat roof for now, because a ${roof} roof needs a rectangular house.`;
     else note = 'To see inside, choose Off or show a single floor.';
   }
@@ -60,7 +58,7 @@ export function describeRoof(house, shown) {
 
 // Builds the page round the canvas.
 export function createUI(app, {
-  onTool, onAction, onUndo, onRedo, onFloor, onRoof, onFile, onExample, onCopyWalls, onLift, onAnimate, onZoom, onFit,
+  onTool, onAction, onUndo, onRedo, onFloor, onRoof, onFile, onExample, onCopyWalls, onDuplicate, onAdd, onRemove, onLift, onAnimate, onZoom, onFit,
 }) {
   const toolbar = add(app, 'header', 'toolbar');
   add(toolbar, 'h1', 'app-name', { textContent: 'House builder' });
@@ -70,11 +68,14 @@ export function createUI(app, {
   const steps = addGroup(toolbar, 'steps', 'History');
   const undo = addIconButton(steps, 'undo', 'Undo', onUndo);
   const redo = addIconButton(steps, 'redo', 'Redo', onRedo);
-  // "Both" and the roof only make sense in 3D. Their space is kept, so lifting moves no button.
   const choosing = addGroup(toolbar, 'floors', 'Floors');
-  const floors = new Map(FLOORS.map(({ name, label }) =>
-    [name, addButton(choosing, 'floor-button', (event) => act(event, () => onFloor(name)), { textContent: label })]));
-  floors.get('both').classList.add('only-lifted');
+  const floors = createMenu(choosing, {
+    label: 'Floors', items: [], isChoice: true,
+    onChoose: (name) => name === 'remove' ? onRemove() : onFloor(name),
+  });
+  let floorCount = 0;
+  let lifted = false;
+  addButton(choosing, 'floor-button', onAdd, { textContent: '+ Add floor' });
   const roof = createMenu(toolbar, { label: 'Roof', items: ROOFS, isChoice: true, onChoose: onRoof });
   roof.root.classList.add('only-lifted');
   createMenu(toolbar, { label: 'File', items: FILE_ITEMS, onChoose: onFile });
@@ -88,6 +89,7 @@ export function createUI(app, {
   const hint = add(start, 'p', 'hint');
   const example = addButton(start, 'start-button', onExample, { textContent: 'Open an example' });
   const copyWalls = addButton(start, 'start-button', onCopyWalls, { textContent: 'Copy outside walls' });
+  const duplicate = addButton(start, 'start-button', onDuplicate, { textContent: 'Duplicate floor' });
   const noCopy = add(start, 'p', 'start-note', { textContent: NOTHING_TO_COPY });
 
   // Why a greyed-out button can't be used, for screen readers, for a mouse resting on it and,
@@ -145,7 +147,6 @@ export function createUI(app, {
     if (lift === 0) {
       roof.close();
       handFocus(roof.root, flat);
-      handFocus(floors.get('both'), [...floors.values()].find((button) => button.getAttribute('aria-pressed') === 'true') ?? flat);
     }
     app.classList.toggle('is-lifted', lift > 0);
   }
@@ -185,7 +186,7 @@ export function createUI(app, {
       redo.disabled = !canRedo;
     },
     // The hint for an empty floor, with the buttons that can fill it. In 3D it only shows
-    // while both floors are empty, which is also when there is an example to open. Where Floor 1
+    // while all floors are empty, which is also when there is an example to open. Where Floor 1
     // `hasOpenWalls`, it says why they can't be copied.
     showStart({ isEmpty, hasExample, canCopy, hasOpenWalls, isLifted }) {
       isEmptyIn3D = isLifted && hasExample;
@@ -197,18 +198,28 @@ export function createUI(app, {
       start.hidden = !isEmpty;
       example.hidden = !hasExample;
       copyWalls.hidden = !canCopy;
+      duplicate.hidden = !isEmpty || !(canCopy || hasOpenWalls);
       noCopy.hidden = !hasOpenWalls;
     },
-    // `chosen` is the floor being drawn or, in 3D, what shows: '1', '2' or 'both'. `empty`
-    // lists the floors that can't be shown alone. Stairs can't be placed on Floor 2.
-    showFloors({ chosen, isLifted, isDrawingUpstairs, empty }) {
+    showFloors({ chosen, isLifted, count, empty }) {
       choosing.setAttribute('aria-label', isLifted ? 'Floors to show' : 'Floor to draw');
-      for (const { name, label } of FLOORS) {
-        const button = floors.get(name);
-        button.setAttribute('aria-pressed', name === chosen);
-        setReason(button, isLifted && empty.includes(name) ? `Nothing is drawn on ${label} yet` : null);
+      floors.button.textContent = chosen === 'both' ? 'All floors' : `Floor ${chosen}`;
+      if (count !== floorCount || lifted !== isLifted) {
+        floors.close();
+        floorCount = count;
+        lifted = isLifted;
+        const options = Array.from({ length: count }, (_, i) => ({ name: String(i + 1), label: `Floor ${i + 1}` }));
+        if (isLifted) options.unshift({ name: 'both', label: 'All floors' });
+        if (count > 1) options.push({ name: 'remove', label: 'Remove top floor', action: true });
+        floors.populate(options);
       }
-      setReason(tools.get('stairs'), isDrawingUpstairs ? STAIRS_ONLY_BELOW : null);
+      const choices = {};
+      if (isLifted) choices.both = { reason: null, isChosen: chosen === 'both' };
+      for (let i = 1; i <= count; i++) {
+        const reason = isLifted && empty.has(String(i)) ? `Nothing is drawn on Floor ${i} yet` : null;
+        choices[i] = { reason, isChosen: chosen === String(i) };
+      }
+      floors.show({ choices, note: '' });
     },
     showRoof: (house, shown) => roof.show(describeRoof(house, shown)),
     // The buttons for a selected part: 'wall', 'door', 'window', 'stairs' or null for nothing.

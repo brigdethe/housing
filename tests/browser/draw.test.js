@@ -68,7 +68,7 @@ appTest('a last wall started 11 px from the corner still closes the room, and th
   await drag(page, { x: from.x, y: from.y - 11 }, to);
   const { walls } = (await getHouse(page)).floors[0];
   assert.deepEqual([walls.length, findRooms(walls).map(({ area }) => area)], [4, [16 * 12]]);
-  await button(page, 'Floor 2').click();
+  await button(page, '+ Add floor').click();
   assert.equal(await button(page, 'Copy outside walls').isVisible(), true);
 });
 

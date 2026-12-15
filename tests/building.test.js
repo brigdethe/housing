@@ -1,3 +1,4 @@
+import { addFloor } from '../src/edits.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3, Path, Shape, ShapeUtils, Vector2, Vector3 } from 'three';
@@ -83,7 +84,7 @@ test('loose walls and dividers add no slab', () => {
 
 test('outer faces line up at odd angles, with loose walls at the corners', () => {
   const corners = [p(0, 0), p(14, -4), p(24, 6), p(17, 20), p(3, 16)];
-  let house = corners.reduce((made, a, i) => addWall(made, 0, a, corners[(i + 1) % 5]), createHouse());
+  let house = corners.reduce((made, a, i) => addWall(made, 0, a, corners[(i + 1) % 5]), addFloor(createHouse()));
   house = copyOutsideWalls(house);
   house = addWall(house, 0, p(7, -2), p(10, 18));
   house = addWall(house, 0, p(24, 6), p(31, 2));
@@ -135,7 +136,7 @@ test('open walls still stand, without a floor', () => {
 
 test('an empty house has its groups and nothing in them', () => {
   const model = buildHouse(createHouse());
-  assert.deepEqual(model.children.map((child) => [child.name, child.children.length]), [['Floor 1', 0], ['Floor 2', 0], ['Stairs', 0]]);
+  assert.deepEqual(model.children.map((child) => [child.name, child.children.length]), [['Floor 1', 0], ['Stairs', 0]]);
   assert.deepEqual(model.userData.fillers, []);
 });
 
@@ -250,7 +251,7 @@ for (const [type, build] of [['Door', doorOn], ['Window', windowOn]]) {
 }
 
 test('openings on floor 2 stand on its floor', () => {
-  const wall = addWall(createHouse(), 1, p(0, 0), p(10, 0));
+  const wall = addWall(addFloor(createHouse()), 1, p(0, 0), p(10, 0));
   const box = (type) => new Box3().setFromObject(named(buildHouse(addOpening(wall, 1, type, 'w1', 5)), type === 'door' ? 'Door' : 'Window')[0]);
   close(box('door').min.y, 10);
   close(box('door').max.y, 17);

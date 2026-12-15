@@ -134,7 +134,8 @@ appTest('when the graphics stop, a notice says the house is saved until they ret
 appTest('the canvas says what it shows', { reducedMotion: true }, async (page) => {
   const picture = (name) => page.getByRole('img', { name, exact: true });
   assert.equal(await picture('House drawing, Floor 1').count(), 1);
-  await button(page, 'Floor 2').click();
+  await button(page, 'Floor 1').click();
+  await page.getByRole('menuitemradio', { name: 'Floor 2' }).click();
   assert.equal(await picture('House drawing, Floor 2').count(), 1);
   await button(page, '3D').click();
   assert.equal(await picture('3D view of the house').count(), 1);

@@ -11,7 +11,6 @@ const MESSAGE = "This file isn't a house this page can open.";
 export const MAX_TEXT = 5 * 1024 * 1024;
 const MAX_ID_LENGTH = 40;
 const SLOT_TOLERANCE = 1e-6;
-const FLOORS = 2;
 const ROOFS = ['none', 'flat', 'gable', 'hip'];
 const OPENING_TYPES = ['door', 'window'];
 
@@ -45,6 +44,10 @@ export function serializeHouse(house) {
   return JSON.stringify(house);
 }
 
+export function fitsFile(house) {
+  return Number.isSafeInteger(house.nextId) && new TextEncoder().encode(serializeHouse(house)).length <= MAX_TEXT;
+}
+
 export function parseHouse(text) {
   check(typeof text === 'string' && text.length <= MAX_TEXT);
   let data;
@@ -53,7 +56,8 @@ export function parseHouse(text) {
   } catch {
     refuse();
   }
-  check(field(data, 'version') === 1);
+  const version = field(data, 'version');
+  check(version === 1 || version === 2);
 
   const ids = new Set();
   let highest = 0;
@@ -71,8 +75,8 @@ export function parseHouse(text) {
 
   const roof = field(data, 'roof');
   check(ROOFS.includes(roof));
-  const floorList = listOf(field(data, 'floors'), FLOORS);
-  check(floorList.length === FLOORS);
+  const floorList = field(data, 'floors');
+  check(Array.isArray(floorList) && floorList.length > 0 && (version === 2 || floorList.length === 2));
 
   const floors = floorList.map((floorData) => {
     const walls = listOf(field(floorData, 'walls'), LIMITS.walls)
@@ -97,12 +101,16 @@ export function parseHouse(text) {
   const stairs = listOf(field(data, 'stairs'), LIMITS.stairs).map((item) => {
     const turn = field(item, 'turn');
     check(Number.isInteger(turn) && turn >= 0 && turn <= 3);
-    return { id: readId(field(item, 'id')), x: coordinate(field(item, 'x')), z: coordinate(field(item, 'z')), turn: turn + 0 };
+    const floor = version === 1 ? 0 : field(item, 'floor');
+    check(Number.isInteger(floor) && floor >= 0 && floor + 1 < floors.length);
+    return { id: readId(field(item, 'id')), floor, x: coordinate(field(item, 'x')), z: coordinate(field(item, 'z')), turn: turn + 0 };
   });
 
   const nextId = field(data, 'nextId');
   check(Number.isSafeInteger(nextId) && nextId > 0);
-  return { version: 1, nextId: Math.max(nextId, highest + 1), roof, floors, stairs };
+  const house = { version: 2, nextId: Math.max(nextId, highest + 1), roof, floors, stairs };
+  check(fitsFile(house));
+  return house;
 }
 
 // Every opening must sit where findOpeningSlot would allow it. Openings are

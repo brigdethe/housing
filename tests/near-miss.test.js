@@ -1,3 +1,4 @@
+import { addFloor } from '../src/edits.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addRoom, addWall, moveWallEnd } from '../src/edits.js';
@@ -76,7 +77,7 @@ function scribble({ kinds, houses, drags, seed }) {
   for (let i = 0; i < houses; i += 1) {
     const floor = i % 2;
     const scale = ZOOMS[i % ZOOMS.length];
-    let house = createHouse();
+    let house = addFloor(createHouse());
     if (floor === 1) house = addWall(addRoom(house, 0, p(-9, -6), p(9, 6)), 0, p(-9, -2), p(9, 5));
     const pointerType = i % 4 < 2 ? 'mouse' : 'touch';
     const run = drawer(createTools, { house, floor, scale, pointerType });
@@ -225,7 +226,7 @@ test('every corner of a room joins the walls beside it', () => {
 });
 
 test('Floor 2 joins the grey walls from the same distance, and its own walls first', () => {
-  const below = addRoom(createHouse(), 0, p(0, 0), p(20, 12));
+  const below = addRoom(addFloor(createHouse()), 0, p(0, 0), p(20, 12));
   for (const scale of [20.8, 31, 60]) {
     const run = drawer(createTools, { house: below, floor: 1, scale });
     run.drag(p(0.5, 0.5), p(19.5, 0.5));

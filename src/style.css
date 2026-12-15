@@ -90,6 +90,33 @@ body {
   position: relative;
 }
 
+.floors .menu-button {
+  min-width: 96px;
+}
+
+.floors .menu-button::after {
+  display: inline-block;
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 9px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.floors .menu-panel {
+  right: auto;
+  left: 0;
+  width: 198px;
+  max-height: min(400px, 55dvh);
+  overscroll-behavior: contain;
+}
+
+.floors [role='menuitem'] {
+  border-top: 1px solid var(--line);
+}
+
 .menu-button[aria-expanded='true'] {
   background: var(--hover);
 }
@@ -713,6 +740,10 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
   .menu-button {
     padding: 0 5px;
     font-size: 14px;
+  }
+
+  .floors .menu-button {
+    min-width: 80px;
   }
 
   .tools {

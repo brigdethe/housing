@@ -65,8 +65,8 @@ export function createTools({
   let resting = null;
 
   const wallsHere = () => state.house.floors[state.floor].walls;
-  // Floor 2 also snaps to Floor 1, which shows underneath.
-  const guidesHere = () => (state.floor > 0 ? state.house.floors[0].walls : []);
+  // Each upper floor also snaps to the one below, which shows underneath.
+  const guidesHere = () => (state.floor > 0 ? state.house.floors[state.floor - 1].walls : []);
   const toleranceOf = (event) => reachOf(REACH, event) / view.pixelsPerFoot;
   function pointOf(event) {
     const { x, z } = view.screenToPlan(event.clientX, event.clientY);
@@ -279,10 +279,9 @@ export function createTools({
     door: openingTool('door'),
     window: openingTool('window'),
     stairs: spotTool({
-      // Stairs always start on Floor 1.
-      find: (event) => (state.floor === 0 ? stairsAt(state.house, pointOf(event)) : null),
+      find: (event) => stairsAt(state.house, pointOf(event), state.floor),
       show: (stairs) => stairs && { stairs },
-      change: (stairs) => addStairs(state.house, stairs),
+      change: (stairs) => addStairs(state.house, stairs, state.floor),
     }),
     erase: spotTool({
       find: (event) => pickWhole(state.house, state.floor, pointOf(event), toleranceOf(event)),

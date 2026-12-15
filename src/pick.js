@@ -57,7 +57,7 @@ function pickerAt(house, floor, point, tolerance) {
       return end && { kind: 'end', point: { x: end.x, z: end.z }, floor };
     },
     opening: (reach) => pick('opening', openings, (opening) => gapToOpening(point, wallOf(opening), opening, tolerance / 4), reach),
-    stairs: (reach) => pick('stairs', floor === 0 ? house.stairs : [], (stairs) => gapToStairs(point, stairs), reach),
+    stairs: (reach) => pick('stairs', house.stairs.filter((s) => s.floor === floor), (stairs) => gapToStairs(point, stairs), reach),
     wall: (reach) => pick('wall', walls, ({ a, b }) => nearestOnLine(point, a, b).gap, Math.max(reach, HALF_WALL)),
   };
   return (kind, reach) => kinds[kind](reach);
@@ -89,7 +89,8 @@ export function keepPart(before, after, part, ends) {
   if (!part) return null;
   const { kind, id, floor } = part;
   const find = (parts) => parts.find((other) => other.id === id);
-  if (kind === 'stairs') return find(after.stairs) ? part : null;
+  if (!after.floors[floor]) return null;
+  if (kind === 'stairs') return find(after.stairs)?.floor === floor ? part : null;
   if (kind === 'opening') return find(after.floors[floor].openings) ? part : null;
   const [oldWalls, walls] = [before.floors[floor].walls, after.floors[floor].walls];
   const [old, wall] = [find(oldWalls), find(walls)];

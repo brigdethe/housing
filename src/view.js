@@ -413,6 +413,8 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     // In 3D `show` says what is seen: '1', '2' or 'both' floors. The view stays where it is, as
     // if all of the house showed. Giving the same group again only changes what shows.
     setModel(group, { floor: drawnFloor = 0, show = 'both' } = {}) {
+      const changed = group !== model;
+      const refocus = shown !== show && group.userData.wallTops.length > 2;
       floor = drawnFloor;
       shown = show;
       if (group !== model) {
@@ -421,11 +423,23 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
           disposeModel(model);
         }
         model = group;
-        const box = new Box3().setFromObject(group);
+      }
+      if (changed || refocus) {
+        // Measure in model space, before the lift scales the stage.
+        stage.remove(group);
+        group.updateMatrixWorld(true);
+        const box = new Box3();
+        for (const part of group.children) {
+          if (group.userData.wallTops.length <= 2 || isPartShown(part.name, show)) box.expandByObject(part);
+        }
+        stage.add(group);
         const isSame = bounds ? bounds.equals(box) : box.isEmpty();
         if (!isSame) isSolidStale = true;
         bounds = box.isEmpty() ? null : box;
-        stage.add(group);
+        if (refocus || (lift > 0 && !isSame && group.userData.wallTops.length > 2)) {
+          solid = fitted(1);
+          isSolidStale = false;
+        }
       }
       render();
     },

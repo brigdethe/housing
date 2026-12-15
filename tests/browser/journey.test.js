@@ -94,7 +94,7 @@ for (const [device, { input, options }] of Object.entries(DEVICES)) {
     assert.equal(new Set(house.floors[0].openings.map(({ wallId }) => wallId)).size, 4, 'each is on a wall of its own');
     assert.equal(house.stairs.length, 1);
 
-    await tool('Floor 2');
+    await chooseFrom('Floor 1', 'Floor 2');
     await tool('Copy outside walls');
     house = await getHouse(page);
     assert.equal(house.floors[1].walls.length, 4);

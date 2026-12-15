@@ -136,19 +136,20 @@ for (const [width, height] of [[375, 812], [720, 900], [768, 1024], [812, 375], 
     house: exampleHouse(), viewport: { width, height }, reducedMotion: true,
   }, async (page) => {
     const flat = await checkControls(page, 'flat');
-    for (const name of ['Undo', 'Redo', 'Floor 1', 'Floor 2', 'File']) assert.ok(flat.includes(name), name);
-    assert.ok(!flat.includes('Both') && !flat.includes('Roof'));
+    for (const name of ['Undo', 'Redo', 'Floor 1', '+ Add floor', 'File']) assert.ok(flat.includes(name), name);
+    assert.ok(!flat.includes('All floors') && !flat.includes('Roof'));
     const places = () => page.evaluate(() => [...document.querySelectorAll('.toolbar button')]
-      .filter((one) => ['Undo', 'Floor 1', 'File', 'Wall'].includes(one.getAttribute('aria-label') ?? one.textContent))
+      .filter((one) => ['Undo', '+ Add floor', 'File', 'Wall'].includes(one.getAttribute('aria-label') ?? one.textContent))
       .map((one) => one.getBoundingClientRect().x));
     const before = await places();
-    await button(page, 'Floor 2').click();
+    await button(page, 'Floor 1').click();
+    await menuItem(page, 'Floor 2').click();
     assert.ok((await checkControls(page, 'Floor 2')).includes('Copy outside walls'));
     await button(page, 'Copy outside walls').click();
     await button(page, '3D').click();
     await waitForLift(page, 1);
     const lifted = await checkControls(page, 'lifted');
-    for (const name of ['Floor 1', 'Floor 2', 'Both', 'Roof', 'File']) assert.ok(lifted.includes(name), name);
+    for (const name of ['All floors', '+ Add floor', 'Roof', 'File']) assert.ok(lifted.includes(name), name);
     assert.deepEqual(await places(), before, 'lifting moves no button');
 
     for (const name of ['File', 'Roof']) {

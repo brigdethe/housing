@@ -1,3 +1,4 @@
+import { addFloor } from '../src/edits.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -94,7 +95,7 @@ test('fingers snap from further away than a mouse', () => {
 });
 
 test('walls on Floor 2 snap to Floor 1', () => {
-  const house = addWall(createHouse(), 0, p(0.2, 0.2), p(9.7, 0.2));
+  const house = addWall(addFloor(createHouse()), 0, p(0.2, 0.2), p(9.7, 0.2));
   const { down, up, walls } = setUp({ house, floor: 1 });
   down(0, 0);
   up(9.9, 0);
@@ -480,7 +481,7 @@ test('every placing, moving or erasing drag can be interrupted', () => {
   }
 });
 
-test('stairs land on the grid, and only on Floor 1', () => {
+test('stairs land on the grid on each floor', () => {
   const { move, down, up, seen, state } = setUp({ tool: 'stairs' });
   move(4.1, 6.2, { buttons: 0 });
   assert.deepEqual([seen.preview.stairs.x, seen.preview.stairs.z, seen.preview.stairs.turn], [4, 6, 0]);
@@ -489,12 +490,13 @@ test('stairs land on the grid, and only on Floor 1', () => {
   assert.equal(seen.isPressed, true);
   up(4.1, 6.2);
   assert.deepEqual(state.house.stairs.map(({ x, z }) => [x, z]), [[4, 6]]);
-  const upper = setUp({ tool: 'stairs', floor: 1 });
+  const upper = setUp({ house: state.house, tool: 'stairs', floor: 1 });
   upper.move(4, 6, { buttons: 0 });
-  assert.equal(upper.seen.preview, null);
+  assert.equal(upper.seen.preview.stairs.floor, 1);
   upper.down(4, 6);
   upper.up(4, 6);
-  assert.equal(upper.seen.commits.length, 0);
+  assert.equal(upper.seen.commits.length, 1);
+  assert.equal(upper.state.house.floors.length, 3);
 });
 
 test('erasing marks what it would remove, never a wall end, and removes it', () => {
@@ -691,7 +693,7 @@ test('stairs are not offered where the same flight already stands', () => {
   up(5.1, 5);
   assert.equal(seen.commits.length, 0);
   move(6, 5, { buttons: 0 });
-  assert.deepEqual(seen.preview.stairs, { ...p(6, 5), turn: 0 });
+  assert.deepEqual(seen.preview.stairs, { ...p(6, 5), turn: 0, floor: 0 });
 });
 
 test('a door or window that cannot be placed says whether a wall was there', () => {

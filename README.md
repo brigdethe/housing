@@ -1,6 +1,6 @@
 # House builder
 
-A web page for drawing a simple house. Drag to draw walls on a flat, dotted canvas, then slide from **Flat** to **3D** and the walls stand up. You can add doors, windows, stairs, a second floor and a roof.
+A web page for drawing a simple house. Drag to draw walls on a flat, dotted canvas, then slide from **Flat** to **3D** and the walls stand up. You can add doors, windows, stairs, more floors and a roof.
 
 It runs entirely in your browser. There is no account, and nothing you draw is sent anywhere.
 
@@ -22,6 +22,13 @@ To stop it, press Ctrl+C in the terminal.
 
 If something goes wrong, use **Undo**. To look at a finished house first, choose **File > Open an example**.
 
+## Work on several floors
+
+- New houses start with Floor 1. **+ Add floor** adds a blank level at the top and takes you to Flat. Use the floor menu to switch levels or **Remove top floor**. Undo restores a removed floor and its connecting stairs.
+- The grey drawing underneath is the floor immediately below. Snap to those walls, **Copy outside walls** from a closed outline, or **Duplicate floor** to include interior walls, doors and windows. Each copy is independent. Place stairs separately.
+- Stairs rise one level. If needed, placing them adds that level in the same undo step. Select and edit the flight where it starts. Its outline on the next floor marks the slab opening.
+- In 3D, choose **All floors** or isolate a nonempty level. Return to Flat to edit the isolated floor. The roof goes on the highest enclosed level and exposed lower sections get flat roofs.
+
 ## Where your house is kept
 
 The house saves by itself after every change, in the browser you drew it in. Another browser or computer won't have it, and clearing the browser's data deletes it.
@@ -34,11 +41,13 @@ To keep a house safe or move it to another computer:
 
 The house also belongs to the exact address you opened, including the number after the colon, such as `5173`. At another address the page starts empty, but your house is still kept at the first one.
 
+Version 1 files and browser saves open automatically. New saves use version 2 and store each flight’s starting floor as a zero-based `floor` number.
+
 The browser keeps one house at a time, so save a copy before you start another one.
 
 ## Limits
 
-- A house has at most two floors.
+- There is no fixed floor count. Files can be up to 5 MiB. Each floor can have 2,000 walls and 2,000 openings. Each house can have 200 flights of stairs. Large houses depend on available browser storage and graphics memory.
 - Sizes are fixed: walls are 9 ft high and 6 in thick, doors are 3 ft wide, windows are 4 ft wide and stairs are 12 ft 6 in long.
 - Walls are straight. There are no curved walls.
 - Gable and hip roofs need a rectangular house. Other shapes can have a flat roof.

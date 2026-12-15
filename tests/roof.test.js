@@ -1,3 +1,4 @@
+import { addFloor } from '../src/edits.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3, Triangle, Vector3 } from 'three';
@@ -225,7 +226,7 @@ test('floor 1 is covered where it sticks out past floor 2', () => {
 
 test('leftovers narrower than a wall get no roof', () => {
   const lowRoofs = (cornerA, cornerB) => {
-    const house = addRoom(addRoom(createHouse(), 0, p(0, 0), p(30, 20)), 1, cornerA, cornerB);
+    const house = addRoom(addRoom(addFloor(createHouse()), 0, p(0, 0), p(30, 20)), 1, cornerA, cornerB);
     return meshes(buildRoof(setRoof(house, 'flat'))).filter((mesh) => top(mesh) === 9.5);
   };
   assert.equal(lowRoofs(p(0, 0), p(30, 20)).length, 0);
@@ -242,7 +243,7 @@ test('leftovers narrower than a wall get no roof', () => {
 
 test('a low roof keeps its sharp corners', () => {
   const corners = [p(0, 0), p(30, 0), p(0, 20)];
-  const house = addRoom(loop(createHouse(), 0, corners), 1, p(2, 2), p(8, 8));
+  const house = addRoom(loop(addFloor(createHouse()), 0, corners), 1, p(2, 2), p(8, 8));
   const roof = buildRoof(setRoof(house, 'flat'));
   const slab = buildHouse(house).getObjectByName('Floor 1').children[0];
   const [low] = meshes(roof).filter((mesh) => top(mesh) === 9.5);

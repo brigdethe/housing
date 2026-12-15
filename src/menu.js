@@ -20,18 +20,23 @@ export function createMenu(parent, { label, items, isChoice = false, onChoose })
   button.setAttribute('aria-expanded', 'false');
   button.setAttribute('aria-controls', list.id);
 
-  const entries = new Map(items.map(({ name, label: text, note = '' }) => {
-    const item = addButton(list, 'menu-item', () => choose(name), { tabIndex: -1 });
-    item.setAttribute('role', isChoice ? 'menuitemradio' : 'menuitem');
-    if (isChoice) item.innerHTML = drawIcon('check');
-    const texts = add(item, 'span', 'menu-texts');
-    const title = add(texts, 'span', 'menu-label', { textContent: text, id: newId('label') });
-    item.setAttribute('aria-labelledby', title.id);
-    const hint = add(texts, 'span', 'menu-hint', { textContent: note, hidden: !note });
-    if (note) describe(item, hint);
-    return [name, { item, hint }];
-  }));
-  const all = [...entries.values()].map(({ item }) => item);
+  let entries, all;
+  function populate(options) {
+    list.replaceChildren();
+    entries = new Map(options.map(({ name, label: text, note = '', action = false }) => {
+      const item = addButton(list, 'menu-item', () => choose(name), { tabIndex: -1 });
+      item.setAttribute('role', isChoice && !action ? 'menuitemradio' : 'menuitem');
+      if (isChoice && !action) item.innerHTML = drawIcon('check');
+      const texts = add(item, 'span', 'menu-texts');
+      const title = add(texts, 'span', 'menu-label', { textContent: text, id: newId('label') });
+      item.setAttribute('aria-labelledby', title.id);
+      const hint = add(texts, 'span', 'menu-hint', { textContent: note, hidden: !note });
+      if (note) describe(item, hint);
+      return [name, { item, hint }];
+    }));
+    all = [...entries.values()].map(({ item }) => item);
+  }
+  populate(items);
   const move = (by) => all[(all.indexOf(document.activeElement) + by + all.length) % all.length].focus();
 
   function open(first = all.find((item) => item.getAttribute('aria-checked') === 'true') ?? all[0]) {
@@ -85,6 +90,7 @@ export function createMenu(parent, { label, items, isChoice = false, onChoose })
   const menu = {
     root,
     button,
+    populate,
     close() {
       if (openMenu !== menu) return;
       openMenu = null;

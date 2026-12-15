@@ -21,11 +21,10 @@ export const distance = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
 
 export function createHouse() {
   return {
-    version: 1,
+    version: 2,
     nextId: 1,
     roof: 'none',
     floors: [
-      { walls: [], openings: [] },
       { walls: [], openings: [] },
     ],
     stairs: [],

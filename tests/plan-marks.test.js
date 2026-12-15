@@ -1,3 +1,4 @@
+import { addFloor } from '../src/edits.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
@@ -70,7 +71,7 @@ test('marks belong to the floor being drawn', () => {
 });
 
 test('an empty house only has its grid', () => {
-  const marks = buildPlanMarks({ house: createHouse(), floor: 1 });
+  const marks = buildPlanMarks({ house: addFloor(createHouse()), floor: 1 });
   assert.deepEqual(marks.children.map((child) => child.name), ['Grid']);
   assert.equal(buildPlanMarks({ house: addRoom(createHouse(), 0, p(0, 0), p(5, 5)), floor: 0 }).children.length, 1);
 });

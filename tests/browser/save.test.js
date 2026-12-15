@@ -41,7 +41,7 @@ async function reload(page) {
 }
 async function isFreshStart(page) {
   assert.equal(await button(page, 'Undo').isEnabled(), false, 'undo starts over');
-  assert.equal(await button(page, 'Floor 1').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.floors .menu-button').textContent(), 'Floor 1');
 }
 
 appTest('a drawing survives a reload, and Save a copy, New and Open bring it back', EMPTY, async (page) => {
@@ -59,7 +59,8 @@ appTest('a drawing survives a reload, and Save a copy, New and Open bring it bac
   const text = await readFile(await file.path(), 'utf8');
   assert.equal(text, serializeHouse(fullHouse()));
 
-  await choose(page, 'Floor 2');
+  await choose(page, 'Floor 1');
+  await menuItem(page, 'Floor 2').click();
   await chooseFromFile(page, 'New');
   await agree(page);
   assert.deepEqual(await getHouse(page), createHouse());
@@ -133,7 +134,8 @@ appTest('a very large file is refused without reading it', {
 
 appTest('New, Open and the example ask first, and Cancel or Escape keeps everything', {}, async (page) => {
   await commit(page, addWall(exampleHouse(), 1, p(5, 5), p(15, 5)));
-  await choose(page, 'Floor 2');
+  await choose(page, 'Floor 1');
+  await menuItem(page, 'Floor 2').click();
   const before = await getHouse(page);
   const asks = {
     New: () => chooseFromFile(page, 'New'),
@@ -154,7 +156,7 @@ appTest('New, Open and the example ask first, and Cancel or Escape keeps everyth
       assert.deepEqual(await getHouse(page), before, name);
       assert.equal(await saved(page), serializeHouse(before));
       assert.equal(await button(page, 'Undo').isEnabled(), true);
-      assert.equal(await button(page, 'Floor 2').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('.floors .menu-button').textContent(), 'Floor 2');
       assert.equal(await focused(), 'File', 'the focus goes back');
     }
   }
@@ -241,7 +243,6 @@ appTest('New after undoing everything keeps Redo, saves nothing and starts at Fl
   await dragPlan(page, p(-8, 0), p(8, 0));
   const house = await getHouse(page);
   await choose(page, 'Undo');
-  await choose(page, 'Floor 2');
   await page.evaluate(() => { window.houseBuilder.view.zoomAt(2); window.houseBuilder.view.panBy(90, 40); });
   await countSaves(page);
   await choose(page, '3D');
@@ -250,7 +251,7 @@ appTest('New after undoing everything keeps Redo, saves nothing and starts at Fl
   await waitForLift(page, 0);
   assert.equal(await question(page).count(), 0);
   assert.deepEqual(await savesOf(page), [0]);
-  assert.equal(await button(page, 'Floor 1').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.floors .menu-button').textContent(), 'Floor 1');
   assert.deepEqual(await toScreen(page, p(0, 0)), start);
   await choose(page, 'Redo');
   assert.deepEqual(await getHouse(page), house);

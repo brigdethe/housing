@@ -4,7 +4,7 @@ import '@fontsource/dm-sans/latin-600.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import './style.css';
 import { exampleHouse } from './example.js';
-import { changedParts, copyOutsideWalls, setRoof } from './edits.js';
+import { addFloor, changedParts, copyOutsideWalls, duplicateFloor, isFloorEmpty, removeTopFloor, setRoof } from './edits.js';
 import { createFilePicker, saveCopy } from './files.js';
 import { createHistory } from './history.js';
 import { createHouse } from './house.js';
@@ -15,8 +15,9 @@ import { addNavigation } from './navigate.js';
 import { keepPart } from './pick.js';
 import { buildPlanMarks, disposePlanMarks } from './plan-marks.js';
 import { createPreview } from './preview.js';
+import { findOutlines } from './rooms.js';
 import { createSaving } from './saving.js';
-import { HouseFileError } from './storage.js';
+import { fitsFile, HouseFileError } from './storage.js';
 import { createTools } from './tools.js';
 import { createUI } from './ui.js';
 import { createView } from './view.js';
@@ -43,7 +44,10 @@ const ui = createUI(document.querySelector('#app'), {
   onRoof: chooseRoof,
   onFile: (name) => fileActions[name](),
   onExample: openExample,
-  onCopyWalls: () => commit(copyOutsideWalls(state.house)),
+  onCopyWalls: () => commit(copyOutsideWalls(state.house, state.floor)),
+  onDuplicate: () => commit(duplicateFloor(state.house, state.floor)),
+  onAdd: appendFloor,
+  onRemove: removeFloor,
   onLift: (lift) => view.setLift(lift),
   onAnimate: (lift) => view.animateLift(lift),
   onZoom: (factor) => view.zoomAt(factor),
@@ -82,8 +86,7 @@ let model = null;
 // The house whose plan is drawn. While a part is moved, that is the one it would become.
 let drawn = null;
 
-const isFloorEmpty = ({ floors, stairs }, floor) => floors[floor].walls.length === 0 && (floor > 0 || stairs.length === 0);
-const isEmpty = (house) => isFloorEmpty(house, 0) && isFloorEmpty(house, 1);
+const isEmpty = (house) => !house.stairs.length && house.floors.every((data) => !data.walls.length);
 
 // Draws the plan of a house. Only the current one has a 3D model, which takes much longer to
 // build, so any other one gets its walls from the marks.
@@ -103,21 +106,22 @@ function showSelection() {
 // Shows the floors someone chose, in the drawing and in 3D.
 function showFloors() {
   const { house, floor } = state;
-  const empty = ['1', '2'].filter((name) => isFloorEmpty(house, Number(name) - 1));
+  const empty = new Set(house.floors.flatMap((_, i) => isFloorEmpty(house, i) ? [String(i + 1)] : []));
   // Never a blank canvas.
-  if (empty.includes(state.shown)) state.shown = 'both';
+  if (empty.has(state.shown) || Number(state.shown) > house.floors.length) state.shown = 'both';
   view.setModel(model, { floor, show: state.shown });
   showPlan(house);
   view.canvas.setAttribute('aria-label', isLifted ? '3D view of the house' : `House drawing, Floor ${floor + 1}`);
-  ui.showFloors({ chosen: isLifted ? state.shown : `${floor + 1}`, isLifted, isDrawingUpstairs: floor > 0, empty });
+  ui.showFloors({ chosen: isLifted ? state.shown : `${floor + 1}`, isLifted, count: house.floors.length, empty });
   ui.showRoof(house, state.shown);
-  const canCopy = floor > 0 && copyOutsideWalls(house) !== house;
+  const below = house.floors[floor - 1];
+  const canCopy = below && isFloorEmpty(house, floor) && findOutlines(below.walls).length > 0;
   ui.showStart({
     isEmpty: isFloorEmpty(house, floor),
     hasExample: isEmpty(house),
     isLifted,
     canCopy,
-    hasOpenWalls: floor > 0 && !canCopy && house.floors[0].walls.length > 0,
+    hasOpenWalls: floor > 0 && !canCopy && below.walls.length > 0,
   });
 }
 
@@ -143,7 +147,8 @@ function followLift(lift) {
   ui.showLift(lift);
 }
 
-function showHouse(nextModel = buildHouse(history.current)) {
+function showHouse(nextModel = buildHouse(history.current, { previous: model })) {
+  state.floor = Math.min(state.floor, history.current.floors.length - 1);
   state.selection = keepPart(state.house, history.current, state.selection);
   state.house = history.current;
   model = nextModel;
@@ -157,7 +162,7 @@ function showHouse(nextModel = buildHouse(history.current)) {
 // A house's 3D model, or null when the house can't be drawn, flat or in 3D.
 function tryToBuild(house) {
   try {
-    for (const floor of [0, 1]) disposePlanMarks(buildPlanMarks({ house, floor }));
+    for (const floor of house.floors.keys()) disposePlanMarks(buildPlanMarks({ house, floor }));
     return buildHouse(house);
   } catch {
     return null;
@@ -182,6 +187,10 @@ const saving = view && createSaving({ history, tools, messages: ui.messages, try
 // Every change to the house ends up here. One that has no effect isn't a step.
 function commit(house) {
   if (house === history.current) return;
+  if (!fitsFile(house)) {
+    ui.messages.show('file', 'This change would exceed the house file limits.');
+    return;
+  }
   ui.messages.hide('miss');
   history.commit(house);
   saving.keepStep();
@@ -193,7 +202,7 @@ function showChange(before, after) {
   if (isLifted) {
     const isHidden = roof || floors.some((isChanged, floor) => isChanged && state.shown !== `${floor + 1}`);
     if (isHidden) showOnly('both');
-  } else if (floors[1 - state.floor] && !floors[state.floor]) drawFloor(1 - state.floor);
+  } else if (!floors[state.floor] && floors.some(Boolean)) drawFloor(floors.indexOf(true));
   else if (roof && !floors[state.floor]) ui.messages.show('roof', `The roof is now ${ROOF_NAMES[after.roof]}.`, { isBrief: true });
 }
 
@@ -209,8 +218,6 @@ function step(way) {
 
 function chooseTool(name) {
   ui.messages.hide('miss');
-  // Stairs can't be drawn on Floor 2, also when that is the floor that shows.
-  if (name === 'stairs' && isLifted) showOnly('both');
   tools.setTool(name);
   ui.showTool(state.tool);
 }
@@ -236,15 +243,38 @@ function drawFloor(floor) {
   tools.cancel();
   tools.clearSelection();
   state.floor = floor;
-  if (floor > 0 && state.tool === 'stairs') {
-    state.tool = 'wall';
-    ui.showTool(state.tool);
-  }
   drawn = null;
   showFloors();
 }
 
-// A roof only shows with both floors, so choosing one shows them.
+function appendFloor() {
+  catchUp();
+  const next = addFloor(state.house);
+  commit(next);
+  if (state.house !== next) return;
+  view.setLift(0);
+  drawFloor(next.floors.length - 1);
+  if (!['wall', 'room'].includes(state.tool)) chooseTool('wall');
+}
+
+async function removeFloor() {
+  if (catchUp()) return;
+  const { house } = state;
+  const top = house.floors.length - 1;
+  if (!top) return;
+  const stairs = house.stairs.some((s) => s.floor === top - 1);
+  if (stairs || !isFloorEmpty(house, top)) {
+    const agreed = await ask({
+      title: `Remove Floor ${top + 1}?`,
+      text: stairs ? 'This removes the floor and the stairs leading to it.' : 'This removes everything on the floor.',
+      agree: 'Remove',
+    });
+    if (!agreed || catchUp() || house !== state.house) return;
+  }
+  commit(removeTopFloor(house));
+}
+
+// A roof only shows with all floors, so choosing one shows them.
 function chooseRoof(roof) {
   if (roof !== 'none') showOnly('both');
   commit(setRoof(state.house, roof));
@@ -315,6 +345,7 @@ async function openFile(reading) {
 async function startNew() {
   const isNews = catchUp();
   if (isEmpty(state.house)) {
+    if (state.house.floors.length > 1) commit(createHouse());
     drawFloor(0);
     showOnly('both');
     view.fit();

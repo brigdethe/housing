@@ -47,14 +47,16 @@ async function tabThrough(page) {
 
 for (const [size, viewport] of Object.entries({ 'a computer': WIDE, 'a phone': PHONE })) {
   appTest(`Tab reaches every control in order, with a visible ring, on ${size}`, { house: null, viewport, reducedMotion: true }, async (page) => {
-    assert.deepEqual(await tabThrough(page), [...TOOLS, 'Floor 1', 'Floor 2', 'File', 'Open an example', ...LIFT, ...ZOOM], 'empty');
+    assert.deepEqual(await tabThrough(page), [...TOOLS, 'Floor 1', '+ Add floor', 'File', 'Open an example', ...LIFT, ...ZOOM], 'empty');
 
     await button(page, 'Open an example').focus();
     await page.keyboard.press('Enter');
-    await button(page, 'Floor 2').focus();
+    await button(page, 'Floor 1').focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     assert.deepEqual(await tabThrough(page),
-      [...TOOLS, 'Undo', 'Floor 1', 'Floor 2', 'File', 'Copy outside walls', ...LIFT, ...ZOOM], 'Floor 2');
+      [...TOOLS, 'Undo', 'Floor 2', '+ Add floor', 'File', 'Copy outside walls', 'Duplicate floor', ...LIFT, ...ZOOM], 'Floor 2');
     await button(page, 'Copy outside walls').focus();
     await page.keyboard.press('Space');
 
@@ -65,7 +67,7 @@ for (const [size, viewport] of Object.entries({ 'a computer': WIDE, 'a phone': P
     await button(page, 'Close message').focus();
     await page.keyboard.press('Enter');
     assert.deepEqual(await tabThrough(page),
-      [...TOOLS, 'Undo', 'Floor 1', 'Floor 2', 'Both', 'Roof', 'File', ...LIFT, ...ZOOM], 'lifted');
+      [...TOOLS, 'Undo', 'All floors', '+ Add floor', 'Roof', 'File', ...LIFT, ...ZOOM], 'lifted');
   });
 }
 
@@ -80,7 +82,7 @@ appTest('Tab reaches the buttons of a selected part and a notice', { viewport: W
   await (await chooser).setFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{') });
   await button(page, 'Close message').waitFor();
   assert.deepEqual(await tabThrough(page),
-    [...TOOLS, 'Floor 1', 'Floor 2', 'File', 'Close message', ...LIFT, ...ZOOM, 'Flip', 'Delete']);
+    [...TOOLS, 'Floor 1', '+ Add floor', 'File', 'Close message', ...LIFT, ...ZOOM, 'Flip', 'Delete']);
 });
 
 appTest('with a menu open, keys stay in it, each entry shows its ring, and Tab moves on', {
