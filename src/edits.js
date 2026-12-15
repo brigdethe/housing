@@ -1,0 +1,185 @@
+import { SIZES, findOpeningSlot, pointOnWall, wallLength } from './house.js';
+import { findOutlines } from './rooms.js';
+import { JOIN, connectFloor, isSamePlace, isStraight, nearestOnLine, runsBackwards, seatInTurn } from './walls.js';
+
+// Every change a person can make. Edits never change the house they are given,
+// and return that same house when they have no effect.
+
+const SHORTEST_WALL = 0.5;
+const SMALLEST_ROOM = 1;
+const ROOFS = ['none', 'flat', 'gable', 'hip'];
+const EPS = 1e-9;
+
+// Adding 0 turns -0 into 0.
+const onGrid = (value) => Math.round(value / SIZES.grid) * SIZES.grid + 0;
+const distance = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
+const samePoint = (p, q) => p.x === q.x && p.z === q.z;
+
+// Whether two pieces of house data hold the same values.
+function sameData(p, q) {
+  if (p === q) return true;
+  if (typeof p !== 'object' || typeof q !== 'object' || p === null || q === null) return false;
+  const keys = Object.keys(p);
+  return keys.length === Object.keys(q).length && keys.every((key) => sameData(p[key], q[key]));
+}
+
+// Puts changed walls and openings on a floor and tidies it.
+function changeFloor(house, floor, changes, nextId = house.nextId) {
+  const before = house.floors[floor];
+  const connected = connectFloor({ ...before, ...changes }, nextId);
+  if (sameData(connected.floor, before)) return house;
+  return { ...house, nextId: connected.nextId, floors: house.floors.map((data, i) => (i === floor ? connected.floor : data)) };
+}
+
+function addLines(house, floor, lines) {
+  const added = lines.map(([a, b], i) => ({ id: `w${house.nextId + i}`, a, b }));
+  const walls = [...house.floors[floor].walls, ...added];
+  return changeFloor(house, floor, { walls }, house.nextId + lines.length);
+}
+
+const loopLines = (points) => points.map((point, i) => [point, points[(i + 1) % points.length]]);
+
+export function addWall(house, floor, a, b) {
+  return distance(a, b) < SHORTEST_WALL - EPS ? house : addLines(house, floor, [[a, b]]);
+}
+
+export function addRoom(house, floor, cornerA, cornerB) {
+  const [left, right] = [Math.min(cornerA.x, cornerB.x), Math.max(cornerA.x, cornerB.x)];
+  const [top, bottom] = [Math.min(cornerA.z, cornerB.z), Math.max(cornerA.z, cornerB.z)];
+  if (Math.min(right - left, bottom - top) < SMALLEST_ROOM - EPS) return house;
+  const corners = [{ x: left, z: top }, { x: right, z: top }, { x: right, z: bottom }, { x: left, z: bottom }];
+  return addLines(house, floor, loopLines(corners));
+}
+
+export function addOpening(house, floor, type, wallId, offset) {
+  const data = house.floors[floor];
+  const slot = findOpeningSlot(data, wallId, type, offset);
+  if (slot === null) return house;
+  const opening = { id: `o${house.nextId}`, wallId, type, offset: slot, flip: false };
+  return changeFloor(house, floor, { openings: [...data.openings, opening] }, house.nextId + 1);
+}
+
+function changeOpening(house, floor, id, changes) {
+  const openings = house.floors[floor].openings.map((o) => (o.id === id ? { ...o, ...changes } : o));
+  return changeFloor(house, floor, { openings });
+}
+
+export function moveOpening(house, floor, id, wallId, offset) {
+  const data = house.floors[floor];
+  const opening = data.openings.find((o) => o.id === id);
+  if (!opening) return house;
+  const slot = findOpeningSlot(data, wallId, opening.type, offset, id);
+  return slot === null ? house : changeOpening(house, floor, id, { wallId, offset: slot });
+}
+
+export function flipDoor(house, floor, id) {
+  const opening = house.floors[floor].openings.find((o) => o.id === id);
+  return opening?.type === 'door' ? changeOpening(house, floor, id, { flip: !opening.flip }) : house;
+}
+
+export function addStairs(house, point) {
+  const stairs = { id: `s${house.nextId}`, x: onGrid(point.x), z: onGrid(point.z), turn: 0 };
+  return { ...house, nextId: house.nextId + 1, stairs: [...house.stairs, stairs] };
+}
+
+function changeStairs(house, id, change) {
+  const stairs = house.stairs.map((s) => (s.id === id ? { ...s, ...change(s) } : s));
+  return sameData(stairs, house.stairs) ? house : { ...house, stairs };
+}
+
+export function moveStairs(house, id, point) {
+  return changeStairs(house, id, () => ({ x: onGrid(point.x), z: onGrid(point.z) }));
+}
+
+export function rotateStairs(house, id) {
+  return changeStairs(house, id, ({ turn }) => ({ turn: (turn + 1) % 4 }));
+}
+
+// The walls in line with `wall` and joined to it end to end, itself included.
+// Junctions split a straight wall into pieces; this gathers them again.
+function straightRun(walls, wall) {
+  const run = new Set([wall]);
+  // A set also visits the walls added to it along the way.
+  for (const piece of run) {
+    for (const [end, far] of [[piece.a, piece.b], [piece.b, piece.a]]) {
+      for (const other of walls) {
+        const next = samePoint(other.a, end) ? other.b : samePoint(other.b, end) ? other.a : null;
+        if (next && isStraight(end, far, next)) run.add(other);
+      }
+    }
+  }
+  return [...run];
+}
+
+// Moves wall ends to where `movePoint` puts them, and the openings to match.
+function moveEnds(house, floor, movePoint) {
+  const { walls: oldWalls, openings: oldOpenings } = house.floors[floor];
+  const walls = oldWalls.map((wall) => ({ ...wall, a: movePoint(wall.a), b: movePoint(wall.b) }));
+  const movedWall = new Map(oldWalls.map((wall, i) => [wall, walls[i]]));
+
+  // A wall keeps its openings as they are unless its two ends moved differently.
+  const keepsShape = (wall) => {
+    const { a, b } = movedWall.get(wall);
+    return distance({ x: a.x - wall.a.x, z: a.z - wall.a.z }, { x: b.x - wall.b.x, z: b.z - wall.b.z }) <= EPS;
+  };
+
+  const openings = seatInTurn(oldOpenings, (opening, seated, mustStay) => {
+    const oldWall = oldWalls.find((wall) => wall.id === opening.wallId);
+    if (keepsShape(oldWall)) return opening;
+    // When a junction slides past an opening, the next piece along takes it over.
+    const centre = pointOnWall(oldWall, opening.offset);
+    let best = null;
+    for (const wall of straightRun(oldWalls, oldWall).map((piece) => movedWall.get(piece))) {
+      const { along } = nearestOnLine(centre, wall.a, wall.b);
+      const offset = findOpeningSlot({ walls, openings: seated }, wall.id, opening.type, along);
+      if (offset === null) continue;
+      const gap = distance(pointOnWall(wall, offset), centre);
+      if (!best || gap < best.gap - EPS) best = { wall, offset, gap, stays: isSamePlace(offset, along) };
+    }
+    if (!best || (mustStay && !best.stays)) return null;
+    const flip = runsBackwards(oldWall, best.wall) ? !opening.flip : opening.flip;
+    return { ...opening, wallId: best.wall.id, offset: best.offset, flip };
+  });
+  return changeFloor(house, floor, { walls, openings });
+}
+
+export function moveWall(house, floor, id, dx, dz) {
+  const { walls } = house.floors[floor];
+  const wall = walls.find((w) => w.id === id);
+  if (!wall) return house;
+  const ends = straightRun(walls, wall).flatMap(({ a, b }) => [a, b]);
+  return moveEnds(house, floor, (p) => (ends.some((end) => samePoint(end, p)) ? { x: p.x + dx, z: p.z + dz } : p));
+}
+
+// Moves every wall end at `from`.
+export function moveWallEnd(house, floor, from, to) {
+  const movePoint = (p) => (distance(p, from) <= JOIN ? to : p);
+  const leavesShort = house.floors[floor].walls.some((wall) => {
+    const length = distance(movePoint(wall.a), movePoint(wall.b));
+    return length < SHORTEST_WALL - EPS && length < wallLength(wall) - EPS;
+  });
+  return leavesShort ? house : moveEnds(house, floor, movePoint);
+}
+
+export function removePart(house, { kind, id, floor }) {
+  const without = (parts) => parts.filter((part) => part.id !== id);
+  if (kind === 'stairs') {
+    const stairs = without(house.stairs);
+    return stairs.length === house.stairs.length ? house : { ...house, stairs };
+  }
+  const { walls, openings } = house.floors[floor];
+  // Connecting the floor also drops the openings of a removed wall.
+  if (kind === 'wall') return changeFloor(house, floor, { walls: without(walls) });
+  if (kind === 'opening') return changeFloor(house, floor, { openings: without(openings) });
+  return house;
+}
+
+// Fills an empty Floor 2 with the outline of Floor 1.
+export function copyOutsideWalls(house) {
+  if (house.floors[1].walls.length > 0) return house;
+  return addLines(house, 1, findOutlines(house.floors[0].walls).flatMap(loopLines));
+}
+
+export function setRoof(house, roof) {
+  return roof === house.roof || !ROOFS.includes(roof) ? house : { ...house, roof };
+}
