@@ -51,11 +51,17 @@ const ACTIONS = {
 
 // `onDragEnd` runs after every drag, however it ended. `onMiss` gets 'door' or 'window' when
 // one can't go where someone put it, and whether there was a wall, which then has no room.
-export function createTools({ view, state, commit, showPreview, showSelection, onDragEnd = () => {}, onMiss = () => {} }) {
+// `onClickIn3D` runs after a click on the canvas while nothing can be drawn there.
+export function createTools({
+  view, state, commit, showPreview, showSelection, onDragEnd = () => {}, onMiss = () => {}, onClickIn3D = () => {},
+}) {
   // The pointer that is dragging, where it was pressed, its tool and what that tool remembers.
   let drag = null;
   // The pen or mouse that is pressed, even after its drag was cancelled.
   let held = null;
+
+  // Where the main button or a finger went down in 3D, until it moves.
+  let pressedIn3D = null;
 
   // Where something was just placed or erased. Until the mouse moves on, what another click
   // there would do stays hidden, so it isn't taken for what the last one did.
@@ -352,6 +358,8 @@ export function createTools({ view, state, commit, showPreview, showSelection, o
       if (drag) cancel();
       const tool = tools[state.tool];
       const isFirst = !isTouch || event.isPrimary;
+      const isClick = isFirst && event.button === MAIN_BUTTON && view.lift > 0;
+      pressedIn3D = isClick ? { x: event.clientX, y: event.clientY, pointerId: event.pointerId } : null;
       if (!tool || !isFirst || event.button !== MAIN_BUTTON || view.lift > 0) return;
       drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, tool, hasMoved: false, ...tool.press(event) };
       showPreview(tool.move(event), true);
@@ -359,6 +367,7 @@ export function createTools({ view, state, commit, showPreview, showSelection, o
 
     pointerMove(event) {
       watchHeld(event);
+      if (pressedIn3D && !isNear(event, pressedIn3D)) pressedIn3D = null;
       if (!drag) showHover(event);
       else if (event.pointerId === drag.pointerId) {
         drag.hasMoved ||= !isStill(event);
@@ -368,6 +377,8 @@ export function createTools({ view, state, commit, showPreview, showSelection, o
 
     pointerUp(event) {
       letGo(event);
+      if (event.pointerId === pressedIn3D?.pointerId && isNear(event, pressedIn3D)) onClickIn3D();
+      pressedIn3D = null;
       if (event.pointerId !== drag?.pointerId) return;
       drag.hasMoved ||= !isStill(event);
       const { tool } = drag;
@@ -384,6 +395,7 @@ export function createTools({ view, state, commit, showPreview, showSelection, o
     // The browser took the pointer away.
     pointerCancel(event) {
       letGo(event);
+      pressedIn3D = null;
       if (event.pointerId === drag?.pointerId) cancel();
     },
 

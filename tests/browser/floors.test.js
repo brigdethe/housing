@@ -212,13 +212,27 @@ appTest('stairs show with Floor 1 and not with Floor 2', { house: twoFloors(), r
   assert.deepEqual(names, ['Floor 2']);
 });
 
-appTest('lifting starts with both floors, and lowering returns to the floor being drawn', { house: twoFloors(), reducedMotion: true }, async (page) => {
+appTest('lifting starts with both floors, and lowering returns to the floor being drawn or shown alone', { house: twoFloors(), reducedMotion: true }, async (page) => {
   await choose(page, 'Floor 2');
   await lift(page);
   assert.deepEqual(await chosen(page), ['Both']);
   await choose(page, 'Floor 1');
+  await choose(page, 'Both');
   await lower(page);
-  assert.deepEqual(await chosen(page), ['Floor 2']);
+  assert.deepEqual(await chosen(page), ['Floor 2'], 'with both, the one drawn before');
+  for (const name of FLAT_FLOORS) {
+    await lift(page);
+    await choose(page, name);
+    await lower(page);
+    assert.deepEqual(await chosen(page), [name], 'the one that showed');
+  }
+  // The slider does the same.
+  await lift(page);
+  await choose(page, 'Floor 1');
+  await page.getByRole('slider').focus();
+  await page.keyboard.press('Home');
+  assert.deepEqual(await chosen(page), ['Floor 1']);
+  await choose(page, 'Floor 2');
   assert.equal(await button(page, 'Both').isVisible(), false);
   await lift(page);
   assert.deepEqual(await chosen(page), ['Both']);
@@ -226,6 +240,35 @@ appTest('lifting starts with both floors, and lowering returns to the floor bein
   await button(page, 'Both').focus();
   await page.evaluate(() => window.houseBuilder.view.setLift(0));
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Floor 2');
+});
+
+appTest('a floor chosen while the house comes down is the one to draw', { house: exampleHouse() }, async (page) => {
+  for (const delay of [50, 200, 400]) {
+    await lift(page);
+    await choose(page, 'Flat');
+    await page.waitForTimeout(delay);
+    await page.evaluate(() => [...document.querySelectorAll('.floor-button')].find((one) => one.textContent === 'Floor 2').click());
+    await waitForLift(page, 0);
+    assert.deepEqual(await chosen(page), ['Floor 2'], `after ${delay} ms`);
+    assert.equal(await page.locator('.notice').count(), 0);
+    await choose(page, 'Floor 1');
+  }
+  // "Both" is no floor to draw, and going up again shows what it did.
+  await lift(page);
+  await page.evaluate(() => {
+    const press = (name) => [...document.querySelectorAll('button')].find((one) => one.textContent === name).click();
+    for (const name of ['Flat', 'Both', '3D']) press(name);
+  });
+  await waitForLift(page, 1);
+  assert.deepEqual(await chosen(page), ['Both']);
+});
+
+appTest('Stairs chosen while Floor 2 shows alone goes to Floor 1', { house: twoFloors(), reducedMotion: true }, async (page) => {
+  await lift(page);
+  await choose(page, 'Floor 2');
+  await choose(page, 'Stairs');
+  assert.deepEqual(await chosen(page), ['Floor 1']);
+  assert.equal(await button(page, 'Stairs').getAttribute('aria-pressed'), 'true');
 });
 
 appTest('an empty floor cannot be shown alone, and says why', { reducedMotion: true }, async (page) => {

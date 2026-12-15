@@ -27,6 +27,11 @@ const state = { house: history.current, floor: 0, shown: 'both', selection: null
 
 // Notices about a house, which go when another one replaces it.
 const HOUSE_NOTICES = ['damaged', 'otherTab', 'file', 'roof', 'miss'];
+const GRAPHICS_LOST = {
+  saved: 'The browser stopped showing the drawing. Your house is saved. Reload the page to see it again.',
+  unsaved: "The browser stopped showing the drawing, and your house isn't saved. Use Save a copy, then reload the page.",
+};
+const TURN_HINT = 'Drag to turn the house. Choose Flat to draw.';
 const ROOF_NAMES = { none: 'off', flat: 'a flat roof', gable: 'a gable roof', hip: 'a hip roof' };
 
 const ui = createUI(document.querySelector('#app'), {
@@ -34,7 +39,7 @@ const ui = createUI(document.querySelector('#app'), {
   onAction: (name) => tools.act(name),
   onUndo: () => step('undo'),
   onRedo: () => step('redo'),
-  onFloor: (name) => (view.lift > 0 ? showOnly(name) : drawFloor(Number(name) - 1)),
+  onFloor: chooseFloor,
   onRoof: chooseRoof,
   onFile: (name) => fileActions[name](),
   onExample: openExample,
@@ -44,18 +49,18 @@ const ui = createUI(document.querySelector('#app'), {
   onZoom: (factor) => view.zoomAt(factor),
   onFit: () => view.fit(),
 });
+// Whether the house is seen in 3D. On its way down it already counts as a drawing.
 let isLifted = false;
+let lastLift = 0;
+let hasShownTurning = false;
 const view = createView(ui.mount, {
-  onLift(lift) {
-    if (lift > 0) tools.cancel();
-    if (isLifted !== lift > 0) {
-      isLifted = lift > 0;
-      // Every lift starts with the whole house.
-      showOnly('both');
-    }
-    ui.showLift(lift);
-  },
+  onLift: followLift,
+  onTurn: () => ui.messages.hide('turn'),
   onDraw: () => preview.place(),
+  onContext(isThere) {
+    if (isThere) ui.messages.hide('graphics');
+    else ui.messages.show('graphics', saving.isSaving ? GRAPHICS_LOST.saved : GRAPHICS_LOST.unsaved);
+  },
 });
 const preview = view && createPreview(view, ui);
 const tools = view && createTools({
@@ -71,6 +76,7 @@ const tools = view && createTools({
   onDragEnd: () => saving.takeNewer(),
   onMiss: (type, isOnWall) => ui.messages.show('miss', isOnWall ? `This wall has no room for a ${type}.`
     : `${type === 'door' ? 'Doors' : 'Windows'} go in walls. Pick a spot on a wall.`, { isBrief: true }),
+  onClickIn3D: showTurning,
 });
 let model = null;
 // The house whose plan is drawn. While a part is moved, that is the one it would become.
@@ -102,6 +108,7 @@ function showFloors() {
   if (empty.includes(state.shown)) state.shown = 'both';
   view.setModel(model, { floor, show: state.shown });
   showPlan(house);
+  view.canvas.setAttribute('aria-label', isLifted ? '3D view of the house' : `House drawing, Floor ${floor + 1}`);
   ui.showFloors({ chosen: isLifted ? state.shown : `${floor + 1}`, isLifted, isDrawingUpstairs: floor > 0, empty });
   ui.showRoof(house, state.shown);
   const canCopy = floor > 0 && copyOutsideWalls(house) !== house;
@@ -114,11 +121,34 @@ function showFloors() {
   });
 }
 
+// Says how to turn the house, for a while. An empty canvas has a hint of its own.
+function showTurning() {
+  if (!isLifted || isEmpty(state.house)) return;
+  hasShownTurning = true;
+  ui.messages.show('turn', TURN_HINT, { isBrief: true });
+}
+
+function followLift(lift) {
+  if (lift > 0) tools.cancel();
+  const [wasLifted, wasFlat, isDown] = [isLifted, lastLift === 0, view.isLowering || lift < lastLift];
+  isLifted = lift > 0 && !view.isLowering;
+  lastLift = lift;
+  // A floor that shows alone is the one to draw on the way down.
+  if (isDown && state.shown !== 'both') drawFloor(Number(state.shown) - 1);
+  // Every lift starts with the whole house.
+  if (lift === 0) state.shown = 'both';
+  if (isLifted !== wasLifted || wasFlat !== (lift === 0)) showFloors();
+  if (!isLifted) ui.messages.hide('turn');
+  else if (!wasLifted && !hasShownTurning) showTurning();
+  ui.showLift(lift);
+}
+
 function showHouse(nextModel = buildHouse(history.current)) {
   state.selection = keepPart(state.house, history.current, state.selection);
   state.house = history.current;
   model = nextModel;
   drawn = null;
+  if (isEmpty(state.house)) ui.messages.hide('turn');
   showFloors();
   showSelection();
   ui.showHistory(history);
@@ -179,8 +209,21 @@ function step(way) {
 
 function chooseTool(name) {
   ui.messages.hide('miss');
+  // Stairs can't be drawn on Floor 2, also when that is the floor that shows.
+  if (name === 'stairs' && isLifted) showOnly('both');
   tools.setTool(name);
-  ui.showTool(name);
+  ui.showTool(state.tool);
+}
+
+function chooseFloor(name) {
+  if (isLifted) {
+    showOnly(name);
+    return;
+  }
+  // On the way down "Both" still shows, but only one floor can be drawn.
+  if (name === 'both') return;
+  if (state.shown !== 'both') state.shown = name;
+  drawFloor(Number(name) - 1);
 }
 
 function showOnly(shown) {

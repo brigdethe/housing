@@ -62,6 +62,7 @@ export function createSaving({ history, tools, messages, tryToBuild, showHouse, 
 
   return {
     save,
+    get isSaving() { return isSaving; },
     takeNewer,
 
     // Saves and shows the house after a step. Saving comes first, so nothing that goes wrong on

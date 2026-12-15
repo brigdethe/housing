@@ -40,6 +40,108 @@ appTest('3D and Flat lift and lower the house', {}, async (page) => {
   assert.deepEqual(rising, rising.toSorted((a, b) => a - b));
 });
 
+const TURN_HINT = 'Drag to turn the house. Choose Flat to draw.';
+const turnHint = (page) => page.getByRole('status').getByText(TURN_HINT);
+
+appTest('the first lift says how to turn the house, until it is turned or lowered', {}, async (page) => {
+  const lower = async () => {
+    await button(page, 'Flat').click();
+    await waitForLift(page, 0);
+  };
+  const raise = async () => {
+    await button(page, '3D').click();
+    await waitForLift(page, 1);
+  };
+  assert.equal(await turnHint(page).count(), 0);
+  await raise();
+  assert.equal(await turnHint(page).isVisible(), true);
+  await drag(page, MIDDLE, { x: 700, y: 420 });
+  assert.equal(await turnHint(page).count(), 0, 'turned');
+  await lower();
+  await raise();
+  assert.equal(await turnHint(page).count(), 0, 'only the first time');
+
+  // A click does nothing in 3D, so it says so again.
+  await page.mouse.click(MIDDLE.x, MIDDLE.y);
+  assert.equal(await turnHint(page).isVisible(), true);
+  await lower();
+  assert.equal(await turnHint(page).count(), 0, 'lowered');
+  await page.mouse.click(MIDDLE.x, 500);
+  assert.equal(await turnHint(page).count(), 0, 'not while flat');
+});
+
+appTest('the turning hint goes by itself', { reducedMotion: true, setup: (page) => page.clock.install() }, async (page) => {
+  await button(page, '3D').click();
+  assert.equal(await turnHint(page).isVisible(), true);
+  await page.clock.runFor(7000);
+  assert.equal(await turnHint(page).count(), 0);
+});
+
+for (const [size, viewport] of Object.entries({ 'a computer': { width: 1280, height: 800 }, 'a phone': { width: 375, height: 812 } })) {
+  appTest(`the turning hint covers no control on ${size}, and an empty canvas has its own`, { house: null, viewport, reducedMotion: true }, async (page) => {
+    await button(page, '3D').click();
+    await page.mouse.click(viewport.width / 2, 300);
+    assert.equal(await turnHint(page).count(), 0);
+    await button(page, 'Flat').click();
+    await button(page, 'Open an example').click();
+    await button(page, '3D').click();
+    const box = await page.locator('.notice').boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= viewport.width);
+    const others = await page.locator('button:visible:not(.notice button), input:visible').all();
+    for (const other of others) {
+      const { x, y, width, height } = await other.boundingBox();
+      assert.ok(x >= box.x + box.width || x + width <= box.x || y >= box.y + box.height || y + height <= box.y);
+    }
+  });
+}
+
+appTest('pressing the canvas while the house comes down finishes that and draws', { house: addRoom(createHouse(), 0, p(0, 0), p(10, 10)) }, async (page) => {
+  const [from, to] = [await toScreen(page, p(14, 1)), await toScreen(page, p(14, 8))];
+  await button(page, '3D').click();
+  await waitForLift(page, 1);
+  await button(page, 'Wall').click();
+  await page.mouse.move(from.x, from.y);
+  await page.waitForTimeout(150);
+  const before = await getLift(page);
+  assert.ok(before > 0 && before < 1, `${before}`);
+  await page.mouse.down();
+  assert.equal(await getLift(page), 0);
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.up();
+  const { walls } = (await getHouse(page)).floors[0];
+  assert.equal(walls.length, 5);
+  assert.deepEqual([walls[4].a, walls[4].b], [p(14, 1), p(14, 8)]);
+  await page.waitForTimeout(800);
+  assert.equal(await getLift(page), 0);
+});
+
+appTest('when the graphics stop, a notice says the house is saved until they return', { house: null }, async (page) => {
+  await button(page, 'Open an example').click();
+  await settle(page);
+  const before = await page.locator('canvas').screenshot();
+  await page.evaluate(() => {
+    window.loss = document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context');
+    window.loss.loseContext();
+  });
+  const notice = page.getByRole('status').getByText(/Your house is saved.*[Rr]eload/);
+  await notice.waitFor();
+  await page.evaluate(() => window.loss.restoreContext());
+  await notice.waitFor({ state: 'detached' });
+  await settle(page);
+  assert.ok(await differentPixels(page, before, await page.locator('canvas').screenshot()) < 60, 'the drawing is back');
+});
+
+appTest('the canvas says what it shows', { reducedMotion: true }, async (page) => {
+  const picture = (name) => page.getByRole('img', { name, exact: true });
+  assert.equal(await picture('House drawing, Floor 1').count(), 1);
+  await button(page, 'Floor 2').click();
+  assert.equal(await picture('House drawing, Floor 2').count(), 1);
+  await button(page, '3D').click();
+  assert.equal(await picture('3D view of the house').count(), 1);
+  await button(page, 'Flat').click();
+  assert.equal(await picture('House drawing, Floor 2').count(), 1);
+});
+
 appTest('reduced motion switches at once', { reducedMotion: true }, async (page) => {
   const liftAfter = (name) => page.evaluate((text) => {
     [...document.querySelectorAll('.lift button')].find((element) => element.textContent === text).click();

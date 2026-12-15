@@ -36,6 +36,9 @@ export function addNavigation(view) {
     // a mouse, and a pen or a mouse takes over from touches.
     if (pointers.size > 0 && !isTouching) return;
     if (![0, RIGHT_BUTTON].includes(event.button)) return;
+    // Whoever presses while the house comes down wants to draw. This listener runs before the
+    // tools', so they find the drawing flat.
+    if (view.isLowering && event.button === 0) view.setLift(0);
     if (!isTouch) pointers.clear();
     // A third finger changes nothing.
     if (pointers.size === 2) return;

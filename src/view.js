@@ -179,9 +179,12 @@ function withinPaper(framing, { width, height }) {
 
 const wrapped = (angle) => angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
 
-// Returns null when the browser can't draw 3D graphics. `onDraw` runs after each redraw.
-export function createView(mount, { onLift, onDraw } = {}) {
+// Returns null when the browser can't draw 3D graphics. `onLift` runs when the lift changes, or
+// where it is going. `onTurn` runs when someone turns the house, `onDraw` after each redraw,
+// and `onContext` when the browser takes the graphics away (false) or gives them back (true).
+export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
   const canvas = document.createElement('canvas');
+  canvas.setAttribute('role', 'img');
   const context = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
   if (!context) return null;
   mount.append(canvas);
@@ -357,8 +360,11 @@ export function createView(mount, { onLift, onDraw } = {}) {
   }
 
   function setLift(t) {
+    const wasMoving = animation !== null;
     animation = null;
-    moveLift(clamp(t, 0, 1));
+    const to = clamp(t, 0, 1);
+    if (to !== lift) moveLift(to);
+    else if (wasMoving) onLift?.(lift);
   }
 
   // A change of size or screen keeps the scale and the point in the middle.
@@ -376,12 +382,18 @@ export function createView(mount, { onLift, onDraw } = {}) {
   solid = fitted(1);
   new ResizeObserver(resize).observe(canvas);
   watchPixelRatio();
-  canvas.addEventListener('webglcontextrestored', render);
+  canvas.addEventListener('webglcontextlost', () => onContext?.(false));
+  canvas.addEventListener('webglcontextrestored', () => {
+    render();
+    onContext?.(true);
+  });
   render();
 
   return {
     canvas,
     get lift() { return lift; },
+    // Whether the house is on its way down to the drawing.
+    get isLowering() { return animation?.to === 0; },
     get pixelsPerFoot() { return framingNow().scale; },
     setLift,
 
@@ -390,7 +402,10 @@ export function createView(mount, { onLift, onDraw } = {}) {
         setLift(to);
         return;
       }
+      // Already on its way.
+      if (animation?.to === to) return;
       animation = { from: lift, to, start: null };
+      onLift?.(lift);
       render();
     },
 
@@ -489,6 +504,7 @@ export function createView(mount, { onLift, onDraw } = {}) {
       };
       limitFramings(allowed);
       render();
+      onTurn?.();
     },
   };
 }

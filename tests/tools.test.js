@@ -25,7 +25,7 @@ test('the tools know nothing about Three.js', () => {
 // A flat view at `scale` pixels per foot, with the plan's middle at the screen's corner.
 function setUp({ house = createHouse(), tool = 'wall', floor = 0, scale = 20, lift = 0 } = {}) {
   const state = { house, floor, selection: null, tool };
-  const seen = { commits: [], preview: null, lifts: [], selections: 0, misses: [] };
+  const seen = { commits: [], preview: null, lifts: [], selections: 0, misses: [], clicksIn3D: 0 };
   const view = {
     lift,
     pixelsPerFoot: scale,
@@ -39,6 +39,7 @@ function setUp({ house = createHouse(), tool = 'wall', floor = 0, scale = 20, li
     showPreview: (preview, isPressed = false) => Object.assign(seen, { preview, isPressed }),
     showSelection: () => { seen.selections += 1; },
     onMiss: (type, isOnWall) => seen.misses.push([type, isOnWall]),
+    onClickIn3D: () => { seen.clicksIn3D += 1; },
   });
   // Events at plan points, moved by a few pixels if asked.
   const event = (x, z, more = {}) => ({
@@ -260,6 +261,25 @@ test('choosing a drawing tool lowers the house, and an unknown one does not', ()
   assert.deepEqual(seen.lifts, [0]);
   tools.setTool('paint');
   assert.deepEqual(seen.lifts, [0]);
+});
+
+test('a click in 3D is reported, and a drag, a pinch or another button is not', () => {
+  const { tools, down, move, up, seen } = setUp({ lift: 1 });
+  down(5, 5);
+  move(5, 5, { dx: 2 });
+  up(5, 5, { dx: 2 });
+  assert.equal(seen.clicksIn3D, 1);
+  down(5, 5, FINGER);
+  up(5, 5, FINGER);
+  assert.equal(seen.clicksIn3D, 2);
+  for (const run of [
+    () => { down(5, 5); move(9, 5); move(5, 5); up(5, 5); },
+    () => { down(5, 5, FINGER); down(8, 5, SECOND); up(8, 5, SECOND); up(5, 5, FINGER); },
+    () => { down(5, 5, { button: 2 }); up(5, 5, { button: 2 }); },
+    () => { down(5, 5); tools.pointerCancel({ pointerId: 1 }); up(5, 5); },
+  ]) run();
+  assert.equal(seen.clicksIn3D, 2);
+  assert.equal(seen.commits.length, 0);
 });
 
 test('a drag past the edge of the largest plan stops at the edge', () => {

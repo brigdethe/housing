@@ -61,6 +61,9 @@ for (const [size, viewport] of Object.entries({ 'a computer': WIDE, 'a phone': P
     await button(page, '3D').focus();
     await page.keyboard.press('Enter');
     await waitForLift(page, 1);
+    // The hint about turning goes by itself, which could be halfway through.
+    await button(page, 'Close message').focus();
+    await page.keyboard.press('Enter');
     assert.deepEqual(await tabThrough(page),
       [...TOOLS, 'Undo', 'Floor 1', 'Floor 2', 'Both', 'Roof', 'File', ...LIFT, ...ZOOM], 'lifted');
   });
@@ -87,6 +90,7 @@ appTest('with a menu open, keys stay in it, each entry shows its ring, and Tab m
   const after = { File: 'Flat', Roof: 'File' };
   await button(page, '3D').click();
   await waitForLift(page, 1);
+  await button(page, 'Close message').click();
   for (const [name, entries] of Object.entries(lists)) {
     await button(page, name).focus();
     await page.keyboard.press('Enter');
