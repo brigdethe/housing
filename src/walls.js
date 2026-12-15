@@ -1,0 +1,223 @@
+import { SIZES, findOpeningSlot, pointOnWall, wallLength } from './house.js';
+
+const JOIN = 0.01;
+const SHORTEST = 0.1;
+const DIGITS = 1e6;
+const EPS = 1e-9;
+
+// Adding 0 turns -0 into 0.
+const round = (value) => Math.round(value * DIGITS) / DIGITS + 0;
+const roundPoint = (p) => ({ x: round(p.x), z: round(p.z) });
+const distance = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
+
+// How far along a-b (in feet) the point nearest to `p` lies, and its distance from `p`.
+export function nearestOnLine(p, a, b) {
+  const length = distance(a, b);
+  if (length === 0) return { along: 0, gap: distance(p, a) };
+  const ux = (b.x - a.x) / length;
+  const uz = (b.z - a.z) / length;
+  const along = Math.min(length, Math.max(0, (p.x - a.x) * ux + (p.z - a.z) * uz));
+  return { along, gap: distance(p, { x: a.x + ux * along, z: a.z + uz * along }) };
+}
+
+// Whether `p` is close enough to the line a-b that the corner there can go.
+export const isStraight = (p, a, b) => nearestOnLine(p, a, b).gap <= JOIN;
+
+// While connecting, walls are "pieces":
+//   a, b     shared point objects, so pieces that meet hold the same object
+//   id       null for a new piece, until the end
+//   cutFrom  id of the wall a new piece was cut from
+//   sources  ids of every drawn wall this piece is part of, for its openings
+
+const idNumber = (piece) => (piece.id === null ? Infinity : Number(piece.id.slice(1)));
+const lowerId = (p, q) => (idNumber(q) < idNumber(p) ? q : p);
+const combineSources = (p, q) => [...new Set([...p.sources, ...q.sources])];
+const otherEnd = (piece, point) => (piece.a === point ? piece.b : piece.a);
+const touches = (piece, point) => piece.a === point || piece.b === point;
+const moveEnd = (piece, from, to) => ({
+  ...piece,
+  a: piece.a === from ? to : piece.a,
+  b: piece.b === from ? to : piece.b,
+});
+
+function nearestPoint(points, p) {
+  let best = null;
+  let bestGap = JOIN + EPS;
+  for (const point of points) {
+    const gap = distance(point, p);
+    if (gap <= bestGap && (best === null || gap < bestGap)) {
+      best = point;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
+
+function sharedPoint(points, p) {
+  let point = nearestPoint(points, p);
+  if (!point) {
+    point = roundPoint(p);
+    points.push(point);
+  }
+  return point;
+}
+
+function joinEnds(walls) {
+  const points = [];
+  return walls
+    .map((wall) => ({
+      id: wall.id,
+      cutFrom: wall.id,
+      sources: [wall.id],
+      a: sharedPoint(points, roundPoint(wall.a)),
+      b: sharedPoint(points, roundPoint(wall.b)),
+    }))
+    .filter((piece) => piece.a !== piece.b);
+}
+
+function crossing(p, q) {
+  const px = p.b.x - p.a.x;
+  const pz = p.b.z - p.a.z;
+  const qx = q.b.x - q.a.x;
+  const qz = q.b.z - q.a.z;
+  const turn = px * qz - pz * qx;
+  if (Math.abs(turn) <= EPS * distance(p.a, p.b) * distance(q.a, q.b)) return null;
+  const dx = q.a.x - p.a.x;
+  const dz = q.a.z - p.a.z;
+  const t = (dx * qz - dz * qx) / turn;
+  const s = (dx * pz - dz * px) / turn;
+  if (t < 0 || t > 1 || s < 0 || s > 1) return null;
+  return { x: p.a.x + px * t, z: p.a.z + pz * t };
+}
+
+// Cuts pieces where they cross and where an end lies on another piece.
+function splitPieces(pieces) {
+  const points = [...new Set(pieces.flatMap((piece) => [piece.a, piece.b]))];
+  const cuts = pieces.map((piece) => new Set(points.filter((p) => isStraight(p, piece.a, piece.b))));
+  for (let i = 0; i < pieces.length; i += 1) {
+    for (let j = i + 1; j < pieces.length; j += 1) {
+      // Pieces sharing an end can't cross anywhere else.
+      if (touches(pieces[i], pieces[j].a) || touches(pieces[i], pieces[j].b)) continue;
+      const at = crossing(pieces[i], pieces[j]);
+      if (!at) continue;
+      const point = sharedPoint(points, at);
+      cuts[i].add(point);
+      cuts[j].add(point);
+    }
+  }
+  return pieces.flatMap((piece, i) => {
+    const { a, b } = piece;
+    const inner = [...cuts[i]]
+      .filter((p) => p !== a && p !== b)
+      .map((p) => ({ p, along: nearestOnLine(p, a, b).along }))
+      .sort((m, n) => m.along - n.along)
+      .map(({ p }) => p);
+    const stops = [a, ...inner, b];
+    return stops.slice(1).map((stop, k) => ({ ...piece, id: k === 0 ? piece.id : null, a: stops[k], b: stop }));
+  });
+}
+
+function removeRepeats(pieces) {
+  const kept = [];
+  for (const piece of pieces) {
+    const i = kept.findIndex((other) => touches(other, piece.a) && touches(other, piece.b));
+    if (i < 0) kept.push(piece);
+    else kept[i] = { ...lowerId(kept[i], piece), sources: combineSources(kept[i], piece) };
+  }
+  return kept;
+}
+
+// Removes the first piece that is too short, closing the gap it would leave.
+// Returns null when there is none.
+function removeShort(pieces) {
+  const short = pieces.find((piece) => distance(piece.a, piece.b) < SHORTEST - 1 / DIGITS);
+  if (!short) return null;
+  const rest = pieces.filter((piece) => piece !== short);
+
+  // Move whichever end bends fewer walls; on a tie, the one that spares the older wall.
+  const bentBy = (from, to) =>
+    rest.flatMap((piece, i) => {
+      if (!touches(piece, from)) return [];
+      const far = otherEnd(piece, from);
+      return isStraight(from, far, to) || isStraight(to, far, from) ? [] : [i];
+    });
+  const bentByA = bentBy(short.a, short.b);
+  const bentByB = bentBy(short.b, short.a);
+  const moveA = bentByA.length < bentByB.length || (bentByA.length === bentByB.length && bentByA[0] > bentByB[0]);
+  const [from, to] = moveA ? [short.a, short.b] : [short.b, short.a];
+
+  // The next piece along is now the first of its wall, so it takes the id.
+  const heir = short.id === null ? undefined : rest.find((piece) => piece.id === null && piece.cutFrom === short.id);
+  return rest
+    .map((piece) => moveEnd(piece === heir ? { ...piece, id: short.id } : piece, from, to))
+    .filter((piece) => piece.a !== piece.b);
+}
+
+// Joins the first two pieces that carry on in a straight line with nothing else
+// meeting them. Returns null when there are none.
+function mergeStraight(pieces) {
+  const meeting = new Map();
+  for (const piece of pieces) {
+    for (const point of [piece.a, piece.b]) meeting.set(point, [...(meeting.get(point) ?? []), piece]);
+  }
+  for (const [point, group] of meeting) {
+    if (group.length !== 2) continue;
+    const [p, q] = group;
+    if (!isStraight(point, otherEnd(p, point), otherEnd(q, point))) continue;
+    const kept = lowerId(p, q);
+    const gone = kept === p ? q : p;
+    const merged = { ...moveEnd(kept, point, otherEnd(gone, point)), sources: combineSources(p, q) };
+    return pieces.filter((piece) => piece !== gone).map((piece) => (piece === kept ? merged : piece));
+  }
+  return null;
+}
+
+function settle(walls) {
+  let pieces = joinEnds(walls);
+  // Moving an end can make a new crossing, so repeat until nothing changes.
+  // Each change removes a piece or adds a junction; the limit is only a backstop.
+  for (let left = 1000 + 50 * walls.length; left > 0; left -= 1) {
+    const split = removeRepeats(splitPieces(pieces));
+    const next = removeShort(split) ?? mergeStraight(split);
+    if (!next && split.every((piece, i) => piece.a === pieces[i].a && piece.b === pieces[i].b)) return split;
+    pieces = next ?? split;
+  }
+  return pieces;
+}
+
+// Seats openings one at a time on the pieces of their own wall.
+function seatOpenings(openings, centres, walls, sources) {
+  const seated = [];
+  openings.forEach((opening, i) => {
+    let home = null;
+    let best = null;
+    walls.forEach((wall, k) => {
+      if (!centres[i] || !sources[k].includes(opening.wallId)) return;
+      const spot = nearestOnLine(centres[i], wall.a, wall.b);
+      if (best && spot.gap >= best.gap - 1 / DIGITS) return;
+      home = wall;
+      best = spot;
+    });
+    if (!home) return;
+    const slot = findOpeningSlot({ walls, openings: seated }, home.id, opening.type, best.along);
+    if (slot === null) return;
+    // Rounding up must not push the opening past the end of the wall.
+    const last = wallLength(home) - SIZES.openingMargin - SIZES[opening.type].width / 2;
+    const offset = Math.min(round(slot), Math.floor((last + EPS) * DIGITS) / DIGITS);
+    seated.push({ ...opening, wallId: home.id, offset });
+  });
+  return seated;
+}
+
+// Tidies a floor after its walls change: joins ends, splits walls where they
+// meet, merges what is left over and moves the openings to match.
+export function connectFloor(floorData, nextId) {
+  const centres = floorData.openings.map((opening) => {
+    const wall = floorData.walls.find((w) => w.id === opening.wallId);
+    return wall ? pointOnWall(wall, opening.offset) : null;
+  });
+  const pieces = settle(floorData.walls);
+  const walls = pieces.map(({ id, a, b }) => ({ id: id ?? `w${nextId++}`, a: { ...a }, b: { ...b } }));
+  const openings = seatOpenings(floorData.openings, centres, walls, pieces.map((piece) => piece.sources));
+  return { floor: { ...floorData, walls, openings }, nextId };
+}

@@ -13,3 +13,12 @@ test('openings slide clear of each other', () => {
   assert.equal(findOpeningSlot(floor(10, taken), 'w1', 'door', 3), 6);
   assert.equal(findOpeningSlot(floor(10, taken), 'w1', 'window', 3, 'o1'), 3);
 });
+test('equally near positions choose the lower one', () => {
+  const taken = [{ id: 'o1', wallId: 'w1', type: 'door', offset: 10, flip: false }];
+  assert.equal(findOpeningSlot(floor(20, taken), 'w1', 'door', 10), 7);
+});
+test('a fully blocked or unknown wall has no position', () => {
+  const taken = [{ id: 'o1', wallId: 'w1', type: 'door', offset: 3, flip: false }];
+  assert.equal(findOpeningSlot(floor(6, taken), 'w1', 'door', 3), null);
+  assert.equal(findOpeningSlot(floor(10), 'w9', 'door', 5), null);
+});
