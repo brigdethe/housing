@@ -544,7 +544,7 @@ appTest('wall tops turn from black to white by a quarter of the lift', {}, async
 
 appTest('every control is named and large enough to touch', { viewport: { width: 375, height: 812 }, touch: true }, async (page) => {
   const controls = await page.locator('button:visible, input').all();
-  assert.equal(controls.length, 10);
+  assert.equal(controls.length, 15);
   const boxes = [];
   for (const control of controls) {
     const box = await control.boundingBox();

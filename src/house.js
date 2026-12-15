@@ -64,6 +64,22 @@ export function doorSwing(wall, { offset, flip }) {
   return { hinge, latch: pointOnWall(wall, offset + (way * width) / 2), open: step(hinge, along, 0, way * width) };
 }
 
+const ARC_STEPS = 24;
+
+// How a door shows on the plan: its leaf, standing open, and the arc it turns through.
+export function doorLines(wall, door) {
+  const { hinge, latch, open } = doorSwing(wall, door);
+  const at = (turn) => {
+    const [toOpen, toLatch] = [Math.cos(turn), Math.sin(turn)];
+    return {
+      x: hinge.x + (open.x - hinge.x) * toOpen + (latch.x - hinge.x) * toLatch,
+      z: hinge.z + (open.z - hinge.z) * toOpen + (latch.z - hinge.z) * toLatch,
+    };
+  };
+  const arc = Array.from({ length: ARC_STEPS + 1 }, (_, i) => at((i * Math.PI) / 2 / ARC_STEPS));
+  return [[hinge, open], ...arc.slice(1).map((point, i) => [arc[i], point])];
+}
+
 // The uphill direction on the plan for each quarter turn.
 export const UPHILL = [{ x: 0, z: -1 }, { x: 1, z: 0 }, { x: 0, z: 1 }, { x: -1, z: 0 }];
 

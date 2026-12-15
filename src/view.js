@@ -302,7 +302,7 @@ export function createView(mount, { onLift, onDraw } = {}) {
     if (preview) preview.visible = isDrawing;
     for (const part of model?.children ?? []) {
       part.visible = !isDrawing || part.name === floorName;
-      for (const child of part.children) child.visible = !isDrawing || child.name === 'Walls';
+      for (const child of part.children) child.visible = !isDrawing || (child.name === 'Walls' && !marks?.userData.hasWalls);
     }
     renderer.setRenderTarget(target);
     renderer.clear();
@@ -406,6 +406,7 @@ export function createView(mount, { onLift, onDraw } = {}) {
       render();
     },
 
+    // Marks that include walls are drawn instead of the model's.
     setMarks(group) {
       if (marks) {
         scene.remove(marks);

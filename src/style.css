@@ -170,7 +170,8 @@ button:not(:disabled, [aria-pressed='true']):active {
   place-items: center;
 }
 
-.tool-button {
+.tool-button,
+.action-button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -184,6 +185,7 @@ button:not(:disabled, [aria-pressed='true']):active {
 }
 
 .tool-button svg,
+.action-button svg,
 .icon-button svg {
   flex: none;
   width: 20px;
@@ -267,10 +269,28 @@ button:not(:disabled, [aria-pressed='true']):active {
   pointer-events: none;
 }
 
-.start[hidden],
+/* The buttons for the selected part. preview.js puts them beside it. */
+.actions {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgb(23 23 23 / 5%), 0 6px 20px rgb(23 23 23 / 7%);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[hidden],
 .is-lifted .start,
-.is-drawing .start {
-  display: none;
+.is-lifted .actions,
+.is-drawing .start,
+.is-drawing .actions {
+  display: none !important;
 }
 
 .hint {
@@ -278,7 +298,9 @@ button:not(:disabled, [aria-pressed='true']):active {
   font-size: 20px;
   font-weight: 500;
   letter-spacing: -0.01em;
-  white-space: nowrap;
+  text-align: center;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--edge));
   user-select: none;
   -webkit-user-select: none;
 }
@@ -302,6 +324,7 @@ button:not(:disabled, [aria-pressed='true']):active {
 }
 
 .landing,
+.handle,
 .length {
   position: absolute;
   top: 0;
@@ -313,6 +336,15 @@ button:not(:disabled, [aria-pressed='true']):active {
   width: 11px;
   height: 11px;
   border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+/* A selected wall's ends, which can be dragged. */
+.handle {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--ink);
   border-radius: 50%;
   background: var(--paper);
 }
@@ -346,26 +378,65 @@ button:not(:disabled, [aria-pressed='true']):active {
   text-align: center;
 }
 
-/* Too narrow for both panels side by side. */
-@media (max-width: 719px) {
-  .toolbar {
-    gap: 12px;
+/* Room for labels under the icons, but not beside them. */
+@media (max-width: 1099px) {
+  .tools {
+    gap: 2px;
   }
 
   .tool-button {
+    flex-direction: column;
+    gap: 1px;
+    min-width: 58px;
+    height: 52px;
+    padding: 0 4px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .toolbar {
+    min-height: 62px;
+  }
+}
+
+/* The tools go along the bottom, in reach of a thumb. Also too narrow for both panels side by side. */
+@media (max-width: 719px) {
+  #app {
+    --tools: calc(60px + env(safe-area-inset-bottom));
+
+    padding-bottom: var(--tools);
+  }
+
+  .toolbar {
+    min-height: 52px;
+  }
+
+  .tools {
+    position: fixed;
+    z-index: 4;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    justify-content: center;
+    gap: 0;
+    height: var(--tools);
+    padding: 3px 4px env(safe-area-inset-bottom);
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+  }
+
+  .tool-button {
+    flex: 0 1 76px;
+    min-width: var(--target);
     padding: 0;
   }
 
-  .tool-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .panel {
+    bottom: var(--edge);
   }
 
   .zoom {
-    bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 64px);
+    bottom: calc(var(--edge) + 64px);
     flex-direction: column;
   }
 }

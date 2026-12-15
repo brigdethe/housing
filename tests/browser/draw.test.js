@@ -389,13 +389,13 @@ appTest('dragging over 100 walls prepares nothing new until it ends, from the fi
 
 for (const [width, height] of [[375, 812], [820, 1180], [1280, 800]]) {
   appTest(`the toolbar fits a screen ${width} wide`, { house: null, viewport: { width, height } }, async (page) => {
-    const boxes = await page.locator('button').evaluateAll((all) => all.map((element) => {
+    const boxes = await page.locator('button:visible').evaluateAll((all) => all.map((element) => {
       const { left, right, top, bottom } = element.getBoundingClientRect();
       const isInside = element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight;
       return { name: element.getAttribute('aria-label') ?? element.textContent, left, right, top, bottom, isInside };
     }));
     const names = boxes.map(({ name }) => name);
-    for (const name of ['Wall', 'Room', 'Undo', 'Redo', 'Open an example']) assert.ok(names.includes(name), name);
+    for (const name of ['Select', 'Wall', 'Room', 'Door', 'Window', 'Stairs', 'Erase', 'Undo', 'Redo', 'Open an example']) assert.ok(names.includes(name), name);
     boxes.forEach((a, i) => {
       assert.ok(a.right - a.left >= 44 && a.bottom - a.top >= 44, `${a.name} is large enough`);
       assert.ok(a.left >= 0 && a.right <= width && a.top >= 0 && a.bottom <= height && a.isInside, `${a.name} is not cut off`);
@@ -405,9 +405,10 @@ for (const [width, height] of [[375, 812], [820, 1180], [1280, 800]]) {
     });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
 
+    assert.equal(await page.locator('.tool-button .label:visible').count(), 7, 'every tool says what it is');
+
     // The tools can be used from the keyboard, with a ring round the focused one.
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press('Tab');
     const focused = await page.evaluate(() => [document.activeElement.textContent, getComputedStyle(document.activeElement).outlineStyle]);
     assert.deepEqual(focused, ['Room', 'solid']);
     await page.keyboard.press('Enter');

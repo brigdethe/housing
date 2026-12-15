@@ -2,7 +2,7 @@ import { Group, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, Vector2 
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
-import { SIZES, doorSwing, pointOnWall, stairFootprint, step, unit } from './house.js';
+import { SIZES, UPHILL, doorLines, pointOnWall, stairFootprint, step, unit } from './house.js';
 import { STEPS } from './model/building.js';
 import { fromRings, raise } from './model/shapes.js';
 import { joinWalls } from './model/wall-plan.js';
@@ -10,11 +10,13 @@ import { joinWalls } from './model/wall-plan.js';
 // What the flat drawing shows besides its walls. Marks lie on the ground and ignore depth:
 // the grid is drawn first, then the guide floor, then the model's walls, then the lines and
 // last what someone is drawing.
-export const ORDER = { grid: -2, guide: -1, lines: 1, preview: 2 };
-const ARC_STEPS = 24;
+export const ORDER = { grid: -2, guide: -1, walls: 0, lines: 1, preview: 2 };
+// The arrow on the stairs, in feet.
+const ARROW = { length: 6, head: 0.7 };
 
 // Shared by every set of marks. Widths are in screen pixels, so lines stay crisp at any zoom.
 const inkLine = new LineMaterial({ color: 0x171717, linewidth: 1.5, depthTest: false, depthWrite: false });
+const inkFill = new MeshBasicMaterial({ color: 0x171717, depthTest: false, depthWrite: false });
 const guideGrey = new MeshBasicMaterial({ color: 0xd9dcdf, depthTest: false, depthWrite: false });
 
 // Dots are worked out for each pixel. Every second dot fades away as the drawing gets
@@ -61,11 +63,11 @@ function buildGrid() {
   return grid;
 }
 
-function buildGuide(floorData) {
-  const guide = new Mesh(raise(fromRings(joinWalls(floorData).cut), 0, 0), guideGrey);
-  guide.name = 'Guide floor';
-  guide.renderOrder = ORDER.guide;
-  return guide;
+function buildWalls(floorData, name, material, order) {
+  const walls = new Mesh(raise(fromRings(joinWalls(floorData).cut), 0, 0), material);
+  walls.name = name;
+  walls.renderOrder = order;
+  return walls;
 }
 
 // `lines` are [from, to] pairs of plan points.
@@ -79,28 +81,15 @@ function addLines(group, name, lines) {
   group.add(marks);
 }
 
-function swingLines(wall, door) {
-  const { hinge, latch, open } = doorSwing(wall, door);
-  const at = (turn) => {
-    const [toOpen, toLatch] = [Math.cos(turn), Math.sin(turn)];
-    return {
-      x: hinge.x + (open.x - hinge.x) * toOpen + (latch.x - hinge.x) * toLatch,
-      z: hinge.z + (open.z - hinge.z) * toOpen + (latch.z - hinge.z) * toLatch,
-    };
-  };
-  const arc = Array.from({ length: ARC_STEPS + 1 }, (_, i) => at((i * Math.PI) / 2 / ARC_STEPS));
-  return [[hinge, open], ...arc.slice(1).map((point, i) => [arc[i], point])];
-}
-
 // The two faces of the wall, with the glass between them.
-function windowLines(wall, { offset }) {
+export function windowLines(wall, { offset }) {
   const along = unit(wall.a, wall.b);
   const middle = pointOnWall(wall, offset);
   const [half, face] = [SIZES.window.width / 2, SIZES.wallThickness / 2];
   return [-face, 0, face].map((aside) => [step(middle, along, -half, aside), step(middle, along, half, aside)]);
 }
 
-function stairLines(stairs, hasTreads) {
+export function stairLines(stairs, hasTreads) {
   const corners = stairFootprint(stairs);
   const [a, b, c, d] = corners;
   const outline = corners.map((corner, i) => [corner, corners[(i + 1) % corners.length]]);
@@ -110,19 +99,32 @@ function stairLines(stairs, hasTreads) {
   return [...outline, ...treads];
 }
 
-export function buildPlanMarks({ house, floor }) {
+// Points from the bottom step to the top one.
+export function stairArrow(stairs) {
+  const ahead = (distance, aside = 0) => step(stairs, UPHILL[stairs.turn], distance, aside);
+  const tip = ahead(ARROW.length / 2);
+  const back = ARROW.length / 2 - ARROW.head;
+  return [[ahead(-ARROW.length / 2), tip], [ahead(back, -ARROW.head), tip], [ahead(back, ARROW.head), tip]];
+}
+
+// With `hasWalls` the walls are among the marks, for a house that has no 3D model yet.
+export function buildPlanMarks({ house, floor, hasWalls = false }) {
   const group = new Group();
   group.name = 'Plan marks';
   group.add(buildGrid());
-  if (floor === 1 && house.floors[0].walls.length > 0) group.add(buildGuide(house.floors[0]));
+  if (floor === 1 && house.floors[0].walls.length > 0) group.add(buildWalls(house.floors[0], 'Guide floor', guideGrey, ORDER.guide));
+
+  if (hasWalls) group.add(buildWalls(house.floors[floor], 'Moved walls', inkFill, ORDER.walls));
+  group.userData.hasWalls = hasWalls;
 
   const { walls, openings } = house.floors[floor];
   const linesFor = (type, draw) => openings
     .filter((opening) => opening.type === type)
     .flatMap((opening) => draw(walls.find((wall) => wall.id === opening.wallId), opening));
-  addLines(group, 'Door swings', linesFor('door', swingLines));
+  addLines(group, 'Door swings', linesFor('door', doorLines));
   addLines(group, 'Window lines', linesFor('window', windowLines));
   addLines(group, 'Stairs', house.stairs.flatMap((stairs) => stairLines(stairs, floor === 0)));
+  if (floor === 0) addLines(group, 'Stair arrows', house.stairs.flatMap(stairArrow));
   return group;
 }
 

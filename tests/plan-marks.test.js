@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { createHouse, doorSwing, pointOnWall } from '../src/house.js';
-import { addOpening, addRoom, addStairs, addWall, copyOutsideWalls, flipDoor } from '../src/edits.js';
+import { addOpening, addRoom, addStairs, addWall, copyOutsideWalls, flipDoor, rotateStairs } from '../src/edits.js';
 import { exampleHouse } from '../src/example.js';
 import { buildHouse } from '../src/model/building.js';
 import { buildPlanMarks } from '../src/plan-marks.js';
@@ -63,6 +63,8 @@ test('marks belong to the floor being drawn', () => {
   // 16 steps have 15 lines between them. Floor 2 shows only the outline.
   assert.equal(lines(first, 'Stairs').length, 4 + 15);
   assert.equal(lines(second, 'Stairs').length, 4);
+  // Only Floor 1 says which way they climb.
+  assert.equal(lines(second, 'Stair arrows').length, 0);
   assert.equal(named(first, 'Guide floor').length, 0);
   assert.equal(named(second, 'Guide floor').length, 1);
 });
@@ -71,4 +73,26 @@ test('an empty house only has its grid', () => {
   const marks = buildPlanMarks({ house: createHouse(), floor: 1 });
   assert.deepEqual(marks.children.map((child) => child.name), ['Grid']);
   assert.equal(buildPlanMarks({ house: addRoom(createHouse(), 0, p(0, 0), p(5, 5)), floor: 0 }).children.length, 1);
+});
+
+test('an arrow on the stairs points to the top step', () => {
+  const uphill = [p(0, -1), p(1, 0), p(0, 1), p(-1, 0)];
+  let house = addStairs(createHouse(), p(10, 12));
+  for (const direction of uphill) {
+    const [shaft, ...head] = lines(buildPlanMarks({ house, floor: 0 }), 'Stair arrows');
+    const [tail, tip] = shaft;
+    const ahead = (from, to) => (to.x - from.x) * direction.x + (to.z - from.z) * direction.z;
+    assert.ok(ahead(tail, tip) > 2 && Math.abs(between(tail, tip) - ahead(tail, tip)) < 1e-4);
+    assert.equal(head.length, 2);
+    for (const [from, to] of head) assert.ok(between(to, tip) < 1e-4 && ahead(from, to) > 0);
+    house = rotateStairs(house, house.stairs[0].id);
+  }
+});
+
+test('while a part is moved, the marks include the walls as they would become', () => {
+  const house = exampleHouse();
+  assert.equal(named(buildPlanMarks({ house, floor: 0 }), 'Moved walls').length, 0);
+  const marks = buildPlanMarks({ house, floor: 0, hasWalls: true });
+  assert.equal(named(marks, 'Moved walls').length, 1);
+  assert.equal(marks.userData.hasWalls, true);
 });

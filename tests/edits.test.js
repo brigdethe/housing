@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIMITS, createHouse, findOpeningSlot, pointOnWall, wallLength } from '../src/house.js';
+import { LIMITS, createHouse, doorSwing, findOpeningSlot, pointOnWall, wallLength } from '../src/house.js';
 import { connectFloor } from '../src/walls.js';
 import { findOutlines, findRooms } from '../src/rooms.js';
 import { exampleHouse } from '../src/example.js';
@@ -238,6 +238,26 @@ test('openings slide into free space, change walls and flip', () => {
   const flipped = flipDoor(moved, 0, id);
   assert.equal(flipped.floors[0].openings[0].flip, true);
   assert.equal(flipDoor(flipped, 0, id).floors[0].openings[0].flip, false);
+});
+test('a door keeps its swing side on the plan when it moves to a wall drawn the other way', () => {
+  // The outer walls of one room, drawn in opposite directions, and a wall across.
+  let house = addWall(createHouse(), 0, p(0, 0), p(10, 0));
+  house = addWall(house, 0, p(10, 12), p(0, 12));
+  house = addWall(house, 0, p(20, 0), p(20, 12));
+  const [there, back, across] = house.floors[0].walls;
+  house = addOpening(house, 0, 'door', there.id, 4);
+  const swing = ({ floors: [{ walls, openings: [door] }] }) => {
+    const { hinge, open, latch } = doorSwing(walls.find((wall) => wall.id === door.wallId), door);
+    return { opens: p(open.x - hinge.x, open.z - hinge.z), closes: p(latch.x - hinge.x, latch.z - hinge.z) };
+  };
+  for (const start of [house, flipDoor(house, 0, house.floors[0].openings[0].id)]) {
+    const { id } = start.floors[0].openings[0];
+    const moved = moveOpening(freeze(start), 0, id, back.id, 5);
+    assert.equal(moved.floors[0].openings[0].wallId, back.id);
+    assert.deepEqual(swing(moved), swing(start));
+    assert.deepEqual(swing(moveOpening(moved, 0, id, there.id, 4)), swing(start));
+    assert.equal(moveOpening(start, 0, id, across.id, 5).floors[0].openings[0].flip, start.floors[0].openings[0].flip);
+  }
 });
 test('stairs sit on the grid and move', () => {
   const house = addStairs(createHouse(), p(5.2, -0.1));

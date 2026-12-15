@@ -79,7 +79,11 @@ export function moveOpening(house, floor, id, wallId, offset) {
   const opening = data.openings.find((o) => o.id === id);
   if (!opening) return house;
   const slot = findOpeningSlot(data, wallId, opening.type, offset, id);
-  return slot === null ? house : changeOpening(house, floor, id, { wallId, offset: slot });
+  if (slot === null) return house;
+  const [from, to] = [opening.wallId, wallId].map((wall) => data.walls.find((w) => w.id === wall));
+  // On a wall drawn the other way, flipping keeps the swing on the same side of the plan.
+  const flip = runsBackwards(from, to) ? !opening.flip : opening.flip;
+  return changeOpening(house, floor, id, { wallId, offset: slot, flip });
 }
 
 export function flipDoor(house, floor, id) {
