@@ -25,7 +25,7 @@ test('the tools know nothing about Three.js', () => {
 // A flat view at `scale` pixels per foot, with the plan's middle at the screen's corner.
 function setUp({ house = createHouse(), tool = 'wall', floor = 0, scale = 20, lift = 0 } = {}) {
   const state = { house, floor, selection: null, tool };
-  const seen = { commits: [], preview: null, lifts: [], selections: 0 };
+  const seen = { commits: [], preview: null, lifts: [], selections: 0, misses: [] };
   const view = {
     lift,
     pixelsPerFoot: scale,
@@ -38,6 +38,7 @@ function setUp({ house = createHouse(), tool = 'wall', floor = 0, scale = 20, li
     commit: (next) => { if (next !== state.house) { state.house = next; seen.commits.push(next); } },
     showPreview: (preview, isPressed = false) => Object.assign(seen, { preview, isPressed }),
     showSelection: () => { seen.selections += 1; },
+    onMiss: (type, isOnWall) => seen.misses.push([type, isOnWall]),
   });
   // Events at plan points, moved by a few pixels if asked.
   const event = (x, z, more = {}) => ({
@@ -671,4 +672,30 @@ test('stairs are not offered where the same flight already stands', () => {
   assert.equal(seen.commits.length, 0);
   move(6, 5, { buttons: 0 });
   assert.deepEqual(seen.preview.stairs, { ...p(6, 5), turn: 0 });
+});
+
+test('a door or window that cannot be placed says whether a wall was there', () => {
+  const house = addWall(addWall(createHouse(), 0, p(0, 0), p(20, 0)), 0, p(0, 9), p(3, 9));
+  for (const tool of ['door', 'window']) {
+    const { down, up, seen } = setUp({ house, tool });
+    const click = (x, z) => { down(x, z); up(x, z); };
+    click(10, 5);
+    assert.deepEqual(seen.misses, [[tool, false]]);
+    click(1.5, 9);
+    assert.deepEqual(seen.misses, [[tool, false], [tool, true]], 'too short for it');
+    click(10, 0);
+    assert.equal(seen.misses.length, 2);
+    assert.equal(seen.commits.length, 1);
+  }
+  // Nothing to say where there is no wall at all, because the canvas already says it.
+  const { down, up, seen } = setUp({ tool: 'door' });
+  down(5, 5);
+  up(5, 5);
+  for (const tool of ['erase', 'select', 'wall']) {
+    const other = setUp({ house, tool });
+    other.down(10, 5);
+    other.up(10, 5);
+    seen.misses.push(...other.seen.misses);
+  }
+  assert.deepEqual(seen.misses, []);
 });

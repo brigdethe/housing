@@ -1,0 +1,60 @@
+# House builder
+
+A web page for drawing a simple house. Drag to draw walls on a flat, dotted canvas, then slide from **Flat** to **3D** and the walls stand up. You can add doors, windows, stairs, a second floor and a roof.
+
+It runs entirely in your browser. There is no account, and nothing you draw is sent anywhere.
+
+## Start it on your computer
+
+1. Install [Node.js](https://nodejs.org), version 22.12 or newer.
+2. Open a terminal in this folder and run `npm install`. You only need to do this once.
+3. Run `npm run dev`.
+4. Open the address it prints, usually <http://127.0.0.1:5173>, in your browser.
+
+To stop it, press Ctrl+C in the terminal.
+
+## Draw a house
+
+1. Choose **Room** and drag a rectangle, or choose **Wall** and drag one wall at a time.
+2. Choose **Door** or **Window** and click a wall.
+3. Press **3D**. Drag to turn the house, and choose a **Roof** if you like. To see inside again, turn the roof off or show a single floor.
+4. Press **Flat** to go back to drawing.
+
+If something goes wrong, use **Undo**. To look at a finished house first, choose **File > Open an example**.
+
+## Where your house is kept
+
+The house saves by itself after every change, in the browser you drew it in. Another browser or computer won't have it, and clearing the browser's data deletes it.
+
+To keep a house safe or move it to another computer:
+
+1. Choose **File > Save a copy**. This downloads a small file named `house.house.json`.
+2. Email the file or copy it to the other computer.
+3. Open House builder there and choose **File > Open**.
+
+The browser keeps one house at a time, so save a copy before you start another one.
+
+## Limits
+
+- A house has at most two floors.
+- Sizes are fixed: walls are 9 ft high and 6 in thick, doors are 3 ft wide, windows are 4 ft wide and stairs are 12 ft 6 in long.
+- Walls are straight. There are no curved walls.
+- Gable and hip roofs need a rectangular house. Other shapes can have a flat roof.
+- It is for trying out ideas. It doesn't check whether a house could stand up or meets building rules, so don't use it for real construction plans.
+- It has been tested only in Chrome on Windows. Touch was tested with simulated fingers, not on a real tablet or phone.
+
+## For developers
+
+Plain JavaScript modules with [Three.js](https://threejs.org), built with [Vite](https://vite.dev). There is no server code.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Starts the page for development |
+| `npm test` | Runs the unit tests |
+| `npm run test:browser` | Runs the browser tests. They need Google Chrome and take several minutes |
+| `npm run build` | Builds the finished page into `dist` |
+| `npm run preview` | Shows the built page on your computer |
+
+**Hosting:** run `npm run build` and upload everything inside `dist` to any host for static files. It works at the root of a site or in a folder, such as `example.com/house/`. Opening `dist/index.html` by double-clicking doesn't work, because browsers block the page's script that way.
+
+**Code:** the house is one plain object (`src/house.js`). Every change goes through `src/edits.js` and returns a new house. Rooms, floors, roofs and the 3D model are worked out from it. `src/main.js` connects the parts. The design is in `docs/superpowers/specs`.

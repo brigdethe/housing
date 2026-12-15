@@ -19,7 +19,8 @@ test('roofs that the house has no room for say why', () => {
 });
 
 test('the saved roof stays chosen, and the menu says why another one or none shows', () => {
-  assert.equal(describeRoof(setRoof(exampleHouse(), 'gable'), 'both').note, '');
+  assert.match(describeRoof(setRoof(exampleHouse(), 'gable'), 'both').note, /see inside/);
+  assert.equal(describeRoof(exampleHouse(), 'both').note, '');
   const reshaped = setRoof(lShape(), 'gable');
   assert.deepEqual(chosen(reshaped), ['gable']);
   assert.match(describeRoof(reshaped, 'both').note, /flat roof.*rectangular/);

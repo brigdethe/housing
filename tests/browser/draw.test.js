@@ -147,6 +147,15 @@ appTest('fingers: one draws, a second one or a cancelled touch draws nothing', T
   assert.equal(await page.locator('.landing:visible').count(), 0);
 });
 
+appTest('a button can be tapped right after a finger leaves the paper at speed', TABLET, async (page) => {
+  const touch = await touchInput(page);
+  await touch('touchStart', [300, 600]);
+  for (let i = 1; i <= 8; i += 1) await touch('touchMove', [300 + i * 25, 600]);
+  await touch('touchEnd');
+  await button(page, 'Room').tap();
+  assert.equal(await button(page, 'Room').getAttribute('aria-pressed'), 'true');
+});
+
 appTest('a pen draws while a palm rests on the screen', TABLET, async (page) => {
   const [touch, pen] = [await touchInput(page), await penInput(page)];
   const [from, to] = [await toScreen(page, p(-8, -4)), await toScreen(page, p(8, -4))];

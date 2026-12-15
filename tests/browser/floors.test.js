@@ -345,3 +345,23 @@ appTest('lifting while Floor 1 is drawn, Floor 2 does not flash over it', { hous
     assert.ok(red > 240, `${red} at ${at}`);
   }
 });
+
+appTest('openings on Floor 2 stay clear over the grey walls of Floor 1', {
+  house: addOpening(addOpening(addRoom(addRoom(createHouse(), 0, p(0, 0), p(36, 24)), 1, p(0, 0), p(36, 24)), 1, 'door', 'w5', 10), 1, 'window', 'w5', 25),
+}, async (page) => {
+  await choose(page, 'Floor 2');
+  for (const spot of [p(10.2, 0.1), p(25.2, 0.12)]) assert.deepEqual(await colourAt(page, await toScreen(page, spot)), [255, 255, 255]);
+});
+
+appTest('an empty canvas in 3D says what to do', { house: null, reducedMotion: true }, async (page) => {
+  await choose(page, '3D');
+  await waitForLift(page, 1);
+  assert.equal(await page.getByText('Nothing to show in 3D yet. Choose Flat to draw.').isVisible(), true);
+  await choose(page, 'Open an example');
+  assert.deepEqual(await getHouse(page), exampleHouse());
+  assert.equal(await page.locator('.start').isVisible(), false);
+  await choose(page, 'Undo');
+  await choose(page, 'Flat');
+  await waitForLift(page, 0);
+  assert.equal(await page.getByText('Drag to draw a wall').isVisible(), true);
+});

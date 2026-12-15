@@ -19,6 +19,7 @@ const TOOLS = [
 // The buttons beside a selected part, by what it is. Their names are ones createTools acts on.
 const ACTIONS = { flip: 'Flip', rotate: 'Rotate', delete: 'Delete' };
 const PART_ACTIONS = { wall: ['delete'], door: ['flip', 'delete'], window: ['delete'], stairs: ['rotate', 'delete'] };
+const NOTHING_IN_3D = 'Nothing to show in 3D yet. Choose Flat to draw.';
 const STAIRS_ONLY_BELOW = 'Stairs start on Floor 1';
 const FLOORS = [{ name: '1', label: 'Floor 1' }, { name: '2', label: 'Floor 2' }, { name: 'both', label: 'Both' }];
 const ROOFS = [
@@ -40,7 +41,7 @@ const KEY_STEPS = {
 };
 
 // What the Roof menu says about a house: which roof is chosen, why some can't be, and a note
-// when the chosen one isn't what shows. `shown` is '1', '2' or 'both' floors.
+// on why another one shows, or on how to look under it. `shown` is '1', '2' or 'both' floors.
 export function describeRoof(house, shown) {
   const { roof } = house;
   const choices = Object.fromEntries(ROOFS.map(({ name }) =>
@@ -51,6 +52,7 @@ export function describeRoof(house, shown) {
     if (effective === 'none') note = `The ${roof} roof shows once the outside walls are closed.`;
     else if (shown !== 'both') note = 'The roof shows with both floors.';
     else if (effective !== roof) note = `Showing a flat roof for now, because a ${roof} roof needs a rectangular house.`;
+    else note = 'To see inside, choose Off or show a single floor.';
   }
   return { note, choices };
 }
@@ -106,11 +108,11 @@ export function createUI(app, {
   }
 
   const lifting = addGroup(paper, 'panel lift', 'Lift');
-  const flat = addButton(lifting, 'text-button', () => onAnimate(0), { textContent: 'Flat' });
+  const flat = addButton(lifting, 'text-button', () => onAnimate(0), { textContent: 'Flat', title: 'Draw from above' });
   const track = add(lifting, 'div', 'slider');
   const slider = add(track, 'input', '', { type: 'range', min: 0, max: 1, step: 'any', value: 0 });
   slider.setAttribute('aria-label', 'Lift into 3D');
-  const solid = addButton(lifting, 'text-button', () => onAnimate(1), { textContent: '3D' });
+  const solid = addButton(lifting, 'text-button', () => onAnimate(1), { textContent: '3D', title: 'See the house in 3D' });
 
   slider.addEventListener('input', () => onLift(Number(slider.value)));
   // Without steps, the browser's own arrow keys move too little to notice.
@@ -153,6 +155,10 @@ export function createUI(app, {
     [name, addLabelledButton(bar, 'action-button', name, label, () => onAction(name))]);
 
   let currentTool = tools.get(TOOLS[0].name);
+  // What an empty canvas says: the tool's own hint, or in 3D how to get back to drawing.
+  let toolHint = '';
+  let isEmptyIn3D = false;
+  const showHint = () => { hint.textContent = isEmptyIn3D ? NOTHING_IN_3D : toolHint; };
 
   return {
     mount,
@@ -163,7 +169,8 @@ export function createUI(app, {
     showLift,
     showTool(name) {
       for (const [tool, button] of tools) button.setAttribute('aria-pressed', tool === name);
-      hint.textContent = TOOLS.find((tool) => tool.name === name).hint;
+      toolHint = TOOLS.find((tool) => tool.name === name).hint;
+      showHint();
       currentTool = tools.get(name);
     },
     showHistory({ canUndo, canRedo }) {
@@ -175,8 +182,12 @@ export function createUI(app, {
       undo.disabled = !canUndo;
       redo.disabled = !canRedo;
     },
-    // The hint for an empty floor, with the buttons that can fill it.
-    showStart({ isEmpty, hasExample, canCopy }) {
+    // The hint for an empty floor, with the buttons that can fill it. In 3D it only shows
+    // while both floors are empty, which is also when there is an example to open.
+    showStart({ isEmpty, hasExample, canCopy, isLifted }) {
+      isEmptyIn3D = isLifted && hasExample;
+      showHint();
+      start.classList.toggle('only-flat', !hasExample);
       if (!isEmpty) handFocus(start, currentTool);
       if (!hasExample) handFocus(example, currentTool);
       if (!canCopy) handFocus(copyWalls, currentTool);

@@ -26,7 +26,7 @@ const history = createHistory(createHouse());
 const state = { house: history.current, floor: 0, shown: 'both', selection: null, tool: 'wall' };
 
 // Notices about a house, which go when another one replaces it.
-const HOUSE_NOTICES = ['damaged', 'otherTab', 'file', 'roof'];
+const HOUSE_NOTICES = ['damaged', 'otherTab', 'file', 'roof', 'miss'];
 const ROOF_NAMES = { none: 'off', flat: 'a flat roof', gable: 'a gable roof', hip: 'a hip roof' };
 
 const ui = createUI(document.querySelector('#app'), {
@@ -69,6 +69,8 @@ const tools = view && createTools({
   },
   showSelection,
   onDragEnd: () => saving.takeNewer(),
+  onMiss: (type, isOnWall) => ui.messages.show('miss', isOnWall ? `This wall has no room for a ${type}.`
+    : `${type === 'door' ? 'Doors' : 'Windows'} go in walls. Pick a spot on a wall.`, { isBrief: true }),
 });
 let model = null;
 // The house whose plan is drawn. While a part is moved, that is the one it would become.
@@ -105,6 +107,7 @@ function showFloors() {
   ui.showStart({
     isEmpty: isFloorEmpty(house, floor),
     hasExample: isEmpty(house),
+    isLifted,
     canCopy: floor > 0 && copyOutsideWalls(house) !== house,
   });
 }
@@ -147,6 +150,7 @@ const saving = view && createSaving({ history, tools, messages: ui.messages, try
 // Every change to the house ends up here. One that has no effect isn't a step.
 function commit(house) {
   if (house === history.current) return;
+  ui.messages.hide('miss');
   history.commit(house);
   saving.keepStep();
 }
@@ -172,6 +176,7 @@ function step(way) {
 }
 
 function chooseTool(name) {
+  ui.messages.hide('miss');
   tools.setTool(name);
   ui.showTool(name);
 }

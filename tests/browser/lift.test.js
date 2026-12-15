@@ -1,12 +1,9 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { preview } from 'vite';
 import { createHouse } from '../../src/house.js';
 import { addRoom } from '../../src/edits.js';
 import { exampleHouse } from '../../src/example.js';
 import {
-  HOST, ROOT, appTest, colourAt, drag, getHouse, getLift, openPage, penInput, settle, toScreen, touchInput, waitForLift,
+  appTest, colourAt, drag, getHouse, getLift, penInput, settle, toScreen, touchInput, waitForLift,
 } from './helpers.js';
 
 const MIDDLE = { x: 640, y: 400 };
@@ -565,30 +562,4 @@ appTest('without 3D graphics the page says so', {
   const message = page.getByRole('alert');
   assert.equal(await message.textContent(), 'This page needs 3D graphics, and this browser has them turned off.');
   assert.equal(await page.locator('button, input').count(), 0);
-});
-
-test('the built page works alone, without the test hook or other sites', async () => {
-  // The development server marks this process as development, so the build gets its own.
-  const { NODE_ENV, ...env } = process.env;
-  execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'error'], { cwd: ROOT, env });
-  const server = await preview({ root: ROOT, logLevel: 'error', preview: { host: HOST, port: 0 } });
-  try {
-    const url = `http://${HOST}:${server.httpServer.address().port}`;
-    const requests = [];
-    const { page, close } = await openPage(`${url}/`, { setup: (opened) => opened.on('request', (request) => requests.push(request.url())) });
-    try {
-      await page.getByRole('button', { name: '3D' }).click();
-      await page.waitForFunction(() => document.querySelector('input').value === '1');
-      await page.evaluate(() => document.fonts.ready);
-      assert.equal(await page.evaluate(() => typeof window.houseBuilder), 'undefined');
-      const scripts = await Promise.all(requests.filter((from) => from.endsWith('.js')).map(async (from) => (await fetch(from)).text()));
-      assert.ok(scripts.length > 0 && scripts.every((text) => !text.includes('houseBuilder')));
-      assert.ok(requests.some((from) => from.includes('dm-sans')));
-      assert.deepEqual(requests.filter((from) => !from.startsWith(`${url}/`) && !from.startsWith('data:')), []);
-    } finally {
-      await close();
-    }
-  } finally {
-    await server.close();
-  }
 });

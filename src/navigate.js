@@ -26,6 +26,10 @@ export function addNavigation(view) {
     canvas.classList.toggle('is-dragging', action !== null);
   };
 
+  // The browser adds nothing of its own to touches here. Chrome would otherwise ignore the
+  // first tap anywhere after a finger leaves the canvas at speed.
+  canvas.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
+
   canvas.addEventListener('pointerdown', (event) => {
     const isTouch = event.pointerType === 'touch';
     // A hand often rests on the screen while a pen is used. Touches never interrupt a pen or

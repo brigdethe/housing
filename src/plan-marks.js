@@ -4,19 +4,20 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { SIZES, UPHILL, doorLines, pointOnWall, stairFootprint, step, unit } from './house.js';
 import { STEPS } from './model/building.js';
-import { fromRings, raise } from './model/shapes.js';
+import { fromRings, raise, strip } from './model/shapes.js';
 import { joinWalls } from './model/wall-plan.js';
 
 // What the flat drawing shows besides its walls. Marks lie on the ground and ignore depth:
-// the grid is drawn first, then the guide floor, then the model's walls, then the lines and
-// last what someone is drawing.
-export const ORDER = { grid: -2, guide: -1, walls: 0, lines: 1, preview: 2 };
+// the grid is drawn first, then the guide floor with the gaps in it, then the model's walls,
+// then the lines and last what someone is drawing.
+export const ORDER = { grid: -2, guide: -1, gaps: -0.5, walls: 0, lines: 1, preview: 2 };
 // The arrow on the stairs, in feet.
 const ARROW = { length: 6, head: 0.7 };
 
 // Shared by every set of marks. Widths are in screen pixels, so lines stay crisp at any zoom.
 const inkLine = new LineMaterial({ color: 0x171717, linewidth: 1.5, depthTest: false, depthWrite: false });
 const inkFill = new MeshBasicMaterial({ color: 0x171717, depthTest: false, depthWrite: false });
+const paper = new MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false });
 const guideGrey = new MeshBasicMaterial({ color: 0xd9dcdf, depthTest: false, depthWrite: false });
 
 // Dots are worked out for each pixel. Every second dot fades away as the drawing gets
@@ -70,6 +71,17 @@ function buildWalls(floorData, name, material, order) {
   return walls;
 }
 
+// Paper in the doors and windows, so a wall of the guide floor doesn't show through them.
+function buildGaps({ walls, openings }) {
+  const gaps = new Mesh(raise(fromRings(openings.map(({ wallId, type, offset }) => {
+    const half = SIZES[type].width / 2;
+    return strip(walls.find(({ id }) => id === wallId), offset - half, offset + half, SIZES.wallThickness / 2);
+  })), 0, 0), paper);
+  gaps.name = 'Gaps';
+  gaps.renderOrder = ORDER.gaps;
+  return gaps;
+}
+
 // `lines` are [from, to] pairs of plan points.
 function addLines(group, name, lines) {
   if (lines.length === 0) return;
@@ -112,7 +124,10 @@ export function buildPlanMarks({ house, floor, hasWalls = false }) {
   const group = new Group();
   group.name = 'Plan marks';
   group.add(buildGrid());
-  if (floor === 1 && house.floors[0].walls.length > 0) group.add(buildWalls(house.floors[0], 'Guide floor', guideGrey, ORDER.guide));
+  if (floor === 1 && house.floors[0].walls.length > 0) {
+    group.add(buildWalls(house.floors[0], 'Guide floor', guideGrey, ORDER.guide));
+    if (house.floors[1].openings.length > 0) group.add(buildGaps(house.floors[1]));
+  }
 
   if (hasWalls) group.add(buildWalls(house.floors[floor], 'Moved walls', inkFill, ORDER.walls));
   group.userData.hasWalls = hasWalls;

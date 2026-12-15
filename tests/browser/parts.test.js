@@ -459,3 +459,19 @@ appTest('moving a wall of a large house stays smooth and leaves the 3D model alo
   assert.equal(await page.evaluate(() => window.rebuilt), 1, 'only letting go builds the model');
   assert.equal((await selection(page)).kind, 'wall');
 });
+
+appTest('a door put beside a wall says where doors go, until one is placed', { house: room(), ...TABLET }, async (page) => {
+  const tapPlan = async (point) => {
+    const { x, y } = await toScreen(page, point);
+    await page.touchscreen.tap(x, y);
+  };
+  const message = page.getByRole('status').getByText('Doors go in walls. Pick a spot on a wall.');
+  const [{ walls: [wall] }] = (await getHouse(page)).floors;
+  const middle = pointOnWall(wall, 6);
+  await button(page, 'Door').tap();
+  await tapPlan(p(middle.x + 5, middle.z + 5));
+  assert.equal(await message.isVisible(), true);
+  await tapPlan(middle);
+  assert.equal((await getHouse(page)).floors[0].openings.length, 1);
+  assert.equal(await message.count(), 0);
+});

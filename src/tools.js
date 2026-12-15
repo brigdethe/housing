@@ -46,8 +46,9 @@ const ACTIONS = {
   delete: removePart,
 };
 
-// `onDragEnd` runs after every drag, however it ended.
-export function createTools({ view, state, commit, showPreview, showSelection, onDragEnd = () => {} }) {
+// `onDragEnd` runs after every drag, however it ended. `onMiss` gets 'door' or 'window' when
+// one can't go where someone put it, and whether there was a wall, which then has no room.
+export function createTools({ view, state, commit, showPreview, showSelection, onDragEnd = () => {}, onMiss = () => {} }) {
   // The pointer that is dragging, where it was pressed, its tool and what that tool remembers.
   let drag = null;
   // The pen or mouse that is pressed, even after its drag was cancelled.
@@ -91,13 +92,15 @@ export function createTools({ view, state, commit, showPreview, showSelection, o
     };
   }
 
-  // Acts on one spot: wherever the pointer is let go. `find` gives what is there, or null.
-  const spotTool = ({ find, show, change }) => ({
+  // Acts on one spot: wherever the pointer is let go. `find` gives what is there, or null,
+  // and then `miss` runs.
+  const spotTool = ({ find, show, change, miss = () => {} }) => ({
     hover: (event) => show(find(event)),
     press: () => ({}),
     move: (event) => show(find(event)),
     release(event) {
       const found = find(event);
+      if (!found) miss(event);
       return { house: found ? change(found) : state.house };
     },
   });
@@ -121,6 +124,8 @@ export function createTools({ view, state, commit, showPreview, showSelection, o
     find: (event) => findSlot(event, type),
     show: (opening) => opening && { opening },
     change: ({ wall, offset }) => addOpening(state.house, state.floor, type, wall.id, offset),
+    // Without any walls, the canvas already says what to do.
+    miss: (event) => wallsHere().length > 0 && onMiss(type, wallsNear(pointOf(event), toleranceOf(event)).length > 0),
   });
 
   // What dragging each kind of part does. Each gets the part, how far the pointer moved and
