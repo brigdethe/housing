@@ -17,6 +17,7 @@ const apart = ([a, b]) => Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
 export function addNavigation(view) {
   const { canvas } = view;
   const pointers = new Map();
+  let isTouching = false;
   // 'turn', 'pan' or 'pinch' while something is being dragged.
   let action = null;
 
@@ -27,18 +28,17 @@ export function addNavigation(view) {
 
   canvas.addEventListener('pointerdown', (event) => {
     const isTouch = event.pointerType === 'touch';
-    if (!isTouch && action) return;
+    // A hand often rests on the screen while a pen is used. Touches never interrupt a pen or
+    // a mouse, and a pen or a mouse takes over from touches.
+    if (pointers.size > 0 && !isTouching) return;
+    if (![0, RIGHT_BUTTON].includes(event.button)) return;
+    if (!isTouch) pointers.clear();
     // A third finger changes nothing.
     if (pointers.size === 2) return;
-    if (pointers.size === 1) {
-      begin('pinch');
-    } else if (event.button === RIGHT_BUTTON) {
-      begin('pan');
-    } else if (event.button === 0) {
-      begin(view.lift > 0 ? 'turn' : null);
-    } else {
-      return;
-    }
+    if (pointers.size === 1) begin('pinch');
+    else if (event.button === RIGHT_BUTTON) begin('pan');
+    else begin(view.lift > 0 ? 'turn' : null);
+    isTouching = isTouch;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     canvas.setPointerCapture(event.pointerId);
   });

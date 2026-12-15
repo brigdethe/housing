@@ -144,15 +144,27 @@ function scaleLimits(box, pose, size) {
   return [Math.max(smallest, Math.max(size.width, size.height) / (2 * PLAN_LIMIT)), LARGEST_SCALE];
 }
 
-// The nearest framing that keeps some of the house on the canvas.
-function withinReach(framing, box, pose, size) {
-  const scale = clamp(framing.scale, ...scaleLimits(box, pose, size));
-  const { left, right, top, bottom } = screenBounds(box, { ...framing, scale }, pose, size);
+// How many pixels a framing has to move by to keep some of the house on the canvas.
+function overshoot(framing, box, pose, size) {
+  const { left, right, top, bottom } = screenBounds(box, framing, pose, size);
   // A turned house leaves the corners of its bounds empty, so in 3D its middle has to stay.
   const keep = (length, room) => Math.min(length, mix(KEEP, Math.min(length, room) / 2, pose.heightScale));
   const [keepX, keepY] = [keep(right - left, size.width), keep(bottom - top, size.height)];
-  const dx = Math.min(0, right - keepX) + Math.max(0, left + keepX - size.width);
-  const dy = Math.min(0, bottom - keepY) + Math.max(0, top + keepY - size.height);
+  return {
+    x: Math.min(0, right - keepX) + Math.max(0, left + keepX - size.width),
+    y: Math.min(0, bottom - keepY) + Math.max(0, top + keepY - size.height),
+  };
+}
+
+// The nearest framing that keeps some of the house on the canvas. An edit can leave the view
+// outside its limits. `allowed` is the scale and overshoot it had, and may keep, so it only
+// ever comes back as far as someone moves it.
+function withinReach(framing, box, pose, size, allowed = { scale: null, x: 0, y: 0 }) {
+  const [smallest, largest] = scaleLimits(box, pose, size);
+  const scale = clamp(framing.scale, Math.min(smallest, allowed.scale ?? smallest), Math.max(largest, allowed.scale ?? largest));
+  const { x, y } = overshoot({ ...framing, scale }, box, pose, size);
+  const excess = (value, spare) => value - clamp(value, Math.min(0, spare), Math.max(0, spare));
+  const [dx, dy] = [excess(x, allowed.x), excess(y, allowed.y)];
   return dx === 0 && dy === 0 ? { ...framing, scale } : shifted({ ...framing, scale }, pose, dx, dy);
 }
 
@@ -205,23 +217,38 @@ export function createView(mount, { onLift } = {}) {
   function framingNow() {
     const [box, size] = [bounds ?? EMPTY, sizeNow()];
     const framing = framingAt(lift, { flat, solid }, box, angles, size);
-    // Both ends are already within reach.
-    return lift === 0 || lift === 1 ? framing : withinReach(framing, box, poseNow(), size);
+    if (lift === 0 || lift === 1) return framing;
+    const [from, to] = allowances();
+    const allowed = {
+      scale: from.scale * (to.scale / from.scale) ** lift, x: mix(from.x, to.x, lift), y: mix(from.y, to.y, lift),
+    };
+    return withinReach(framing, box, poseNow(), size, allowed);
   }
   const fitted = (t, box = bounds) => fitFraming(box ?? EMPTY, liftPose(t, angles), sizeNow());
 
-  function limitFramings() {
+  // How far each end of the lift is outside its limits already. A zoom by `by` makes every
+  // distance on the canvas that much larger, so it may keep that much more.
+  function allowances(by = 1) {
     const [size, box] = [sizeNow(), bounds ?? EMPTY];
-    flat = withinPaper(withinReach(flat, box, liftPose(0, angles), size), size);
-    solid = withinReach(solid, box, liftPose(1, angles), size);
+    return [flat, solid].map((framing, end) => {
+      const { x, y } = overshoot(framing, box, liftPose(end, angles), size);
+      return { scale: framing.scale, x: x * by, y: y * by };
+    });
+  }
+
+  function limitFramings([ofFlat, ofSolid] = []) {
+    const [size, box] = [sizeNow(), bounds ?? EMPTY];
+    flat = withinPaper(withinReach(flat, box, liftPose(0, angles), size, ofFlat), size);
+    solid = withinReach(solid, box, liftPose(1, angles), size, ofSolid);
   }
 
   // Changes whichever framings show right now: one at either end of the lift, both between.
   // Each changes as it would on its own, and the view between them follows.
-  function reframe(change) {
+  function reframe(change, by) {
+    const allowed = allowances(by);
     if (lift < 1) flat = change(flat, liftPose(0, angles));
     if (lift > 0) solid = change(solid, liftPose(1, angles));
-    limitFramings();
+    limitFramings(allowed);
     render();
   }
 
@@ -343,7 +370,7 @@ export function createView(mount, { onLift } = {}) {
     setLift,
 
     animateLift(to) {
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (to === lift || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         setLift(to);
         return;
       }
@@ -423,17 +450,18 @@ export function createView(mount, { onLift } = {}) {
       reframe((framing, pose) => ({
         ...shifted(framing, pose, dx * (1 - 1 / by), dy * (1 - 1 / by)),
         scale: framing.scale * by,
-      }));
+      }), by);
     },
 
     // Turns the house as if the pointer were dragging its near side. Does nothing when flat.
     turnBy(dx, dy) {
       if (lift === 0) return;
+      const allowed = allowances();
       angles = {
         azimuth: angles.azimuth - dx * TURN_PER_PIXEL,
         polar: clamp(angles.polar - dy * TURN_PER_PIXEL, STEEPEST, LOWEST),
       };
-      limitFramings();
+      limitFramings(allowed);
       render();
     },
   };

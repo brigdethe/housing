@@ -2,9 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { preview } from 'vite';
-import { HOST, ROOT, appTest, drag, getHouse, getLift, openPage, settle, toScreen, waitForLift } from './helpers.js';
+import { createHouse } from '../../src/house.js';
+import { addRoom } from '../../src/edits.js';
+import { exampleHouse } from '../../src/example.js';
+import {
+  HOST, ROOT, appTest, colourAt, drag, getHouse, getLift, openPage, penInput, settle, toScreen, touchInput, waitForLift,
+} from './helpers.js';
 
 const MIDDLE = { x: 640, y: 400 };
+const TABLET = { viewport: { width: 820, height: 1180 }, touch: true };
+const INK = [0x17, 0x17, 0x17];
 const p = (x, z) => ({ x, z });
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const slider = (page) => page.getByRole('slider', { name: 'Lift into 3D' });
@@ -130,18 +137,8 @@ appTest('plan points and screen points agree, also after resizing', {}, async (p
   await check();
 
   // What is drawn matches too: the middle of a wall is black and a room is not.
-  const colourAt = async (point) => {
-    const { x, y } = await toScreen(page, point);
-    const shot = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 } });
-    return page.evaluate(async (data) => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
-      const paint = new OffscreenCanvas(1, 1).getContext('2d');
-      paint.drawImage(image, 0, 0);
-      return paint.getImageData(0, 0, 1, 1).data[0];
-    }, shot.toString('base64'));
-  };
-  assert.equal(await colourAt(p(20, 10)), 0x17);
-  assert.ok((await colourAt(p(10.5, 10.5))) > 150);
+  assert.deepEqual(await colourAt(page, await toScreen(page, p(20, 10))), INK);
+  assert.ok((await colourAt(page, await toScreen(page, p(10.5, 10.5))))[0] > 150);
 });
 
 appTest('flat, a right drag pans, the wheel zooms round the pointer and a left drag does nothing', {}, async (page) => {
@@ -193,10 +190,155 @@ appTest('panning and zooming never lose the house or leave the paper', {}, async
   }
 });
 
-appTest('one finger turns the house, and two pan and zoom', { viewport: { width: 820, height: 1180 }, touch: true }, async (page) => {
-  const session = await page.context().newCDPSession(page);
-  const touch = (type, ...points) =>
-    session.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+const SHED = addRoom(createHouse(), 0, p(0, 0), p(4, 4));
+const commit = (page, house) => page.evaluate((next) => window.houseBuilder.commit(next), house).then(() => settle(page));
+const callView = (page, name, ...values) =>
+  page.evaluate(([method, args]) => window.houseBuilder.view[method](...args), [name, values]).then(() => settle(page));
+
+appTest('after an edit leaves the house off the canvas, moving the view never jumps', {}, async (page) => {
+  const far = p(36, 24);
+  for (const lift of [0, 0.5, 1]) {
+    await commit(page, exampleHouse());
+    await setLift(page, 0);
+    await callView(page, 'fit');
+    await setLift(page, lift);
+    await callView(page, 'zoomAt', 4);
+    const at = await toScreen(page, far);
+    await callView(page, 'panBy', 640 - at.x, 400 - at.y);
+    await commit(page, SHED);
+    for (const [name, ...values] of [['panBy', 3, 2], ['panBy', -3, -2], ['zoomAt', 1.01, 700, 450], ['zoomAt', 0.99, 700, 450]]) {
+      const before = await toScreen(page, far);
+      await callView(page, name, ...values);
+      near(await toScreen(page, far), before, name === 'panBy' ? 4 : 15, `lift ${lift}, ${name} ${values}`);
+    }
+    // The house can still be brought back.
+    const start = await toScreen(page, p(2, 2));
+    await callView(page, 'panBy', 200, 150);
+    assert.ok(gap(await toScreen(page, p(2, 2)), { x: start.x + 200, y: start.y + 150 }) < 5, `lift ${lift}, back`);
+  }
+});
+
+appTest('after an edit, zooming, turning and lifting carry on from the view as it was', {}, async (page) => {
+  await commit(page, addRoom(createHouse(), 0, p(-400, -300), p(400, 300)));
+  await callView(page, 'fit');
+  const small = await scaleOf(page);
+  await commit(page, SHED);
+  await callView(page, 'zoomAt', 1.01);
+  assert.ok(Math.abs((await scaleOf(page)) / small - 1.01) < 1e-6);
+
+  await commit(page, exampleHouse());
+  await callView(page, 'fit');
+  await callView(page, 'zoomAt', 4);
+  await callView(page, 'panBy', -500, -400);
+  await commit(page, SHED);
+  const flat = await toScreen(page, p(30, 20));
+  await setLift(page, 0.001);
+  near(await toScreen(page, p(30, 20)), flat, 5, 'starting to lift');
+
+  await commit(page, exampleHouse());
+  await setLift(page, 1);
+  await callView(page, 'fit');
+  await callView(page, 'zoomAt', 4);
+  await callView(page, 'panBy', -500, -300);
+  await commit(page, SHED);
+  const solid = await toScreen(page, p(30, 20));
+  await callView(page, 'turnBy', 1, 0);
+  near(await toScreen(page, p(30, 20)), solid, 20, 'turning');
+});
+
+appTest('Flat and 3D do nothing when already there, but stop a running lift', {
+  setup: (page) => page.addInitScript(() => {
+    const ask = window.requestAnimationFrame.bind(window);
+    window.countedFrames = 0;
+    window.requestAnimationFrame = (run) => { window.countedFrames += 1; return ask(run); };
+  }),
+}, async (page) => {
+  for (const lift of [0, 1]) {
+    await setLift(page, lift);
+    const frames = await page.evaluate(async (to) => {
+      const { view } = window.houseBuilder;
+      const during = async (act) => {
+        const before = window.countedFrames;
+        act();
+        await new Promise((done) => setTimeout(done, 300));
+        return window.countedFrames - before;
+      };
+      return [
+        await during(() => view.animateLift(to)),
+        await during(() => { view.animateLift(1 - to); view.animateLift(to); }),
+      ];
+    }, lift);
+    assert.deepEqual(frames, [0, 1], `at ${lift}`);
+    assert.equal(await getLift(page), lift);
+  }
+});
+
+appTest('a palm resting while a pen draws moves nothing', TABLET, async (page) => {
+  const [touch, pen] = [await touchInput(page), await penInput(page)];
+  const corners = () => cornersOnScreen(page);
+  const start = await corners();
+  // The pen first, then a palm that lands as two touches.
+  await pen('mousePressed', 400, 400);
+  await touch('touchStart', [500, 700]);
+  await touch('touchStart', [500, 700], [600, 760]);
+  await touch('touchMove', [520, 720], [700, 860]);
+  await pen('mouseMoved', 460, 430, true);
+  await settle(page);
+  assert.deepEqual(await corners(), start, 'pen first');
+  await touch('touchEnd');
+  await pen('mouseReleased', 460, 430);
+
+  // The palm first.
+  await touch('touchStart', [500, 700]);
+  await pen('mousePressed', 400, 400);
+  await touch('touchMove', [560, 760]);
+  await pen('mouseMoved', 460, 430, true);
+  await settle(page);
+  assert.deepEqual(await corners(), start, 'palm first');
+  await pen('mouseReleased', 460, 430);
+  await touch('touchEnd');
+
+  // Two fingers still zoom afterwards.
+  const scale = await scaleOf(page);
+  await touch('touchStart', [300, 600], [500, 600]);
+  await touch('touchMove', [200, 600], [600, 600]);
+  await touch('touchEnd');
+  await settle(page);
+  assert.ok(Math.abs((await scaleOf(page)) / scale - 2) < 0.001);
+});
+
+appTest('a cancelled touch ends its gesture, and the next one works', TABLET, async (page) => {
+  const touch = await touchInput(page);
+  const isDragging = () => page.evaluate(() => document.querySelector('canvas').classList.contains('is-dragging'));
+  const scale = await scaleOf(page);
+  await touch('touchStart', [300, 600], [500, 600]);
+  await touch('touchMove', [280, 600], [520, 600]);
+  assert.equal(await isDragging(), true);
+  await touch('touchCancel');
+  await settle(page);
+  assert.equal(await isDragging(), false);
+
+  await touch('touchStart', [300, 600], [500, 600]);
+  await touch('touchMove', [200, 600], [600, 600]);
+  await touch('touchEnd');
+  await settle(page);
+  assert.ok(Math.abs((await scaleOf(page)) / scale - 2.4) < 0.001);
+
+  await setLift(page, 1);
+  await touch('touchStart', [400, 600]);
+  await touch('touchMove', [440, 600]);
+  await touch('touchCancel');
+  assert.equal(await isDragging(), false);
+  const before = await toScreen(page, p(0, 0));
+  await touch('touchStart', [400, 600]);
+  await touch('touchMove', [500, 600]);
+  await touch('touchEnd');
+  await settle(page);
+  assert.ok(gap(await toScreen(page, p(0, 0)), before) > 20);
+});
+
+appTest('one finger turns the house, and two pan and zoom', TABLET, async (page) => {
+  const touch = await touchInput(page);
   const middle = { x: 400, y: 600 };
   const under = await planAt(page, middle);
   const scale = await scaleOf(page);
@@ -233,7 +375,7 @@ const gesture = (page, selector, { x, y }, ...scales) => page.evaluate(([target,
     return !document.querySelector(target).dispatchEvent(Object.assign(event, { scale, clientX, clientY }));
   }), [selector, x, y, scales]);
 
-appTest('a trackpad pinch in Safari zooms round the pointer', { viewport: { width: 820, height: 1180 }, touch: true }, async (page) => {
+appTest('a trackpad pinch in Safari zooms round the pointer', TABLET, async (page) => {
   const pointer = { x: 300, y: 500 };
   const under = await planAt(page, pointer);
   const start = await scaleOf(page);
@@ -251,9 +393,7 @@ appTest('a trackpad pinch in Safari zooms round the pointer', { viewport: { widt
   await isScale(1.2, 'outside the canvas');
 
   // An iPad sends these beside its touches, which already zoom.
-  const session = await page.context().newCDPSession(page);
-  const touch = (type, ...points) =>
-    session.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  const touch = await touchInput(page);
   await touch('touchStart', [300, 600], [500, 600]);
   assert.deepEqual(await gesture(page, 'canvas', pointer, 1, 1.5), [true, true]);
   await isScale(1.2, 'with fingers down');
@@ -324,13 +464,25 @@ appTest('flat, half lifted and 3D all draw, and look different', {}, async (page
   assert.equal(new Set(shots).size, 3);
 });
 
-appTest('the paper shows only the floor being drawn, over a grey Floor 1', {}, async (page) => {
+appTest('Floor 1 shows in grey under Floor 2', { house: addRoom(exampleHouse(), 1, p(0, 0), p(10, 24)) }, async (page) => {
+  const colours = async () => Promise.all([p(20, 10), p(10, 14)].map(async (point) => colourAt(page, await toScreen(page, point))));
+  const [divider, upstairs] = await colours();
+  assert.deepEqual(divider, INK);
+  assert.ok(upstairs[0] > 150, 'Floor 2 does not show on Floor 1');
   await page.evaluate(() => window.houseBuilder.setFloor(1));
   await settle(page);
-  const second = await page.screenshot();
-  await page.evaluate(() => window.houseBuilder.setFloor(0));
-  await settle(page);
-  assert.notDeepEqual(await page.screenshot(), second);
+  assert.deepEqual(await colours(), [[0xd9, 0xdc, 0xdf], INK]);
+});
+
+appTest('wall tops turn from black to white by a quarter of the lift', {}, async (page) => {
+  const reds = [];
+  for (const lift of [0, 0.08, 0.16, 0.25, 0.5]) {
+    await setLift(page, lift);
+    reds.push((await colourAt(page, await toScreen(page, p(20, 10))))[0]);
+  }
+  assert.equal(reds[0], 0x17);
+  assert.ok(reds[1] > reds[0] && reds[2] > reds[1] && reds[2] < 255, `${reds}`);
+  assert.deepEqual(reds.slice(3), [255, 255]);
 });
 
 appTest('every control is named and large enough to touch', { viewport: { width: 375, height: 812 }, touch: true }, async (page) => {

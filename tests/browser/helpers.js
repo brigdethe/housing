@@ -101,3 +101,29 @@ export async function drag(page, from, to, { button = 'left', steps = 8 } = {}) 
 export async function dragPlan(page, from, to, options) {
   await drag(page, await toScreen(page, from), await toScreen(page, to), options);
 }
+
+// The [red, green, blue] shown at a point of the screen.
+export async function colourAt(page, { x, y }) {
+  const shot = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 } });
+  return page.evaluate(async (data) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const paint = new OffscreenCanvas(1, 1).getContext('2d');
+    paint.drawImage(image, 0, 0);
+    return [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }, shot.toString('base64'));
+}
+
+// Sends real touches, each listed as [x, y, id]. A list holds every finger that is down.
+export async function touchInput(page) {
+  const session = await page.context().newCDPSession(page);
+  return (type, ...points) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id], i) => ({ x, y, id: id ?? i })) });
+}
+
+// Sends pen events, with the tip down or up.
+export async function penInput(page) {
+  const session = await page.context().newCDPSession(page);
+  return (type, x, y, isDown = type === 'mousePressed') => session.send('Input.dispatchMouseEvent', {
+    type, x, y, pointerType: 'pen', button: isDown || type === 'mouseReleased' ? 'left' : 'none', buttons: isDown ? 1 : 0, clickCount: 1,
+  });
+}

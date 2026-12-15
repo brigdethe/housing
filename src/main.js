@@ -44,6 +44,11 @@ if (import.meta.env.DEV) {
       showHouse();
       view.fit();
     },
+    // Changes the house without moving the view, as an edit does.
+    commit(house) {
+      state.house = house;
+      showHouse();
+    },
     setFloor(floor) {
       state.floor = floor;
       showHouse();
