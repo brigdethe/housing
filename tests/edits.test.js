@@ -170,6 +170,32 @@ test('a door keeps its place when the divider beside it is dragged past', () => 
   assert.deepEqual(drag(doorAt(8), -3), [p(20, 7)]);
   assert.deepEqual(drag(doorAt(8), 3), [p(20, 8)]);
 });
+test('an opening never crosses a divider to find space', () => {
+  // The small rooms shrink to 4 ft wide, too narrow for their windows at x = 28.
+  const example = exampleHouse();
+  const narrow = openingPoints(moveWall(example, 0, between(example, p(36, 0), p(36, 12)).id, -12, 0));
+  const livingRoom = (points) => points.filter((o) => o.x < 20 && [0, 24].includes(o.z));
+  assert.deepEqual(livingRoom(narrow), livingRoom(openingPoints(example)));
+  assert.ok(!narrow.some((o) => o.x > 20 && o.x < 24));
+
+  let house = addRoom(room(), 0, p(10, 0), p(20, 12));
+  house = addOpening(house, 0, 'door', between(house, p(0, 0), p(10, 0)).id, 2);
+  const left = between(house, p(0, 0), p(0, 12)).id;
+  assert.deepEqual(openingPoints(moveWall(house, 0, left, 5, 0)), [p(7, 0)]);
+  // 7 ft leaves too little room; 12 ft takes the wall past the divider.
+  for (const dx of [7, 12]) assert.deepEqual(openingPoints(moveWall(house, 0, left, dx, 0)), [], `${dx} ft`);
+  assert.deepEqual(openingPoints(moveWallEnd(house, 0, p(0, 0), p(7, 0))), []);
+  assert.deepEqual(openingPoints(moveWallEnd(house, 0, p(0, 0), p(12, 0))), []);
+});
+test('a divider that passes a door hands it to the next piece; one that stops short does not', () => {
+  let house = addRoom(room(), 0, p(10, 0), p(20, 12));
+  house = addOpening(house, 0, 'door', between(house, p(0, 0), p(10, 0)).id, 2.5);
+  const middle = between(house, p(10, 0), p(10, 12)).id;
+  assert.deepEqual(openingPoints(moveWall(house, 0, middle, -8, 0)), [p(4, 0)]);
+  assert.deepEqual(openingPoints(moveWallEnd(house, 0, p(10, 0), p(2, 0))), [p(4, 0)]);
+  assert.deepEqual(openingPoints(moveWall(house, 0, middle, -7, 0)), []);
+  assert.deepEqual(openingPoints(moveWallEnd(house, 0, p(10, 0), p(3, 0))), []);
+});
 test('an opening that still fits keeps its place over one that must slide', () => {
   let house = addWall(createHouse(), 0, p(0, 0), p(14, 0));
   house = addWall(house, 0, p(0, 0), p(0, 10));
@@ -255,6 +281,55 @@ test('the example has three rooms, three doors and a window in each room', () =>
   assert.ok(windows.some((w) => w.x > 20 && w.z < 12));
   assert.ok(windows.some((w) => w.x > 20 && w.z > 12));
   assert.equal(walls.length, 10);
+});
+
+// Fails if an opening slid across a junction that didn't pass its old centre, when
+// some wall ends moved by `by`. A junction is recognised by a wall that still ends there.
+function assertNoneCrossed(before, after, by) {
+  const ends = (walls) => walls.flatMap(({ id, a, b }) => [{ id, at: a }, { id, at: b }]);
+  const endsAfter = ends(after.walls);
+  const centreOf = ({ walls }, o) => pointOnWall(walls.find((w) => w.id === o.wallId), o.offset);
+  const near = (m, n) => Math.hypot(m.x - n.x, m.z - n.z) < 1e-4;
+  for (const opening of after.openings) {
+    const old = before.openings.find((o) => o.id === opening.id);
+    const [from, to] = [centreOf(before, old), centreOf(after, opening)];
+    const slid = Math.hypot(to.x - from.x, to.z - from.z);
+    if (slid < 1e-4 || near(to, p(from.x + by.x, from.z + by.z))) continue;
+    // How far a point lies along the slide, or null when it is off that line.
+    const along = (q) => {
+      const [x, z, ux, uz] = [q.x - from.x, q.z - from.z, (to.x - from.x) / slid, (to.z - from.z) / slid];
+      return Math.abs(x * uz - z * ux) < 1e-4 ? x * ux + z * uz : null;
+    };
+    for (const { id, at } of ends(before.walls)) {
+      for (const now of [at, p(at.x + by.x, at.z + by.z)]) {
+        const [was, is] = [along(at), along(now)];
+        if (was === null || is === null || was <= 0 || is <= 1e-4 || is >= slid - 1e-4) continue;
+        assert.ok(!endsAfter.some((end) => end.id === id && near(end.at, now)), `${opening.id} crossed a junction`);
+      }
+    }
+  }
+}
+test('random moves never push an opening across a junction that did not pass it', () => {
+  let seed = 5;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const pick = (list) => list[Math.floor(random() * list.length)];
+  for (let run = 0; run < 600; run += 1) {
+    let house = addRoom(createHouse(), 0, p(0, 0), p(30, 24));
+    for (const x of [6, 13, 21]) if (random() < 0.7) house = addWall(house, 0, p(x, 0), p(x, 24));
+    if (random() < 0.7) house = addWall(house, 0, p(0, 11), p(30, 11));
+    for (let i = 0; i < 12; i += 1) house = addOpening(house, 0, pick(['door', 'window']), pick(house.floors[0].walls).id, random() * 15);
+    const [before] = house.floors;
+    const wall = pick(before.walls);
+    const shift = Math.round(random() * 80 - 40) / 2;
+    const alongX = wall.a.z === wall.b.z;
+    const across = alongX ? p(0, shift) : p(shift, 0);
+    const lengthways = alongX ? p(shift, 0) : p(0, shift);
+    assertNoneCrossed(before, moveWall(house, 0, wall.id, across.x, across.z).floors[0], across);
+    for (const by of [across, lengthways]) {
+      const moved = moveWallEnd(house, 0, wall.a, p(wall.a.x + by.x, wall.a.z + by.z));
+      assertNoneCrossed(before, moved.floors[0], by);
+    }
+  }
 });
 
 test('long runs of random edits keep a tidy house and never change their input', () => {

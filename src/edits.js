@@ -111,6 +111,25 @@ function straightRun(walls, wall) {
   return [...run];
 }
 
+const isOn = (p, wall) => isStraight(p, wall.a, wall.b);
+const middle = (wall) => pointOnWall(wall, wallLength(wall) / 2);
+
+// The walls an opening may sit on after wall ends move: its own, and any piece of
+// the same straight run whose junction has moved past the opening's old centre.
+function wallsForOpening(oldWalls, oldWall, offset, movedWall) {
+  const length = wallLength(oldWall);
+  const along = (p) =>
+    ((p.x - oldWall.a.x) * (oldWall.b.x - oldWall.a.x) + (p.z - oldWall.a.z) * (oldWall.b.z - oldWall.a.z)) / length;
+  const spansCentre = ({ a, b }) =>
+    Math.min(along(a), along(b)) <= offset + EPS && Math.max(along(a), along(b)) >= offset - EPS;
+
+  const own = movedWall.get(oldWall);
+  const others = straightRun(oldWalls, oldWall).filter((wall) => wall !== oldWall).map((wall) => movedWall.get(wall));
+  // An end dragged past the next junction folds the wall back over its neighbour.
+  const folded = !spansCentre(own) && others.some((wall) => isOn(middle(own), wall) || isOn(middle(wall), own));
+  return [...(folded ? [] : [own]), ...others.filter(spansCentre)];
+}
+
 // Moves wall ends to where `movePoint` puts them, and the openings to match.
 function moveEnds(house, floor, movePoint) {
   const { walls: oldWalls, openings: oldOpenings } = house.floors[floor];
@@ -126,10 +145,9 @@ function moveEnds(house, floor, movePoint) {
   const openings = seatInTurn(oldOpenings, (opening, seated, mustStay) => {
     const oldWall = oldWalls.find((wall) => wall.id === opening.wallId);
     if (keepsShape(oldWall)) return opening;
-    // When a junction slides past an opening, the next piece along takes it over.
     const centre = pointOnWall(oldWall, opening.offset);
     let best = null;
-    for (const wall of straightRun(oldWalls, oldWall).map((piece) => movedWall.get(piece))) {
+    for (const wall of wallsForOpening(oldWalls, oldWall, opening.offset, movedWall)) {
       const { along } = nearestOnLine(centre, wall.a, wall.b);
       const offset = findOpeningSlot({ walls, openings: seated }, wall.id, opening.type, along);
       if (offset === null) continue;
