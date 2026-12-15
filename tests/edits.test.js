@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHouse, findOpeningSlot, pointOnWall, wallLength } from '../src/house.js';
+import { LIMITS, createHouse, findOpeningSlot, pointOnWall, wallLength } from '../src/house.js';
 import { connectFloor } from '../src/walls.js';
 import { findOutlines, findRooms } from '../src/rooms.js';
 import { exampleHouse } from '../src/example.js';
@@ -261,6 +261,54 @@ test('outside walls are copied only onto an empty Floor 2, from closed walls', (
   assert.equal(copyOutsideWalls(started), started);
   const copied = copyOutsideWalls(freeze(exampleHouse()));
   assert.deepEqual(areas(copied, 1), [36 * 24]);
+});
+test('nothing is drawn or moved further out than a house file holds', () => {
+  const { reach } = LIMITS;
+  const edge = addRoom(createHouse(), 0, p(reach - 10, 0), p(reach, 12));
+  assert.equal(edge.floors[0].walls.length, 4);
+  const right = between(edge, p(reach, 0), p(reach, 12)).id;
+  const stairs = addStairs(edge, p(reach, -reach));
+  assert.equal(stairs.stairs.length, 1);
+  for (const [name, house, edit] of [
+    ['wall', edge, (h) => addWall(h, 0, p(0, 0), p(0, reach + 0.5))],
+    ['room', edge, (h) => addRoom(h, 1, p(-reach - 1, 0), p(0, 9))],
+    ['moved wall', edge, (h) => moveWall(h, 0, right, 0.5, 0)],
+    ['moved end', edge, (h) => moveWallEnd(h, 0, p(reach, 0), p(reach, -reach - 1))],
+    ['stairs', edge, (h) => addStairs(h, p(0, reach + 1))],
+    ['moved stairs', stairs, (h) => moveStairs(h, h.stairs[0].id, p(reach + 1, 0))],
+    ['not a number', edge, (h) => addWall(h, 0, p(0, 0), p(NaN, 5))],
+    ['not a number, stairs', edge, (h) => addStairs(h, p(NaN, 5))],
+  ]) assert.equal(edit(house), house, name);
+});
+test('a floor holds no more walls, openings or stairs than a house file', () => {
+  const fill = (count, part) => Array.from({ length: count }, (_, i) => part(i));
+  // Separate walls, 10 ft long and 2 ft apart.
+  const wall = (i) => {
+    const [x, z] = [(i % 40) * 20 - 400, Math.floor(i / 40) * 2];
+    return { id: `w${i + 1}`, a: p(x, z), b: p(x + 10, z) };
+  };
+  const openings = (count) => fill(count, (i) => ({ id: `o${i + 3001}`, wallId: `w${(i >> 1) + 1}`, type: 'door', offset: i % 2 ? 8 : 2, flip: false }));
+  const house = (walls, doors) => ({ ...createHouse(), nextId: 9000, floors: [{ walls: fill(walls, wall), openings: openings(doors) }, { walls: [], openings: [] }] });
+
+  const walls = house(LIMITS.walls - 1, 0);
+  const full = addWall(walls, 0, p(0, -20), p(10, -20));
+  assert.equal(full.floors[0].walls.length, LIMITS.walls);
+  assert.equal(addWall(full, 0, p(0, -30), p(10, -30)), full);
+
+  const doors = house(1100, LIMITS.openings - 1);
+  const last = addOpening(doors, 0, 'door', 'w1050', 5);
+  assert.equal(last.floors[0].openings.length, LIMITS.openings);
+  assert.equal(addOpening(last, 0, 'door', 'w1060', 5), last);
+
+  const flights = { ...createHouse(), nextId: 900, stairs: fill(LIMITS.stairs - 1, (i) => ({ id: `s${i + 1}`, x: i, z: 0, turn: 0 })) };
+  const most = addStairs(flights, p(0, 0));
+  assert.equal(most.stairs.length, LIMITS.stairs);
+  assert.equal(addStairs(most, p(0, 0)), most);
+});
+test('a wall with no length is refused', () => {
+  const house = room();
+  for (const at of [p(5, 5), p(0, 0), p(5, 0)]) assert.equal(addWall(house, 0, at, { ...at }), house);
+  assert.equal(addRoom(house, 0, p(5, 5), p(5, 5)), house);
 });
 test('the roof choice is stored', () => {
   for (const roof of ['flat', 'gable', 'hip']) assert.equal(setRoof(createHouse(), roof).roof, roof);

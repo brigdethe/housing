@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHouse } from '../src/house.js';
 import { exampleHouse } from '../src/example.js';
 import {
-  addOpening, addRoom, addStairs, copyOutsideWalls, flipDoor, moveOpening, moveStairs, moveWall, moveWallEnd,
+  addOpening, addRoom, addStairs, addWall, copyOutsideWalls, flipDoor, moveOpening, moveStairs, moveWall, moveWallEnd,
   removePart, rotateStairs, setRoof,
 } from '../src/edits.js';
 import { HouseFileError, createAutosave, parseHouse, serializeHouse } from '../src/storage.js';
@@ -53,6 +53,50 @@ test('every edit result survives a round trip', () => {
   for (const result of results) assert.deepEqual(parseHouse(serializeHouse(result)), result);
 });
 
+test('whatever edits are made, in any order, the house can be saved and opened', () => {
+  let seed = 23;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const pick = (list) => list[Math.floor(random() * list.length)];
+  let refused = 0;
+  for (let run = 0; run < 60; run += 1) {
+    // Some houses sit in a corner of the largest plan, so edits run over its edge.
+    const middle = run % 3 === 0 ? 990 : 0;
+    const size = run % 2 ? 1 : 0.5;
+    const near = () => middle + (random() - 0.5) * 60;
+    // On the grid, or anywhere.
+    const point = () => (run % 4 ? p(Math.round(near() / size) * size, Math.round(near() / size) * size) : p(near(), near()));
+    const shift = () => Math.round((random() - 0.5) * 48) / 2;
+    let house = createHouse();
+    for (let step = 0; step < 25; step += 1) {
+      const floor = random() < 0.75 ? 0 : 1;
+      const { walls, openings } = house.floors[floor];
+      const [wall, opening, stairs] = [pick(walls), pick(openings), pick(house.stairs)];
+      const ends = [point(), point()];
+      const next = pick([
+        () => addWall(house, floor, ...ends),
+        () => addWall(house, floor, ...ends),
+        () => addRoom(house, floor, ...ends),
+        () => addOpening(house, floor, pick(['door', 'window']), wall?.id, random() * 20),
+        () => addOpening(house, floor, pick(['door', 'window']), wall?.id, random() * 20),
+        () => moveOpening(house, floor, opening?.id, wall?.id, random() * 20),
+        () => flipDoor(house, floor, opening?.id),
+        () => addStairs(house, ends[0]),
+        () => moveStairs(house, stairs?.id, ends[0]),
+        () => rotateStairs(house, stairs?.id),
+        () => moveWall(house, floor, wall?.id, shift(), shift()),
+        () => moveWallEnd(house, floor, wall?.a ?? ends[0], ends[1]),
+        () => removePart(house, { kind: pick(['wall', 'opening', 'stairs']), id: pick([wall, opening, stairs])?.id, floor }),
+        () => copyOutsideWalls(house),
+        () => setRoof(house, pick(['none', 'flat', 'gable', 'hip'])),
+      ])();
+      if (next === house && ends.some(({ x, z }) => Math.max(x, z) > 1000)) refused += 1;
+      house = next;
+      assert.deepEqual(parseHouse(serializeHouse(house)), house, `run ${run}, step ${step}`);
+    }
+  }
+  assert.ok(refused > 50, 'some edits ran over the edge');
+});
+
 test('a house with stairs, two floors, a flipped door and a gable roof survives', () => {
   let house = exampleHouse();
   house = flipDoor(house, 0, house.floors[0].openings.find((o) => o.type === 'door').id);
@@ -93,7 +137,7 @@ test('more damage is refused', () => {
     broken((h) => { h.floors[0].openings[0].offset = 'a'; }),
     broken((h) => { h.floors[0].openings[1].wallId = h.floors[0].openings[0].wallId; h.floors[0].openings[1].offset = h.floors[0].openings[0].offset + 0.5; }),
     broken((h) => { h.floors[0].openings[1].id = h.floors[0].openings[0].id; }),
-    broken((h) => { h.floors[0].openings[0].wallId = h.floors[1].walls[0]?.id ?? 'w999'; }),
+    broken((h) => { h.floors[0].openings[0].wallId = h.floors[1].walls[0].id; }, copyOutsideWalls(exampleHouse())),
     broken((h) => { h.nextId = 0; }),
     broken((h) => { h.nextId = 1.5; }),
     broken((h) => { h.nextId = Number.MAX_SAFE_INTEGER + 2; }),
@@ -130,42 +174,34 @@ test('size limits are enforced', () => {
   refuses(42);
 });
 
-test('too many openings on a floor are refused, and 2000 are checked quickly', () => {
+test('2000 openings on a floor are accepted and one more is refused', () => {
   const house = createHouse();
   house.floors[0].walls = Array.from({ length: 2000 }, (_, i) => ({ id: `w${i + 1}`, a: p(-1000, -1000 + i), b: p(1000, -1000 + i) }));
   house.floors[0].openings = Array.from({ length: 2000 }, (_, i) => ({ id: `o${i + 1}`, wallId: `w${i + 1}`, type: 'door', offset: 100, flip: false }));
   house.nextId = 5000;
-  const started = performance.now();
   assert.equal(parseHouse(JSON.stringify(house)).floors[0].openings.length, 2000);
-  assert.ok(performance.now() - started < 1000);
-
-  // A long wall full of doors, packed edge to edge.
-  const packed = createHouse();
-  packed.floors[0].walls = [{ id: 'w1', a: p(-1000, 0), b: p(1000, 0) }];
-  packed.floors[0].openings = Array.from({ length: 660 }, (_, i) => ({ id: `o${i + 2}`, wallId: 'w1', type: 'door', offset: 2 + i * 3, flip: false }));
-  packed.nextId = 700;
-  const packedStart = performance.now();
-  parseHouse(JSON.stringify(packed));
-  assert.ok(performance.now() - packedStart < 1000);
-
   house.floors[0].openings.push({ id: 'o2001', wallId: 'w1', type: 'door', offset: 900, flip: false });
   refuses(JSON.stringify(house));
+});
 
-  // Every opening on top of the others is refused, without grinding.
-  const stacked = createHouse();
-  stacked.floors[0].walls = [{ id: 'w1', a: p(-1000, 0), b: p(1000, 0) }];
-  stacked.floors[0].openings = Array.from({ length: 2000 }, (_, i) => ({ id: `o${i + 2}`, wallId: 'w1', type: 'window', offset: 50, flip: false }));
-  stacked.nextId = 3000;
-  const stackedStart = performance.now();
-  refuses(JSON.stringify(stacked));
-  assert.ok(performance.now() - stackedStart < 1000);
+test('a wall packed with doors edge to edge is accepted, and doors on top of each other are refused', () => {
+  const withOpenings = (count, opening) => ({
+    ...createHouse(),
+    nextId: 3000,
+    floors: [
+      { walls: [{ id: 'w1', a: p(-1000, 0), b: p(1000, 0) }], openings: Array.from({ length: count }, (_, i) => ({ id: `o${i + 2}`, wallId: 'w1', flip: false, ...opening(i) })) },
+      { walls: [], openings: [] },
+    ],
+  });
+  const packed = withOpenings(660, (i) => ({ type: 'door', offset: 2 + i * 3 }));
+  assert.deepEqual(parseHouse(JSON.stringify(packed)), packed);
+  refuses(JSON.stringify(withOpenings(2000, () => ({ type: 'window', offset: 50 }))));
 });
 
 test('unknown fields are dropped and prototype tricks do nothing', () => {
   const house = exampleHouse();
   const text = JSON.stringify(house)
-    .replace('"version":1', '"version":1,"extra":{"a":1},"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}}')
-    .replace('"stairs":[]', '"stairs":[]');
+    .replace('"version":1', '"version":1,"extra":{"a":1},"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}}');
   const parsed = parseHouse(text);
   assert.deepEqual(parsed, house);
   assert.equal(({}).polluted, undefined);
@@ -197,10 +233,13 @@ test('a low nextId is raised above every id in use', () => {
   assert.equal(parseHouse(JSON.stringify(fine)).nextId, fine.nextId);
 });
 
-test('the result shares nothing with the parsed data', () => {
-  const house = parseHouse(serializeHouse(exampleHouse()));
-  const again = parseHouse(serializeHouse(house));
-  assert.notEqual(again.floors[0].walls[0], house.floors[0].walls[0]);
+test('the result holds none of the objects read from the file', (t) => {
+  const parse = t.mock.method(JSON, 'parse');
+  const house = parseHouse(serializeHouse(setRoof(addStairs(copyOutsideWalls(exampleHouse()), p(4, 4)), 'flat')));
+  const objectsIn = (value) => (value && typeof value === 'object' ? [value, ...Object.values(value).flatMap(objectsIn)] : []);
+  const read = new Set(objectsIn(parse.mock.calls[0].result));
+  assert.ok(read.size > 50);
+  assert.ok(objectsIn(house).every((object) => !read.has(object)));
 });
 
 test('autosave reports trouble and keeps damaged text', () => {

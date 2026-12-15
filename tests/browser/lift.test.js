@@ -141,7 +141,7 @@ appTest('plan points and screen points agree, also after resizing', {}, async (p
   assert.ok((await colourAt(page, await toScreen(page, p(10.5, 10.5))))[0] > 150);
 });
 
-appTest('flat, a right drag pans, the wheel zooms round the pointer and a left drag does nothing', {}, async (page) => {
+appTest('flat, a right drag pans, the wheel zooms round the pointer and a left drag leaves the view alone', {}, async (page) => {
   const start = await toScreen(page, p(0, 0));
   await drag(page, MIDDLE, { x: 700, y: 430 });
   near(await toScreen(page, p(0, 0)), start, 1e-9, 'left drag');
@@ -486,8 +486,8 @@ appTest('wall tops turn from black to white by a quarter of the lift', {}, async
 });
 
 appTest('every control is named and large enough to touch', { viewport: { width: 375, height: 812 }, touch: true }, async (page) => {
-  const controls = await page.locator('button, input').all();
-  assert.equal(controls.length, 6);
+  const controls = await page.locator('button:visible, input').all();
+  assert.equal(controls.length, 10);
   const boxes = [];
   for (const control of controls) {
     const box = await control.boundingBox();

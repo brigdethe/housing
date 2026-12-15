@@ -1,4 +1,4 @@
-import { findOpeningSlot, wallLength } from './house.js';
+import { LIMITS, findOpeningSlot, wallLength } from './house.js';
 
 // House files and autosave. A file may come from anywhere, so parseHouse
 // trusts nothing: it checks every field and builds the house from fresh plain
@@ -7,10 +7,6 @@ import { findOpeningSlot, wallLength } from './house.js';
 const KEY = 'house-builder:current';
 const MESSAGE = "This file isn't a house this page can open.";
 const MAX_TEXT = 5 * 1024 * 1024;
-const MAX_COORDINATE = 1000;
-const MAX_WALLS = 2000;
-const MAX_OPENINGS = 2000;
-const MAX_STAIRS = 200;
 const MAX_ID_LENGTH = 40;
 const SHORTEST_WALL = 0.01;
 const SLOT_TOLERANCE = 1e-6;
@@ -39,7 +35,7 @@ const listOf = (value, max) => {
   return value;
 };
 const coordinate = (value) => {
-  check(typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_COORDINATE);
+  check(typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= LIMITS.reach);
   return value + 0; // turns -0 into 0
 };
 const point = (value) => ({ x: coordinate(field(value, 'x')), z: coordinate(field(value, 'z')) });
@@ -78,14 +74,14 @@ export function parseHouse(text) {
   check(floorList.length === FLOORS);
 
   const floors = floorList.map((floorData) => {
-    const walls = listOf(field(floorData, 'walls'), MAX_WALLS).map((wall) => {
+    const walls = listOf(field(floorData, 'walls'), LIMITS.walls).map((wall) => {
       const read = { id: readId(field(wall, 'id')), a: point(field(wall, 'a')), b: point(field(wall, 'b')) };
       check(wallLength(read) >= SHORTEST_WALL);
       return read;
     });
     const wallsById = new Map(walls.map((wall) => [wall.id, wall]));
 
-    const openings = listOf(field(floorData, 'openings'), MAX_OPENINGS).map((opening) => {
+    const openings = listOf(field(floorData, 'openings'), LIMITS.openings).map((opening) => {
       const type = field(opening, 'type');
       const offset = field(opening, 'offset');
       const flip = field(opening, 'flip');
@@ -99,7 +95,7 @@ export function parseHouse(text) {
     return { walls, openings };
   });
 
-  const stairs = listOf(field(data, 'stairs'), MAX_STAIRS).map((item) => {
+  const stairs = listOf(field(data, 'stairs'), LIMITS.stairs).map((item) => {
     const turn = field(item, 'turn');
     check(Number.isInteger(turn) && turn >= 0 && turn <= 3);
     return { id: readId(field(item, 'id')), x: coordinate(field(item, 'x')), z: coordinate(field(item, 'z')), turn: turn + 0 };

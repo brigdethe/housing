@@ -38,8 +38,9 @@ body {
   display: flex;
   flex: none;
   align-items: center;
+  gap: 16px;
   min-height: 56px;
-  padding: 0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+  padding: 0 max(var(--edge), env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
   border-bottom: 1px solid var(--line);
 }
 
@@ -48,6 +49,18 @@ body {
   font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.01em;
+}
+
+.tools,
+.steps {
+  display: flex;
+  gap: 4px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.steps {
+  margin-left: auto;
 }
 
 .paper {
@@ -70,13 +83,14 @@ body {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  cursor: crosshair;
 }
 
-.canvas.is-lifted canvas {
+.is-lifted .canvas canvas {
   cursor: grab;
 }
 
-.canvas canvas.is-dragging {
+.paper .canvas canvas.is-dragging {
   cursor: grabbing;
 }
 
@@ -119,13 +133,18 @@ button {
   -webkit-tap-highlight-color: transparent;
 }
 
+button:disabled {
+  color: #b4b9be;
+  cursor: default;
+}
+
 @media (hover: hover) {
-  button:hover {
+  button:not(:disabled, [aria-pressed='true']):hover {
     background: var(--hover);
   }
 }
 
-button:active {
+button:not(:disabled, [aria-pressed='true']):active {
   background: var(--line);
 }
 
@@ -151,7 +170,22 @@ button:active {
   place-items: center;
 }
 
+.tool-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px 0 11px;
+  font-weight: 500;
+}
+
+.tool-button[aria-pressed='true'] {
+  background: var(--selection);
+}
+
+.tool-button svg,
 .icon-button svg {
+  flex: none;
   width: 20px;
   height: 20px;
   fill: none;
@@ -220,6 +254,86 @@ button:active {
   background: var(--paper);
 }
 
+.start {
+  position: absolute;
+  top: clamp(24px, 14%, 120px);
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  transform: translateX(-50%);
+  /* People can draw on the hint. */
+  pointer-events: none;
+}
+
+.start[hidden],
+.is-lifted .start,
+.is-drawing .start {
+  display: none;
+}
+
+.hint {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.start-button {
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.overlay {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.landing,
+.length {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.landing {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+/* It lands on a wall or a wall's end. */
+.landing.is-joined {
+  width: 15px;
+  height: 15px;
+  background: var(--selection);
+}
+
+.length {
+  padding: 1px 7px;
+  /* A shadow here made the first drag stutter. */
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  font: 400 14px/20px var(--mono);
+  white-space: nowrap;
+}
+
 .problem {
   position: absolute;
   inset: 0;
@@ -234,6 +348,22 @@ button:active {
 
 /* Too narrow for both panels side by side. */
 @media (max-width: 719px) {
+  .toolbar {
+    gap: 12px;
+  }
+
+  .tool-button {
+    padding: 0;
+  }
+
+  .tool-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
   .zoom {
     bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 64px);
     flex-direction: column;

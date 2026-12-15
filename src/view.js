@@ -3,6 +3,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { LIMITS } from './house.js';
 import { disposeModel } from './model/building.js';
 import { disposePlanMarks } from './plan-marks.js';
 
@@ -24,8 +25,6 @@ const LIFT_MS = 700;
 const FADE = 0.25;
 const INK = 0x17 / 255;
 
-// The house file holds points up to this far from the middle, in feet.
-const PLAN_LIMIT = 1000;
 const LARGEST_SCALE = 200;
 const LARGEST_FIT = 60;
 // Zooming out goes to this scale, or to a third of the fitted size for larger houses.
@@ -141,7 +140,7 @@ export function framingAt(t, { flat, solid }, box, angles, size) {
 
 function scaleLimits(box, pose, size) {
   const smallest = Math.min(SMALLEST_SCALE, fitFraming(box, pose, size).scale / 3);
-  return [Math.max(smallest, Math.max(size.width, size.height) / (2 * PLAN_LIMIT)), LARGEST_SCALE];
+  return [Math.max(smallest, Math.max(size.width, size.height) / (2 * LIMITS.reach)), LARGEST_SCALE];
 }
 
 // How many pixels a framing has to move by to keep some of the house on the canvas.
@@ -170,14 +169,14 @@ function withinReach(framing, box, pose, size, allowed = { scale: null, x: 0, y:
 
 // Every point of the paper on the canvas can be drawn on and saved.
 function withinPaper(framing, { width, height }) {
-  const [reachX, reachZ] = [width, height].map((pixels) => PLAN_LIMIT - pixels / 2 / framing.scale);
+  const [reachX, reachZ] = [width, height].map((pixels) => LIMITS.reach - pixels / 2 / framing.scale);
   return { ...framing, x: clamp(framing.x, -reachX, reachX), z: clamp(framing.z, -reachZ, reachZ) };
 }
 
 const wrapped = (angle) => angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
 
-// Returns null when the browser can't draw 3D graphics.
-export function createView(mount, { onLift } = {}) {
+// Returns null when the browser can't draw 3D graphics. `onDraw` runs after each redraw.
+export function createView(mount, { onLift, onDraw } = {}) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
   if (!context) return null;
@@ -198,6 +197,7 @@ export function createView(mount, { onLift } = {}) {
 
   let model = null;
   let marks = null;
+  let preview = null;
   let floorName = 'Floor 1';
   let bounds = null;
   let lift = 0;
@@ -291,6 +291,7 @@ export function createView(mount, { onLift } = {}) {
 
   function renderScene(isDrawing, target = null) {
     if (marks) marks.visible = isDrawing;
+    if (preview) preview.visible = isDrawing;
     for (const part of model?.children ?? []) {
       part.visible = !isDrawing || part.name === floorName;
       for (const child of part.children) child.visible = !isDrawing || child.name === 'Walls';
@@ -332,6 +333,7 @@ export function createView(mount, { onLift } = {}) {
     }
     request = 0;
     draw();
+    onDraw?.();
     if (animation) render();
   }
 
@@ -404,6 +406,12 @@ export function createView(mount, { onLift } = {}) {
       marks = group;
       scene.add(group);
       render();
+    },
+
+    // `group` shows what is being drawn. It is changed in place, so it is set only once.
+    setPreview(group) {
+      preview = group;
+      scene.add(group);
     },
 
     // Shows all of a box, by default the house. In 3D this also returns to the starting angle.

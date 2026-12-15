@@ -1,9 +1,9 @@
-import { SIZES, findOpeningSlot, pointOnWall, wallLength } from './house.js';
+import { LIMITS, SIZES, findOpeningSlot, pointOnWall, wallLength } from './house.js';
 import { findOutlines } from './rooms.js';
 import { JOIN, connectFloor, isSamePlace, isStraight, nearestOnLine, runsBackwards, seatInTurn } from './walls.js';
 
 // Every change a person can make. Edits never change the house they are given,
-// and return that same house when they have no effect.
+// and return that same house when they have no effect or a house file couldn't hold the result.
 
 const SHORTEST_WALL = 0.5;
 const SMALLEST_ROOM = 1;
@@ -23,15 +23,24 @@ function sameData(p, q) {
   return keys.length === Object.keys(q).length && keys.every((key) => sameData(p[key], q[key]));
 }
 
+// False for anything that isn't a number, too.
+const isInReach = ({ x, z }) => Math.abs(x) <= LIMITS.reach && Math.abs(z) <= LIMITS.reach;
+const isFull = ({ walls, openings }) => walls.length > LIMITS.walls || openings.length > LIMITS.openings;
+
 // Puts changed walls and openings on a floor and tidies it.
 function changeFloor(house, floor, changes, nextId = house.nextId) {
   const before = house.floors[floor];
-  const connected = connectFloor({ ...before, ...changes }, nextId);
-  if (sameData(connected.floor, before)) return house;
+  const after = { ...before, ...changes };
+  // Checked first because connecting never moves a wall further out, and might never finish
+  // with a point that isn't a number.
+  if (!after.walls.every(({ a, b }) => isInReach(a) && isInReach(b))) return house;
+  const connected = connectFloor(after, nextId);
+  if (sameData(connected.floor, before) || isFull(connected.floor)) return house;
   return { ...house, nextId: connected.nextId, floors: house.floors.map((data, i) => (i === floor ? connected.floor : data)) };
 }
 
 function addLines(house, floor, lines) {
+  if (lines.length === 0) return house;
   const added = lines.map(([a, b], i) => ({ id: `w${house.nextId + i}`, a, b }));
   const walls = [...house.floors[floor].walls, ...added];
   return changeFloor(house, floor, { walls }, house.nextId + lines.length);
@@ -39,17 +48,18 @@ function addLines(house, floor, lines) {
 
 const loopLines = (points) => points.map((point, i) => [point, points[(i + 1) % points.length]]);
 
-export function addWall(house, floor, a, b) {
-  return distance(a, b) < SHORTEST_WALL - EPS ? house : addLines(house, floor, [[a, b]]);
-}
+// The lines a new wall or room is made of, or none when it is too small to draw.
+export const wallLines = (a, b) => (distance(a, b) < SHORTEST_WALL - EPS ? [] : [[a, b]]);
 
-export function addRoom(house, floor, cornerA, cornerB) {
+export function roomLines(cornerA, cornerB) {
   const [left, right] = [Math.min(cornerA.x, cornerB.x), Math.max(cornerA.x, cornerB.x)];
   const [top, bottom] = [Math.min(cornerA.z, cornerB.z), Math.max(cornerA.z, cornerB.z)];
-  if (Math.min(right - left, bottom - top) < SMALLEST_ROOM - EPS) return house;
-  const corners = [{ x: left, z: top }, { x: right, z: top }, { x: right, z: bottom }, { x: left, z: bottom }];
-  return addLines(house, floor, loopLines(corners));
+  if (Math.min(right - left, bottom - top) < SMALLEST_ROOM - EPS) return [];
+  return loopLines([{ x: left, z: top }, { x: right, z: top }, { x: right, z: bottom }, { x: left, z: bottom }]);
 }
+
+export const addWall = (house, floor, a, b) => addLines(house, floor, wallLines(a, b));
+export const addRoom = (house, floor, cornerA, cornerB) => addLines(house, floor, roomLines(cornerA, cornerB));
 
 export function addOpening(house, floor, type, wallId, offset) {
   const data = house.floors[floor];
@@ -79,12 +89,13 @@ export function flipDoor(house, floor, id) {
 
 export function addStairs(house, point) {
   const stairs = { id: `s${house.nextId}`, x: onGrid(point.x), z: onGrid(point.z), turn: 0 };
+  if (house.stairs.length >= LIMITS.stairs || !isInReach(stairs)) return house;
   return { ...house, nextId: house.nextId + 1, stairs: [...house.stairs, stairs] };
 }
 
 function changeStairs(house, id, change) {
   const stairs = house.stairs.map((s) => (s.id === id ? { ...s, ...change(s) } : s));
-  return sameData(stairs, house.stairs) ? house : { ...house, stairs };
+  return sameData(stairs, house.stairs) || !stairs.every(isInReach) ? house : { ...house, stairs };
 }
 
 export function moveStairs(house, id, point) {

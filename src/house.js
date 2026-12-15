@@ -9,6 +9,10 @@ export const SIZES = {
   stairs: { width: 3, length: 12.5 },
 };
 
+// The most a house file holds: how far from the middle, in feet, and how many walls and
+// openings on a floor, and stairs. Edits stop there too, so every house can be opened again.
+export const LIMITS = { reach: 1000, walls: 2000, openings: 2000, stairs: 200 };
+
 const EPS = 1e-9;
 
 export function createHouse() {
