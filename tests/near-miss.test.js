@@ -5,12 +5,18 @@ import { createHouse, distance } from '../src/house.js';
 import { findRooms } from '../src/rooms.js';
 import { parseHouse, serializeHouse } from '../src/storage.js';
 import { createTools } from '../src/tools.js';
-import { SCALES, drawHouses, drawer, hiddenGaps, missBy, p, randomFrom } from './near-miss-helpers.js';
+import { SCALES, TABLET_SCALE, drawHouses, drawer, hiddenGaps, missBy, p, randomFrom } from './near-miss-helpers.js';
 
 const plain = ({ x, z }) => p(x, z);
 const linesOf = (run) => run.walls().map(({ a, b }) => [plain(a), plain(b)]);
 // Every zoom from far out to close up, in pixels per foot.
 const ZOOMS = [4, 8, 20, 31, 60, 200];
+// How far each pointer reaches for walls, in pixels, and zooms where that is more and less than 1 ft.
+const REACHES = [
+  { pointerType: 'mouse', far: [4, 8, 9], near: [11, 20, 31, 60, 200] },
+  { pointerType: 'touch', far: [4, 8, 12, 17], near: [19, 31, 60, 200] },
+];
+const eachZoom = (name) => REACHES.flatMap(({ pointerType, [name]: scales }) => scales.map((scale) => ({ pointerType, scale })));
 const sizes = Object.entries(SCALES);
 
 test('the last of four walls, started 11 px from the corner, closes the room', () => {
@@ -55,6 +61,13 @@ test('no house of 2,000 looks closed without being closed', () => {
   }
 });
 
+test('fingers on a tablet close at least as many houses as they did, and none only looks closed', () => {
+  const { closed, onlyLooks } = drawHouses({ createTools, findRooms }, { count: 2000, error: 8, scale: TABLET_SCALE, pointerType: 'touch' });
+  assert.equal(onlyLooks, 0);
+  // With the same reach but hidden gaps, 15% stayed open.
+  assert.ok(closed >= 2000 * 0.85, `${closed} of 2,000 closed`);
+});
+
 // Draws at random, at any zoom, and checks the loose ends after every drag. `kinds` are the
 // tools to use.
 function scribble({ kinds, houses, drags, seed }) {
@@ -65,7 +78,8 @@ function scribble({ kinds, houses, drags, seed }) {
     const scale = ZOOMS[i % ZOOMS.length];
     let house = createHouse();
     if (floor === 1) house = addWall(addRoom(house, 0, p(-9, -6), p(9, 6)), 0, p(-9, -2), p(9, 5));
-    const run = drawer(createTools, { house, floor, scale });
+    const pointerType = i % 4 < 2 ? 'mouse' : 'touch';
+    const run = drawer(createTools, { house, floor, scale, pointerType });
     for (let k = 0; k < drags; k += 1) {
       run.tools.setTool(kinds[Math.floor(random() * kinds.length)]);
       const ends = run.walls().flatMap(({ a, b }) => [a, b]);
@@ -75,7 +89,7 @@ function scribble({ kinds, houses, drags, seed }) {
       const near = () => (ends.length > 0 && random() < 0.5 ? pick() : spot());
       const [from, to] = [isMove ? pick() : near(), near()];
       run.drag(from, to, isMove ? {} : missBy(random, 8), missBy(random, 12));
-      assert.deepEqual(hiddenGaps(run.walls()), [], `house ${i}, drag ${k}, ${run.state.tool}, ${scale} px per foot`);
+      assert.deepEqual(hiddenGaps(run.walls()), [], `house ${i}, drag ${k}, ${run.state.tool}, ${pointerType}, ${scale} px per foot`);
     }
   }
 }
@@ -88,34 +102,68 @@ test('after random drawing and dragging of wall ends, no loose end hides beside 
   scribble({ kinds: ['wall', 'select'], houses: 600, drags: 4, seed: 3 });
 });
 
-test('an end 1 ft from a wall or a wall end stays there at any zoom', () => {
+test('an end 1 ft from a wall or a wall end stays there when zoomed in enough', () => {
   const house = addWall(createHouse(), 0, p(0, 0), p(10, 0));
-  for (const scale of ZOOMS) {
+  for (const { pointerType, scale } of eachZoom('near')) {
     for (const [from, to] of [
       [p(5, 6), p(5, 1)], [p(11, 0), p(11, 8)], [p(5, -6), p(5, -1)], [p(-1, 0), p(-9, 0)], [p(11, 1), p(18, 1)],
     ]) {
-      const run = drawer(createTools, { house, scale });
+      const run = drawer(createTools, { house, scale, pointerType });
       run.drag(from, to);
-      assert.deepEqual(linesOf(run), [[p(0, 0), p(10, 0)], [from, to]], `${scale} px per foot`);
+      assert.deepEqual(linesOf(run), [[p(0, 0), p(10, 0)], [from, to]], `${pointerType}, ${scale} px per foot`);
     }
-    const rooms = drawer(createTools, { house, scale, tool: 'room' });
+    const rooms = drawer(createTools, { house, scale, pointerType, tool: 'room' });
     rooms.drag(p(0, 1), p(10, 7));
     assert.equal(rooms.walls().length, 5);
     assert.deepEqual(linesOf(rooms)[1], [p(0, 1), p(10, 1)]);
 
-    const moved = drawer(createTools, { house: addWall(house, 0, p(5, 8), p(5, 3)), scale, tool: 'select' });
+    const moved = drawer(createTools, { house: addWall(house, 0, p(5, 8), p(5, 3)), scale, pointerType, tool: 'select' });
     moved.drag(p(5, 3), p(5, 1));
     assert.deepEqual(linesOf(moved)[1], [p(5, 8), p(5, 1)]);
   }
 });
 
+test('zoomed out so far that 1 ft is within reach, an end that close joins', () => {
+  const house = addWall(createHouse(), 0, p(0, 0), p(10, 0));
+  for (const { pointerType, scale } of eachZoom('far')) {
+    for (const [from, to, joined] of [
+      [p(5, 9), p(5, 1), [p(5, 9), p(5, 0)]], [p(5, -9), p(5, -1), [p(5, -9), p(5, 0)]], [p(0, -1), p(0, -9), [p(0, 0), p(0, -9)]],
+    ]) {
+      const run = drawer(createTools, { house, scale, pointerType });
+      const { walls } = run.drag(from, to);
+      assert.deepEqual(walls.map((line) => line.map(plain)), [joined], `${pointerType}, ${scale} px per foot`);
+      assert.deepEqual(linesOf(run).at(-1), joined);
+    }
+    const moved = drawer(createTools, { house: addWall(house, 0, p(5, 18), p(5, 9)), scale, pointerType, tool: 'select' });
+    moved.drag(p(5, 9), p(5, 1));
+    assert.ok(linesOf(moved).some(([a, b]) => distance(a, p(5, 18)) === 0 && distance(b, p(5, 0)) === 0));
+  }
+});
+
+test('zoomed far out, a click and a short drag beside a wall draw nothing, and a longer one draws', () => {
+  const house = addWall(createHouse(), 0, p(0, 0), p(40, 0));
+  for (const { pointerType, scale } of eachZoom('far')) {
+    const reach = (pointerType === 'touch' ? 18 : 10) / scale;
+    for (const start of [p(0, 0), p(20, 0), p(40, 0)]) {
+      for (const to of [start, p(start.x, 1), p(start.x, reach * 0.9)]) {
+        const run = drawer(createTools, { house, scale, pointerType });
+        assert.deepEqual(run.drag(start, to).walls, [], `${pointerType}, ${scale} px per foot`);
+        assert.equal(run.state.house, house);
+      }
+      const run = drawer(createTools, { house, scale, pointerType });
+      run.drag(start, p(start.x, Math.ceil(reach) + 1));
+      assert.deepEqual(linesOf(run).at(-1), [start, p(start.x, Math.ceil(reach) + 1)]);
+    }
+  }
+});
+
 test('walls of 1 ft can be drawn, alone and from another wall, and half a foot is not pulled back', () => {
   const house = addWall(createHouse(), 0, p(0, 0), p(10, 0));
-  for (const scale of ZOOMS) {
+  for (const { pointerType, scale } of eachZoom('near')) {
     for (const [from, to] of [[p(5, 5), p(6, 5)], [p(5, 0), p(5, 1)], [p(10, 0), p(10, -1)], [p(10, 0), p(11, 0)], [p(5, 0), p(6, 1)]]) {
-      const run = drawer(createTools, { house, scale });
+      const run = drawer(createTools, { house, scale, pointerType });
       const [line] = run.drag(from, to).walls;
-      assert.deepEqual(line.map(plain), [from, to], `${scale} px per foot`);
+      assert.deepEqual(line.map(plain), [from, to], `${pointerType}, ${scale} px per foot`);
       assert.notEqual(run.state.house, house);
     }
   }
@@ -126,9 +174,9 @@ test('walls of 1 ft can be drawn, alone and from another wall, and half a foot i
 test('a drag back to the start draws nothing, beside other walls too', () => {
   const house = addWall(addWall(createHouse(), 0, p(0, 0), p(10, 0)), 0, p(5, 0), p(5, 8));
   for (const tool of ['wall', 'room']) {
-    for (const scale of ZOOMS) {
+    for (const { pointerType, scale } of [...eachZoom('far'), ...eachZoom('near')]) {
       for (const start of [p(0, 0), p(5, 0), p(5, 4), p(7, 3)]) {
-        const run = drawer(createTools, { house, scale, tool });
+        const run = drawer(createTools, { house, scale, tool, pointerType });
         run.tools.pointerDown(run.event(start));
         run.tools.pointerMove(run.event(p(9, 7)));
         run.tools.pointerMove(run.event(start, { dx: 1 }));

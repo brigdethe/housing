@@ -8,6 +8,8 @@ const THICK = SIZES.wallThickness;
 
 // Pixels per foot of an empty canvas in a window of 1280 x 800 and of 1920 x 1080.
 export const SCALES = { '1280 x 800': 20.8, '1920 x 1080': 30.8 };
+// The same in a window of 820 x 1180, where people draw with a finger.
+export const TABLET_SCALE = 16.9;
 
 // Numbers from 0 to 1 that are the same in every run.
 export function randomFrom(seed) {
@@ -27,7 +29,7 @@ export function missBy(random, error) {
 }
 
 // The tools on a flat canvas. `createTools` can come from an older version.
-export function drawer(createTools, { house = createHouse(), floor = 0, scale = 20, tool = 'wall' } = {}) {
+export function drawer(createTools, { house = createHouse(), floor = 0, scale = 20, tool = 'wall', pointerType = 'mouse' } = {}) {
   const state = { house, floor, tool, selection: null };
   const seen = { commits: 0, preview: null };
   const tools = createTools({
@@ -39,7 +41,7 @@ export function drawer(createTools, { house = createHouse(), floor = 0, scale = 
   });
   // A pointer lands on whole pixels.
   const event = ({ x, z }, { dx = 0, dy = 0 } = {}, more = {}) => ({
-    pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1,
+    pointerId: 1, pointerType, isPrimary: true, button: 0, buttons: 1,
     clientX: Math.round(x * scale + dx), clientY: Math.round(z * scale + dy), ...more,
   });
   return {
@@ -92,14 +94,14 @@ export function hiddenGaps(walls) {
 
 // How many of `count` houses, drawn as four walls by someone who misses by `error` pixels,
 // are closed, and how many only look it. Whatever is drawn already is aimed at where it shows.
-export function drawHouses({ createTools, findRooms }, { count, error, scale, seed = 1 }) {
+export function drawHouses({ createTools, findRooms }, { count, error, scale, pointerType, seed = 1 }) {
   const random = randomFrom(seed);
   const between = (low, high) => low + Math.floor(random() * (high - low + 1));
   let [closed, onlyLooks] = [0, 0];
   for (let i = 0; i < count; i += 1) {
     const [left, top, width, depth] = [between(-18, -8), between(-12, -6), between(10, 26), between(8, 18)];
     const corners = [p(left, top), p(left + width, top), p(left + width, top + depth), p(left, top + depth)];
-    const run = drawer(createTools, { scale });
+    const run = drawer(createTools, { scale, pointerType });
     const lines = [];
     for (const k of [0, 1, 2, 3]) {
       const from = lines[k - 1]?.[1] ?? corners[k];

@@ -72,6 +72,21 @@ appTest('a last wall started 11 px from the corner still closes the room, and th
   assert.equal(await button(page, 'Copy outside walls').isVisible(), true);
 });
 
+appTest('with a finger on a tablet, a last wall started 16 px from the corner still closes the room', TABLET, async (page) => {
+  const touch = await touchInput(page);
+  const corners = [p(-8, -6), p(8, -6), p(8, 6), p(-8, 6)];
+  for (const i of [0, 1, 2, 3]) {
+    const [from, to] = [await toScreen(page, corners[i]), await toScreen(page, corners[(i + 1) % 4])];
+    if (i === 3) from.y -= 16;
+    await touch('touchStart', [from.x, from.y]);
+    for (const part of [0.3, 0.6, 1]) await touch('touchMove', [from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part]);
+    await touch('touchEnd');
+  }
+  await settle(page);
+  const { walls } = (await getHouse(page)).floors[0];
+  assert.deepEqual([walls.length, findRooms(walls).map(({ area }) => area)], [4, [16 * 12]]);
+});
+
 appTest('a Room drag draws four walls in one step', EMPTY, async (page) => {
   await button(page, 'Room').click();
   assert.deepEqual(await Promise.all(['Wall', 'Room'].map((name) => button(page, name).getAttribute('aria-pressed'))), ['false', 'true']);

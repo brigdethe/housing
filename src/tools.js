@@ -23,9 +23,6 @@ import { isSamePoint, nearestOnLine } from './walls.js';
 // How close things snap and how far from a part it can be picked, in screen pixels.
 // Fingers are less exact.
 const REACH = { touch: 18, other: 10 };
-// Snapping never reaches further than this, in feet. Zoomed out, the pixels above would cover
-// several feet, and nothing could be drawn 1 ft from a wall.
-const LONGEST_SNAP = 0.85;
 // Moving less than this is a click.
 const STILL = { touch: 8, other: 4 };
 const MAIN_BUTTON = 0;
@@ -79,7 +76,7 @@ export function createTools({
   // Where a point, by default the event's own, lands on the plan.
   function land(event, { from = null, starts, raw = pointOf(event), without = [] } = {}) {
     const walls = wallsHere().filter((wall) => !without.includes(wall));
-    return snapPoint(raw, walls, { tolerance: Math.min(LONGEST_SNAP, toleranceOf(event)), from, starts, guides: guidesHere() });
+    return snapPoint(raw, walls, { tolerance: toleranceOf(event), from, starts, guides: guidesHere() });
   }
 
   // Moves the loose ends that `lines` would only seem to touch, so that they join them.
