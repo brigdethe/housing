@@ -32,6 +32,8 @@ To keep a house safe or move it to another computer:
 2. Email the file or copy it to the other computer.
 3. Open House builder there and choose **File > Open**.
 
+The house also belongs to the exact address you opened, including the number after the colon, such as `5173`. At another address the page starts empty, but your house is still kept at the first one.
+
 The browser keeps one house at a time, so save a copy before you start another one.
 
 ## Limits
@@ -55,6 +57,6 @@ Plain JavaScript modules with [Three.js](https://threejs.org), built with [Vite]
 | `npm run build` | Builds the finished page into `dist` |
 | `npm run preview` | Shows the built page on your computer |
 
-**Hosting:** run `npm run build` and upload everything inside `dist` to any host for static files. It works at the root of a site or in a folder, such as `example.com/house/`. Opening `dist/index.html` by double-clicking doesn't work, because browsers block the page's script that way.
+**Hosting:** run `npm run build` and upload everything inside `dist` to any host for static files. It works at the root of a site or in a folder. A folder's address needs the slash at the end: `example.com/house/`, not `example.com/house`. Opening `dist/index.html` by double-clicking doesn't work, because browsers block the page's script that way.
 
 **Code:** the house is one plain object (`src/house.js`). Every change goes through `src/edits.js` and returns a new house. Rooms, floors, roofs and the 3D model are worked out from it. `src/main.js` connects the parts. The design is in `docs/superpowers/specs`.

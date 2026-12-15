@@ -26,8 +26,8 @@ export function addNavigation(view) {
     canvas.classList.toggle('is-dragging', action !== null);
   };
 
-  // The browser adds nothing of its own to touches here. Chrome would otherwise ignore the
-  // first tap anywhere after a finger leaves the canvas at speed.
+  // The browser adds nothing of its own to touches here. Chrome would otherwise ignore a tap,
+  // on anything, that comes right after a quick drag on the canvas.
   canvas.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
 
   canvas.addEventListener('pointerdown', (event) => {
