@@ -31,6 +31,8 @@ const LARGEST_FIT = 60;
 const SMALLEST_SCALE = 4;
 // Flat, at least this much of the house stays on the canvas, in pixels.
 const KEEP = 72;
+// Overshoots up to this many pixels are rounding, left by a view resting at its limit.
+const OUTSIDE = 0.5;
 // What an empty canvas shows, in feet.
 const EMPTY = new Box3(new Vector3(-20, 0, -14), new Vector3(20, 0, 14));
 
@@ -226,14 +228,11 @@ export function createView(mount, { onLift, onDraw } = {}) {
   }
   const fitted = (t, box = bounds) => fitFraming(box ?? EMPTY, liftPose(t, angles), sizeNow());
 
-  // How far each end of the lift is outside its limits already. A zoom by `by` makes every
-  // distance on the canvas that much larger, so it may keep that much more.
-  function allowances(by = 1) {
+  // How far each end of the lift is outside its limits already.
+  function allowances() {
     const [size, box] = [sizeNow(), bounds ?? EMPTY];
-    return [flat, solid].map((framing, end) => {
-      const { x, y } = overshoot(framing, box, liftPose(end, angles), size);
-      return { scale: framing.scale, x: x * by, y: y * by };
-    });
+    return [flat, solid].map((framing, end) =>
+      ({ scale: framing.scale, ...overshoot(framing, box, liftPose(end, angles), size) }));
   }
 
   function limitFramings([ofFlat, ofSolid] = []) {
@@ -244,12 +243,21 @@ export function createView(mount, { onLift, onDraw } = {}) {
 
   // Changes whichever framings show right now: one at either end of the lift, both between.
   // Each changes as it would on its own, and the view between them follows.
-  function reframe(change, by) {
-    const allowed = allowances(by);
+  // `allow` can turn what was allowed before the change into what is allowed after it.
+  function reframe(change, allow = (before) => before) {
+    const before = allowances();
     if (lift < 1) flat = change(flat, liftPose(0, angles));
     if (lift > 0) solid = change(solid, liftPose(1, angles));
-    limitFramings(allowed);
+    limitFramings(allow(before));
     render();
+  }
+
+  // A zoom stays round its point. Where the house was already off the canvas, that can put it
+  // further off, so whatever the zoom gives is allowed there.
+  function allowZoom(before) {
+    const after = allowances();
+    const pick = (end, axis) => (Math.abs(before[end][axis]) > OUTSIDE ? after : before)[end][axis];
+    return before.map(({ scale }, end) => ({ scale, x: pick(end, 'x'), y: pick(end, 'y') }));
   }
 
   function moveLift(to) {
@@ -458,7 +466,7 @@ export function createView(mount, { onLift, onDraw } = {}) {
       reframe((framing, pose) => ({
         ...shifted(framing, pose, dx * (1 - 1 / by), dy * (1 - 1 / by)),
         scale: framing.scale * by,
-      }), by);
+      }), allowZoom);
     },
 
     // Turns the house as if the pointer were dragging its near side. Does nothing when flat.

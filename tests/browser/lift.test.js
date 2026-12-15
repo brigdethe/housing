@@ -218,6 +218,63 @@ appTest('after an edit leaves the house off the canvas, moving the view never ju
   }
 });
 
+appTest('after an edit leaves the house off the canvas, the wheel still zooms round the pointer', {}, async (page) => {
+  const { x, y, width, height } = await page.locator('canvas').boundingBox();
+  // Zoomed in on each far corner, then only a shed is left at the other one.
+  for (const [lift, far, shed] of [[0, p(36, 24), SHED], [0, p(0, 0), addRoom(createHouse(), 0, p(32, 20), p(36, 24))], [1, p(36, 24), SHED]]) {
+    await commit(page, exampleHouse());
+    await setLift(page, lift);
+    await callView(page, 'fit');
+    await callView(page, 'zoomAt', 4);
+    const at = await toScreen(page, far);
+    await callView(page, 'panBy', 640 - at.x, 400 - at.y);
+    await commit(page, shed);
+
+    for (const pointer of [{ x: 640, y: 420 }, { x: 1000, y: 300 }, { x: 150, y: 650 }]) {
+      await page.mouse.move(pointer.x, pointer.y);
+      // As far out as in, so the house stays off the canvas: one in view is kept in view instead.
+      for (const turn of [-100, -100, -100, 100, 100, 100]) {
+        const [under, scale] = [await planAt(page, pointer), await scaleOf(page)];
+        await page.mouse.wheel(0, turn);
+        await page.waitForFunction((old) => window.houseBuilder.view.pixelsPerFoot !== old, scale);
+        assert.ok(Math.abs((await scaleOf(page)) / scale - Math.exp(-turn * 0.0015)) < 1e-6);
+        near(await toScreen(page, under), pointer, 1, `lift ${lift}, ${JSON.stringify(pointer)}, wheel ${turn}`);
+      }
+    }
+    if (lift === 0) {
+      for (const corner of [{ x, y }, { x: x + width, y: y + height }]) {
+        const point = await planAt(page, corner);
+        assert.ok(Math.abs(point.x) <= 1000.001 && Math.abs(point.z) <= 1000.001);
+      }
+    }
+
+    // The shed can be dragged back into view, and Fit finds it.
+    const middle = shed === SHED ? p(2, 2) : p(34, 22);
+    const away = await toScreen(page, middle);
+    await callView(page, 'panBy', 640 - away.x, 400 - away.y);
+    near(await toScreen(page, middle), { x: 640, y: 400 }, 1, `lift ${lift}, panned back`);
+    await callView(page, 'panBy', -5000, -5000);
+    await button(page, 'Show the whole house').click();
+    const { x: shownX, y: shownY } = await toScreen(page, middle);
+    assert.ok(shownX > x && shownX < x + width && shownY > y && shownY < y + height, `lift ${lift}, fitted`);
+  }
+});
+
+appTest('zooming at the edge of its limits never loses the house', {}, async (page) => {
+  const { x, y, width, height } = await page.locator('canvas').boundingBox();
+  for (const lift of [0, 1]) {
+    await setLift(page, lift);
+    await callView(page, 'fit');
+    await callView(page, 'panBy', -1e5, -1e5);
+    for (const [at, factor] of [[1200, 1.16], [1200, 1.16], [100, 0.9], [1200, 1.16], [1200, 1.16]]) {
+      await callView(page, 'zoomAt', factor, at, 700);
+      const corners = await cornersOnScreen(page);
+      assert.ok(Math.max(...corners.map((corner) => corner.x)) > x && Math.min(...corners.map((corner) => corner.x)) < x + width);
+      assert.ok(Math.max(...corners.map((corner) => corner.y)) > y && Math.min(...corners.map((corner) => corner.y)) < y + height);
+    }
+  }
+});
+
 appTest('after an edit, zooming, turning and lifting carry on from the view as it was', {}, async (page) => {
   await commit(page, addRoom(createHouse(), 0, p(-400, -300), p(400, 300)));
   await callView(page, 'fit');
