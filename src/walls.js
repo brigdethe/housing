@@ -1,6 +1,7 @@
 import { SIZES, findOpeningSlot, pointOnWall, wallLength } from './house.js';
 
-const JOIN = 0.01;
+// Points this close, in feet, count as the same point.
+export const JOIN = 0.01;
 const SHORTEST = 0.1;
 const DIGITS = 1e6;
 const EPS = 1e-9;
@@ -199,29 +200,45 @@ function homesFor(wallId, centre, walls, sources) {
   ];
 }
 
-const runsBackwards = (p, q) =>
+export const runsBackwards = (p, q) =>
   (p.b.x - p.a.x) * (q.b.x - q.a.x) + (p.b.z - p.a.z) * (q.b.z - q.a.z) < 0;
 
-// Seats openings one at a time, dropping those that fit on none of their pieces.
+// Seats openings one at a time: first those that can stay where they are, then
+// those that must slide. `seat(opening, seated, mustStay)` returns the opening in
+// its new place, or null when it has none. Openings left without a place are dropped.
+export function seatInTurn(openings, seat) {
+  const places = new Map();
+  for (const mustStay of [true, false]) {
+    for (const opening of openings) {
+      if (places.has(opening)) continue;
+      const place = seat(opening, [...places.values()], mustStay);
+      if (place) places.set(opening, place);
+    }
+  }
+  return openings.filter((opening) => places.has(opening)).map((opening) => places.get(opening));
+}
+
+// Whether two positions along a wall differ by no more than rounding.
+export const isSamePlace = (p, q) => Math.abs(p - q) <= 1 / DIGITS;
+
+// Seats each opening on the first of its wall's pieces that has room.
 function seatOpenings(floorData, walls, sources) {
-  const seated = [];
-  for (const opening of floorData.openings) {
+  return seatInTurn(floorData.openings, (opening, seated, mustStay) => {
     const oldWall = floorData.walls.find((w) => w.id === opening.wallId);
-    if (!oldWall) continue;
+    if (!oldWall) return null;
     const centre = pointOnWall(oldWall, opening.offset);
     for (const { wall, along } of homesFor(opening.wallId, centre, walls, sources)) {
       const slot = findOpeningSlot({ walls, openings: seated }, wall.id, opening.type, along);
-      if (slot === null) continue;
+      if (slot === null || (mustStay && !isSamePlace(slot, along))) continue;
       // Rounding up must not push the opening past the end of the wall.
       const last = wallLength(wall) - SIZES.openingMargin - SIZES[opening.type].width / 2;
       const offset = Math.min(round(slot), Math.floor((last + EPS) * DIGITS) / DIGITS);
       // On a reversed wall, flipping keeps the swing on the same side of the plan.
       const flip = runsBackwards(oldWall, wall) ? !opening.flip : opening.flip;
-      seated.push({ ...opening, wallId: wall.id, offset, flip });
-      break;
+      return { ...opening, wallId: wall.id, offset, flip };
     }
-  }
-  return seated;
+    return null;
+  });
 }
 
 // Tidies a floor after its walls change: joins ends, splits walls where they

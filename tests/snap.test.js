@@ -66,6 +66,10 @@ test('the straight-line crossing needs the wall and the raw point within toleran
   assert.ok(x < 12 && Math.abs(z - (x - 15) / 10) < 1e-5);
 });
 
+test('a straightened diagonal lands where it crosses a wall', () => {
+  assert.deepEqual(snap(at(11.8, 12.2), [wall(12, -10, 12, 20)], zero), [12, 12, 'wall']);
+});
+
 test('a wall end at the start point is ignored', () => {
   const walls = [wall(0, 0, 10, 0)];
   assert.deepEqual(snap(at(0.3, 0.2), walls, zero), [0.5, 0, 'wall']);

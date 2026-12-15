@@ -147,6 +147,20 @@ test('openings landing on one piece do not overlap', () => {
   const full = connectWith([[0, 0, 6, 0], [0, 0, 6, 0]], [opening('o1', 'w1', 3), opening('o2', 'w2', 3)]).floor;
   assert.deepEqual(full.openings.map((o) => o.id), ['o1']);
 });
+test('an opening that still fits stays put, whichever was created first', () => {
+  const door = opening('o1', 'w1', 5.2);
+  const window = opening('o2', 'w1', 9, 'window');
+  for (const openings of [[door, window], [window, door]]) {
+    const result = connectWith([[0, 0, 12, 0], [5, 0, 5, 8]], openings);
+    const kept = result.floor.openings.find((o) => o.id === 'o2');
+    assert.deepEqual(openingPoint(result.floor, kept), { x: 9, z: 0 });
+    assertSettled(result);
+  }
+});
+test('openings keep their order when a later one is seated first', () => {
+  const { floor } = connectWith([[0, 0, 20, 0], [5, 0, 5, 8]], [opening('o1', 'w1', 5.2), opening('o2', 'w1', 12, 'window')]);
+  assert.deepEqual(floor.openings.map((o) => [o.id, openingPoint(floor, o).x]), [['o1', 7], ['o2', 12]]);
+});
 test('an opening on an unknown wall is dropped', () => {
   assert.deepEqual(connectWith([[0, 0, 10, 0]], [opening('o1', 'w7', 5)]).floor.openings, []);
 });
