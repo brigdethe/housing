@@ -1,10 +1,11 @@
 import { ExtrudeGeometry, Group, Matrix4, Mesh, Shape, Vector2, Vector3 } from 'three';
 import { SIZES, pointOnWall, wallLength } from '../house.js';
 import { findOutlines } from '../rooms.js';
-import { isStraight, nearestOnLine } from '../walls.js';
+import { isStraight } from '../walls.js';
 import { isShared, outlined, surface, white } from './ink.js';
 import { addOpeningParts } from './openings.js';
-import { HAIRLINE, combine, cornersOf, cutHoles, fromRings, planLines, raise, step, strip, toRings, unit } from './shapes.js';
+import { buildRoof } from './roof.js';
+import { combine, cutHoles, edgesOf, fromRings, planLines, raise, step, strip, toRings, unit } from './shapes.js';
 
 export { fromRings, raise, toRings };
 
@@ -119,7 +120,7 @@ function splitWall(wall, openings) {
 }
 
 // The plan of a floor's walls: `whole` for its lines, and `cut` with the openings taken out.
-function joinWalls({ walls, openings }) {
+export function joinWalls({ walls, openings }) {
   try {
     const around = outlineWalls(walls);
     const isAround = (wall) => {
@@ -144,12 +145,7 @@ function addSlab(group, area, holes, from, to) {
   if (slab.length === 0) return;
   group.add(new Mesh(raise(fromRings(slab), from, to), white));
   // The walls standing on the edge already draw the line there.
-  const edges = area.flat().map(cornersOf).flatMap((corners) => corners.map((a, i) => [a, corners[(i + 1) % corners.length]]));
-  const isInside = (a, b) => {
-    const middle = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
-    return edges.every(([start, end]) => nearestOnLine(middle, start, end).gap > HAIRLINE);
-  };
-  group.add(planLines(slab, from, to, isInside));
+  group.add(planLines(slab, from, to, { drawn: edgesOf(area) }));
 }
 
 function buildFloor(data, level, stairs, shared) {
@@ -210,6 +206,8 @@ export function buildHouse(house, { show = 'both' } = {}) {
     for (const stairs of house.stairs) outlined(flights, stairGeometry(stairs));
     model.add(flights);
   }
+  const roof = show === 'both' ? buildRoof(house) : null;
+  if (roof) model.add(roof);
   return model;
 }
 

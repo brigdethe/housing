@@ -142,10 +142,10 @@ export const step = (p, direction, ahead, aside) => ({
   z: p.z + direction.z * ahead + direction.x * aside,
 });
 
-// The part of a wall between two distances from its start, as a rectangle.
-export function strip(wall, from, to, half) {
-  const along = unit(wall.a, wall.b);
-  return toRings([[from, -half], [to, -half], [to, half], [from, half]].map(([ahead, aside]) => step(wall.a, along, ahead, aside)));
+// The part of a wall or line between two distances from its start, as a rectangle.
+export function strip({ a, b }, from, to, half) {
+  const along = unit(a, b);
+  return toRings([[from, -half], [to, -half], [to, half], [from, half]].map(([ahead, aside]) => step(a, along, ahead, aside)));
 }
 
 export function cutHoles(area, holes) {
@@ -157,9 +157,28 @@ export function cutHoles(area, holes) {
   }
 }
 
-// Lines round the bottom and top of a raised plan, and up each corner. `hasTop` can leave
-// out the top line between two corners.
-export function planLines(multiPolygon, from, to, hasTop = () => true) {
+// Every side of some plan areas, as [a, b] points.
+export const edgesOf = (multiPolygon) => multiPolygon.flat().map(cornersOf)
+  .flatMap((corners) => corners.map((a, i) => [a, corners[(i + 1) % corners.length]]));
+
+// The parts of the line from `a` to `b` that don't run along any of the edges.
+function partsOff(a, b, edges) {
+  const way = unit(a, b);
+  const along = (p) => (p.x - a.x) * way.x + (p.z - a.z) * way.z;
+  const isInLine = (p) => Math.abs((p.x - a.x) * way.z - (p.z - a.z) * way.x) <= HAIRLINE;
+  let parts = [[0, along(b)]];
+  for (const edge of edges) {
+    if (!edge.every(isInLine)) continue;
+    const [start, end] = edge.map(along).sort((p, q) => p - q);
+    parts = parts.flatMap(([from, to]) => [[from, Math.min(to, start)], [Math.max(from, end), to]])
+      .filter(([from, to]) => to - from > HAIRLINE);
+  }
+  return parts.map((ends) => ends.map((ahead) => step(a, way, ahead, 0)));
+}
+
+// Lines round a raised plan at both heights, and up each corner. `drawn` holds edges that
+// already have a line at the `to` height, and `posts` the points that have an upright.
+export function planLines(multiPolygon, from, to, { drawn = [], posts = [] } = {}) {
   const points = [];
   for (const corners of multiPolygon.flat().map(cornersOf)) {
     if (corners.length < 3) continue;
@@ -167,7 +186,8 @@ export function planLines(multiPolygon, from, to, hasTop = () => true) {
       const { x, z } = corner;
       const next = corners[(i + 1) % corners.length];
       points.push(x, from, z, next.x, from, next.z);
-      if (hasTop(corner, next)) points.push(x, to, z, next.x, to, next.z);
+      for (const [a, b] of partsOff(corner, next, drawn)) points.push(a.x, to, a.z, b.x, to, b.z);
+      if (posts.some((post) => Math.hypot(post.x - x, post.z - z) <= HAIRLINE)) return;
       const p = unit(corners.at(i - 1), corner);
       const q = unit(corner, next);
       if (Math.abs(p.x * q.z - p.z * q.x) > BEND || p.x * q.x + p.z * q.z < 0) points.push(x, from, z, x, to, z);
