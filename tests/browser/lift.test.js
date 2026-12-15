@@ -3,7 +3,7 @@ import { createHouse } from '../../src/house.js';
 import { addRoom } from '../../src/edits.js';
 import { exampleHouse } from '../../src/example.js';
 import {
-  appTest, colourAt, drag, getHouse, getLift, penInput, settle, toScreen, touchInput, waitForLift,
+  appTest, colourAt, differentPixels, drag, getHouse, getLift, penInput, settle, toScreen, touchInput, waitForLift,
 } from './helpers.js';
 
 const MIDDLE = { x: 640, y: 400 };
@@ -513,9 +513,13 @@ appTest('flat, half lifted and 3D all draw, and look different', {}, async (page
   const shots = [];
   for (const lift of [0, 0.5, 1]) {
     await setLift(page, lift);
-    shots.push((await page.screenshot()).toString('base64'));
+    shots.push(await page.locator('canvas').screenshot());
   }
-  assert.equal(new Set(shots).size, 3);
+  // Far more than the slider's knob, which moves over the canvas.
+  for (const [one, other] of [[0, 1], [1, 2], [0, 2]]) {
+    const changed = await differentPixels(page, shots[one], shots[other]);
+    assert.ok(changed > 5000, `${one} and ${other}: ${changed} pixels`);
+  }
 });
 
 appTest('Floor 1 shows in grey under Floor 2', { house: addRoom(exampleHouse(), 1, p(0, 0), p(10, 24)) }, async (page) => {

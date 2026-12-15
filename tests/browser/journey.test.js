@@ -109,7 +109,7 @@ for (const [device, { input, options }] of Object.entries(DEVICES)) {
     const lifted = await page.locator('canvas').screenshot();
     await drag(at(0.1, 0.1), at(-0.1, 0.1));
     await settle(page);
-    assert.notDeepEqual(await page.locator('canvas').screenshot(), lifted, 'the house turns');
+    assert.ok(await differentPixels(page, lifted, await page.locator('canvas').screenshot()) > 1000, 'the house turns');
     assert.deepEqual(await getHouse(page), house);
 
     const download = page.waitForEvent('download');

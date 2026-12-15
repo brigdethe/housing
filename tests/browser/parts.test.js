@@ -376,6 +376,8 @@ appTest('parts placed flat stand in the 3D house', { house: room() }, async (pag
   for (const [tool, point] of [['Door', p(5, 12)], ['Window', p(14, 12)], ['Stairs', p(14, 6)]]) {
     await choose(page, tool);
     await clickPlan(page, point);
+    // Its dark text would count as well.
+    assert.equal(await page.locator('.notice').count(), 0, `${tool}: no notice`);
     const now = await ink();
     assert.ok(now > last + 100, `${tool}: ${last} to ${now}`);
     last = now;
