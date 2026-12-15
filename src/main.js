@@ -15,30 +15,16 @@ import { addNavigation } from './navigate.js';
 import { keepPart } from './pick.js';
 import { buildPlanMarks, disposePlanMarks } from './plan-marks.js';
 import { createPreview } from './preview.js';
-import { HouseFileError, createAutosave, serializeHouse } from './storage.js';
+import { createSaving } from './saving.js';
+import { HouseFileError } from './storage.js';
 import { createTools } from './tools.js';
 import { createUI } from './ui.js';
 import { createView } from './view.js';
 
-// Some browsers refuse even to hand over the storage. Autosave then reports a problem.
-function findStorage() {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
-const autosave = createAutosave(findStorage());
 const history = createHistory(createHouse());
 // `floor` is the one being drawn, and `shown` the floors that 3D shows: '1', '2' or 'both'.
 const state = { house: history.current, floor: 0, shown: 'both', selection: null, tool: 'wall' };
 
-const MESSAGES = {
-  damaged: "Your last house couldn't be loaded, so this is a new one.",
-  notSaving: "This browser isn't saving your house. Use Save a copy to keep it.",
-  otherTab: 'Another tab changed this house, so it changed here too. Undo goes back to what you had.',
-};
 const ROOF_NAMES = { none: 'off', flat: 'a flat roof', gable: 'a gable roof', hip: 'a hip roof' };
 
 const ui = createUI(document.querySelector('#app'), {
@@ -80,7 +66,7 @@ const tools = view && createTools({
     ui.showDrawing(isPressed && Boolean(next?.house || next?.walls?.length || next?.stairs));
   },
   showSelection,
-  onDragEnd: takeNewer,
+  onDragEnd: () => saving.takeNewer(),
 });
 let model = null;
 // The house whose plan is drawn. While a part is moved, that is the one it would become.
@@ -151,60 +137,13 @@ function startWith(house, nextModel) {
   view.fit();
 }
 
-let isSaving = true;
-// The last house that was downloaded.
-let copied = null;
-
-// Says so once when saving stops working, and takes that back when it works again.
-function save(house) {
-  const worked = autosave.save(house);
-  if (worked === isSaving) return;
-  isSaving = worked;
-  if (worked) ui.messages.hide('saving');
-  else ui.messages.show('saving', MESSAGES.notSaving);
-}
-
-// Saves and shows the house after a step. Saving comes first, so nothing that goes wrong on
-// the screen can lose the step. If another tab has saved a newer house meanwhile, that one
-// stays saved and is taken over on top of the step.
-function keepStep() {
-  const newer = findNewer();
-  if (!newer) save(history.current);
-  ui.messages.hide('otherTab');
-  showHouse();
-  if (newer) takeOver(newer);
-}
+const saving = view && createSaving({ history, tools, messages: ui.messages, tryToBuild, showHouse, startWith, isEmpty });
 
 // Every change to the house ends up here. One that has no effect isn't a step.
 function commit(house) {
   if (house === history.current) return;
   history.commit(house);
-  keepStep();
-}
-
-// A different house that another tab saved since the last look, with its model, or null.
-function findNewer() {
-  const house = autosave.readNewer();
-  if (!house || serializeHouse(house) === serializeHouse(history.current)) return null;
-  const nextModel = tryToBuild(house);
-  return nextModel && { house, nextModel };
-}
-
-// Takes over a house from another tab as one step. It isn't saved again, so tabs never answer
-// each other's saves.
-function takeOver({ house, nextModel }) {
-  tools.cancel();
-  tools.clearSelection();
-  history.commit(house);
-  showHouse(nextModel);
-  ui.messages.show('otherTab', MESSAGES.otherTab);
-}
-
-// Looks for a newer house from another tab. During a drag that waits until it ends.
-function takeNewer() {
-  if (tools.isDragging) return;
-  const newer = findNewer();
-  if (newer) takeOver(newer);
+  saving.keepStep();
 }
 
 // Makes sure that people see what Undo or Redo changed.
@@ -223,7 +162,7 @@ function step(way) {
   const before = history.current;
   history[way]();
   const after = history.current;
-  keepStep();
+  saving.keepStep();
   if (state.house === after) showChange(before, after);
 }
 
@@ -267,7 +206,7 @@ async function replaceHouse(house, nextModel) {
     if (nextModel) disposeModel(nextModel);
     return false;
   }
-  save(house);
+  saving.save(house);
   startWith(house, nextModel);
   return true;
 }
@@ -317,7 +256,7 @@ const fileActions = {
   open: view && createFilePicker(openFile),
   save() {
     saveCopy(state.house);
-    copied = state.house;
+    saving.noteCopy(state.house);
   },
   example: openExample,
 };
@@ -354,24 +293,7 @@ if (view) {
   window.addEventListener('blur', tools.cancel);
   window.addEventListener('keydown', pressKey);
   ui.showTool(state.tool);
-
-  // A saved house that can't be read or drawn is left alone until the next edit replaces it.
-  const saved = autosave.load();
-  const savedModel = saved.house && tryToBuild(saved.house);
-  if (savedModel) startWith(saved.house, savedModel);
-  else startWith(createHouse());
-  const isDamaged = saved.house ? !savedModel : saved.problem && !autosave.isBlocked;
-  if (isDamaged) ui.messages.show('damaged', MESSAGES.damaged);
-
-  // News from other tabs can be missed while this one sleeps, so it also looks on waking up.
-  window.addEventListener('storage', takeNewer);
-  window.addEventListener('pageshow', takeNewer);
-  document.addEventListener('visibilitychange', takeNewer);
-  // Every step is saved at once. Only where that failed is there something to lose.
-  window.addEventListener('pagehide', () => { if (!isSaving) save(state.house); });
-  window.addEventListener('beforeunload', (event) => {
-    if (!isSaving && state.house !== copied && !isEmpty(state.house)) event.preventDefault();
-  });
+  saving.start(createHouse());
 } else {
   ui.showProblem('This page needs 3D graphics, and this browser has them turned off.');
 }
