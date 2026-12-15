@@ -3,7 +3,9 @@ import { createHouse, pointOnWall } from '../../src/house.js';
 import { addOpening, addRoom, addStairs, addWall, copyOutsideWalls } from '../../src/edits.js';
 import { exampleHouse } from '../../src/example.js';
 import { findRooms } from '../../src/rooms.js';
-import { appTest, colourAt, dragPlan, getHouse, settle, toScreen, touchInput, waitForLift } from './helpers.js';
+import {
+  appTest, colourAt, differentPixels, dragPlan, getHouse, settle, toScreen, touchInput, waitForLift,
+} from './helpers.js';
 
 const SELECTION = [0xb3, 0xd6, 0xf2];
 const p = (x, z) => ({ x, z });
@@ -476,4 +478,20 @@ appTest('a door put beside a wall says where doors go, until one is placed', { h
   await tapPlan(middle);
   assert.equal((await getHouse(page)).floors[0].openings.length, 1);
   assert.equal(await message.count(), 0);
+});
+
+appTest("a selected wall's handles stay behind the zoom buttons", { house: addWall(createHouse(), 0, p(0, 0), p(10, 0)) }, async (page) => {
+  await button(page, 'Select').click();
+  const zoom = await page.locator('.zoom').boundingBox();
+  const end = await toScreen(page, p(10, 0));
+  await page.evaluate(([dx, dy]) => window.houseBuilder.view.panBy(dx, dy),
+    [zoom.x + zoom.width / 2 - end.x, zoom.y + zoom.height / 2 - end.y]);
+  await settle(page);
+  const inside = { x: zoom.x + 4, y: zoom.y + 4, width: zoom.width - 8, height: zoom.height - 8 };
+  const before = await page.screenshot({ clip: inside });
+  const middle = await toScreen(page, p(5, 0));
+  await page.mouse.click(middle.x, middle.y);
+  await settle(page);
+  assert.equal(await page.locator('.handle:visible').count(), 2);
+  assert.equal(await differentPixels(page, before, await page.screenshot({ clip: inside })), 0);
 });

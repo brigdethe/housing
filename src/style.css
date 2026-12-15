@@ -190,6 +190,8 @@ body {
 
 .panel {
   position: absolute;
+  /* Over the marks on the drawing. */
+  z-index: 3;
   bottom: max(var(--edge), env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
