@@ -1,4 +1,4 @@
-import { SIZES } from './house.js';
+import { distance, onGrid } from './house.js';
 import { nearestOnLine } from './walls.js';
 
 const DIGITS = 1e6;
@@ -7,8 +7,6 @@ const STRAIGHTEN_DEGREES = 6;
 
 // Adding 0 turns -0 into 0.
 const round = (value) => Math.round(value * DIGITS) / DIGITS + 0;
-const onGrid = (value) => Math.round(value / SIZES.grid) * SIZES.grid;
-const distance = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
 const result = (x, z, kind) => ({ x: round(x), z: round(z), kind });
 
 // The wall end nearest to `raw` within `tolerance`. Ends at `from` are skipped,

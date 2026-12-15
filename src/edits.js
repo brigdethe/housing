@@ -1,6 +1,6 @@
-import { LIMITS, SIZES, findOpeningSlot, pointOnWall, wallLength } from './house.js';
+import { LIMITS, distance, findOpeningSlot, onGrid, pointOnWall, wallLength } from './house.js';
 import { findOutlines } from './rooms.js';
-import { JOIN, connectFloor, isSamePlace, isStraight, nearestOnLine, runsBackwards, seatInTurn } from './walls.js';
+import { connectFloor, isSamePlace, isSamePoint, isStraight, nearestOnLine, runsBackwards, seatInTurn } from './walls.js';
 
 // Every change a person can make. Edits never change the house they are given,
 // and return that same house when they have no effect or a house file couldn't hold the result.
@@ -10,9 +10,6 @@ const SMALLEST_ROOM = 1;
 const ROOFS = ['none', 'flat', 'gable', 'hip'];
 const EPS = 1e-9;
 
-// Adding 0 turns -0 into 0.
-const onGrid = (value) => Math.round(value / SIZES.grid) * SIZES.grid + 0;
-const distance = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
 const samePoint = (p, q) => p.x === q.x && p.z === q.z;
 
 // Whether two pieces of house data hold the same values.
@@ -186,7 +183,7 @@ export function moveWall(house, floor, id, dx, dz) {
 
 // Moves every wall end at `from`.
 export function moveWallEnd(house, floor, from, to) {
-  const movePoint = (p) => (distance(p, from) <= JOIN ? to : p);
+  const movePoint = (p) => (isSamePoint(p, from) ? to : p);
   const leavesShort = house.floors[floor].walls.some((wall) => {
     const length = distance(movePoint(wall.a), movePoint(wall.b));
     return length < SHORTEST_WALL - EPS && length < wallLength(wall) - EPS;

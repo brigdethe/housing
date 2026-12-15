@@ -1,7 +1,7 @@
-import { SIZES, findOpeningSlot, pointOnWall, wallLength } from './house.js';
+import { SIZES, distance, findOpeningSlot, pointOnWall, wallLength } from './house.js';
 
 // Points this close, in feet, count as the same point.
-export const JOIN = 0.01;
+const JOIN = 0.01;
 const SHORTEST = 0.1;
 const DIGITS = 1e6;
 const EPS = 1e-9;
@@ -9,7 +9,8 @@ const EPS = 1e-9;
 // Adding 0 turns -0 into 0.
 const round = (value) => Math.round(value * DIGITS) / DIGITS + 0;
 const roundPoint = (p) => ({ x: round(p.x), z: round(p.z) });
-const distance = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
+
+export const isSamePoint = (p, q) => distance(p, q) <= JOIN;
 
 // How far along a-b (in feet) the point nearest to `p` lies, and its distance from `p`.
 export function nearestOnLine(p, a, b) {

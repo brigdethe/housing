@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { LIMITS, createHouse } from '../src/house.js';
 import { addOpening, addRoom, addStairs, addWall, copyOutsideWalls, moveWall, removePart, rotateStairs } from '../src/edits.js';
 import { exampleHouse } from '../src/example.js';
-import { createTools, formatFeet, keepPart, pickPart } from '../src/tools.js';
+import { keepPart, pickPart } from '../src/pick.js';
+import { createTools, formatFeet } from '../src/tools.js';
 
 const p = (x, z) => ({ x, z });
 const plain = ({ x, z }) => p(x, z);

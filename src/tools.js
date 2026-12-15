@@ -2,9 +2,10 @@ import {
   addOpening, addRoom, addStairs, addWall, flipDoor, moveOpening, moveStairs, moveWall, moveWallEnd, removePart, roomLines,
   rotateStairs, wallLines,
 } from './edits.js';
-import { LIMITS, SIZES, doorLines, findOpeningSlot, pointOnWall, stairFootprint, unit, wallLength } from './house.js';
+import { LIMITS, SIZES, findOpeningSlot, onGrid, pointOnWall, unit, wallLength } from './house.js';
+import { keepPart, pickPart, pickWhole } from './pick.js';
 import { snapPoint } from './snap.js';
-import { JOIN, nearestOnLine } from './walls.js';
+import { isSamePoint, nearestOnLine } from './walls.js';
 
 // Turns pointer actions on the canvas into edits. Nothing changes until a drag ends: on the
 // way, `showPreview` gets what to draw, or null for nothing, and whether the pointer is
@@ -17,7 +18,7 @@ import { JOIN, nearestOnLine } from './walls.js';
 //   house    while a part is moved, the house as it would become
 //   part     the part being moved or pointed at, in that house or else in the current one
 //   cursor   how the pointer looks
-// A part is { kind, id, floor }, where kind is 'opening', 'stairs' or 'wall'.
+// Parts are as in pick.js.
 
 // How close things snap and how far from a part it can be picked, in screen pixels.
 // Fingers are less exact.
@@ -37,104 +38,6 @@ export function formatFeet(feet) {
 const limited = (value) => Math.min(LIMITS.reach, Math.max(-LIMITS.reach, value));
 const reachOf = (sizes, { pointerType }) => sizes[pointerType] ?? sizes.other;
 const lengthOf = ([from, to]) => ({ from, to, text: formatFeet(wallLength({ a: from, b: to })) });
-// Adding 0 turns -0 into 0.
-const onGrid = (value) => Math.round(value / SIZES.grid) * SIZES.grid + 0;
-const distance = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
-const isSamePoint = (p, q) => distance(p, q) <= JOIN;
-
-// How far a point is from an opening: the space it takes in the wall or, for a door, the
-// lines of its swing. Within `lineWidth` of those counts as on them, because they are thin,
-// but not on the wall beside the door.
-function gapToOpening(point, wall, opening, lineWidth) {
-  const centre = pointOnWall(wall, opening.offset);
-  const along = unit(wall.a, wall.b);
-  const [x, z] = [point.x - centre.x, point.z - centre.z];
-  const ahead = Math.abs(x * along.x + z * along.z) - SIZES[opening.type].width / 2;
-  const aside = Math.abs(z * along.x - x * along.z) - HALF_WALL;
-  const gap = Math.hypot(Math.max(ahead, 0), Math.max(aside, 0));
-  if (opening.type !== 'door') return gap;
-  const toLines = Math.min(...doorLines(wall, opening).map(([from, to]) => nearestOnLine(point, from, to).gap));
-  return Math.min(gap, toLines <= lineWidth && aside > 0 ? 0 : toLines);
-}
-
-function gapToStairs(point, stairs) {
-  const corners = stairFootprint(stairs);
-  const [[left, right], [top, bottom]] = ['x', 'z'].map((axis) => {
-    const values = corners.map((corner) => corner[axis]);
-    return [Math.min(...values), Math.max(...values)];
-  });
-  return Math.hypot(Math.max(left - point.x, 0, point.x - right), Math.max(top - point.z, 0, point.z - bottom));
-}
-
-// The nearest of some parts within `tolerance`, or null. The first of equally near ones wins.
-function nearestPart(parts, gapOf, tolerance) {
-  let best = null;
-  for (const part of parts) {
-    const gap = gapOf(part);
-    if (gap <= tolerance + EPS && (!best || gap < best.gap)) best = { part, gap };
-  }
-  return best?.part ?? null;
-}
-
-// Finds parts at a point: call it with a kind and how far from the point the part may be.
-// With 0, the part has to be right under it.
-function pickerAt(house, floor, point, tolerance) {
-  const { walls, openings } = house.floors[floor];
-  const wallOf = (opening) => walls.find(({ id }) => id === opening.wallId);
-  const pick = (kind, parts, gapOf, reach) => {
-    const part = nearestPart(parts, gapOf, reach);
-    return part && { kind, id: part.id, floor };
-  };
-  // Walls and their ends count as being under any point of the wall's thickness.
-  const kinds = {
-    end(reach) {
-      const end = nearestPart(walls.flatMap(({ a, b }) => [a, b]), (at) => distance(at, point), Math.max(reach, HALF_WALL));
-      return end && { kind: 'end', point: { x: end.x, z: end.z }, floor };
-    },
-    opening: (reach) => pick('opening', openings, (opening) => gapToOpening(point, wallOf(opening), opening, tolerance / 4), reach),
-    stairs: (reach) => pick('stairs', floor === 0 ? house.stairs : [], (stairs) => gapToStairs(point, stairs), reach),
-    wall: (reach) => pick('wall', walls, ({ a, b }) => nearestOnLine(point, a, b).gap, Math.max(reach, HALF_WALL)),
-  };
-  return (kind, reach) => kinds[kind](reach);
-}
-
-// The part at a point that isn't a wall end. One right under the point comes before any that
-// is only near.
-function pickWhole(house, floor, point, tolerance) {
-  const pick = pickerAt(house, floor, point, tolerance);
-  return pick('opening', 0) ?? pick('stairs', 0) ?? pick('wall', 0)
-    ?? pick('opening', tolerance) ?? pick('stairs', tolerance) ?? pick('wall', tolerance);
-}
-
-// The part at a point of the plan, or null: a wall end, else an opening, stairs or a wall,
-// first right under the point and then near it. Wall ends come as { kind: 'end', point, floor }.
-// They can be dragged but not selected.
-export function pickPart(house, floor, point, tolerance) {
-  const pick = pickerAt(house, floor, point, tolerance);
-  // An end is always on its wall, so being near it has to come before being on the wall.
-  return pick('end', 0) ?? pick('opening', 0) ?? pick('stairs', 0) ?? pick('end', tolerance)
-    ?? pickWhole(house, floor, point, tolerance);
-}
-
-// The same part after the house changed, or null when it is gone or can't be told for sure.
-// Openings and stairs keep their ids. Walls can join or split, and then an id stands for
-// more or less than it did. So a wall that was moved has to be right at its new `ends`, and
-// any other one where it was, unless no walls joined or split at all.
-export function keepPart(before, after, part, ends) {
-  if (!part) return null;
-  const { kind, id, floor } = part;
-  const find = (parts) => parts.find((other) => other.id === id);
-  if (kind === 'stairs') return find(after.stairs) ? part : null;
-  if (kind === 'opening') return find(after.floors[floor].openings) ? part : null;
-  const [oldWalls, walls] = [before.floors[floor].walls, after.floors[floor].walls];
-  const [old, wall] = [find(oldWalls), find(walls)];
-  if (!old || !wall) return null;
-  const oldIds = new Set(oldWalls.map((other) => other.id));
-  const isSameSet = oldWalls.length === walls.length && walls.every((other) => oldIds.has(other.id));
-  const [a, b] = ends ?? [old.a, old.b];
-  const isInPlace = (isSamePoint(wall.a, a) && isSamePoint(wall.b, b)) || (isSamePoint(wall.a, b) && isSamePoint(wall.b, a));
-  return isInPlace || (!ends && isSameSet) ? part : null;
-}
 
 // What the buttons beside the selection do.
 const ACTIONS = {

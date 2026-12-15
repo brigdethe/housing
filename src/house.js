@@ -15,6 +15,10 @@ export const LIMITS = { reach: 1000, walls: 2000, openings: 2000, stairs: 200 };
 
 const EPS = 1e-9;
 
+// Adding 0 turns -0 into 0.
+export const onGrid = (value) => Math.round(value / SIZES.grid) * SIZES.grid + 0;
+export const distance = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
+
 export function createHouse() {
   return {
     version: 1,
@@ -29,7 +33,7 @@ export function createHouse() {
 }
 
 export function wallLength(wall) {
-  return Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z);
+  return distance(wall.a, wall.b);
 }
 
 export function pointOnWall(wall, offset) {
