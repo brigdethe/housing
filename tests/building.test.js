@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Box3, Vector3 } from 'three';
+import { Box3, Path, Shape, ShapeUtils, Triangle, Vector2, Vector3 } from 'three';
 import polygonClipping from 'polygon-clipping';
 import { SIZES, createHouse, pointOnWall } from '../src/house.js';
 import {
   addOpening, addRoom, addStairs, addWall, copyOutsideWalls, flipDoor, moveStairs, moveWall, moveWallEnd, removePart, rotateStairs,
 } from '../src/edits.js';
+import { nearestOnLine } from '../src/walls.js';
 import { exampleHouse } from '../src/example.js';
-import { buildHouse, disposeModel, fromRings, outerArea, stairFootprint, toRings } from '../src/model/building.js';
+import { buildHouse, disposeModel, fromRings, outerArea, raise, stairFootprint, toRings } from '../src/model/building.js';
 import { glass, ink, outlined, white } from '../src/model/ink.js';
 import { bottom, firstHit, isPartOf, named, top } from './model-helpers.js';
 
@@ -56,6 +57,33 @@ test('stairs open a hole in the floor above', () => {
   assert.ok(firstHit(buildHouse(plain, { show: '2' }), [10, 30, 12], DOWN));
   assert.equal(firstHit(buildHouse(addStairs(plain, p(10, 12)), { show: '2' }), [10, 30, 12], DOWN), undefined);
 });
+
+// The area of a raised plan three ways: its top, its bottom, and the area its sides
+// enclose, which doesn't depend on how the top and bottom were filled in.
+function planAreas(geometry) {
+  const { position } = geometry.attributes;
+  const height = new Box3().setFromBufferAttribute(position).getSize(new Vector3()).y;
+  const areas = { top: 0, bottom: 0, enclosed: 0 };
+  for (let i = 0; i < position.count; i += 3) {
+    const face = new Triangle().setFromAttributeAndIndices(position, i, i + 1, i + 2);
+    if (face.getArea() === 0) continue;
+    const normal = face.getNormal(new Vector3());
+    if (normal.y > 0.5) areas.top += face.getArea();
+    else if (normal.y < -0.5) areas.bottom += face.getArea();
+    else areas.enclosed += (face.getMidpoint(new Vector3()).dot(normal) * face.getArea()) / (2 * height);
+  }
+  return areas;
+}
+function assertFilled(geometry) {
+  const { top: above, bottom: below, enclosed } = planAreas(geometry);
+  assert.ok(enclosed > 0);
+  close(above, enclosed, 0.02);
+  close(below, enclosed, 0.02);
+}
+// The slabs and walls of a model, without doors, windows and fillers.
+const raised = (model) => model.children
+  .filter((child) => child.name.startsWith('Floor'))
+  .flatMap((floor) => floor.children.filter((child) => child.isMesh && !model.userData.fillers.includes(child)));
 
 // The middle of every level line of an object at one height, as [x, z] text.
 const levelLines = (object, y) => segments(object)
@@ -372,6 +400,49 @@ test('when joining fails, walls are drawn one by one', (t) => {
   close(firstHit(model, [14, 4, 29], [0, 0, -1]).point.z, 0.25);
 });
 
+test('wall tops leave rooms open when rooms and slanted walls overlap', () => {
+  let house = addWall(createHouse(), 0, p(24.5, 28.5), p(6.5, 18));
+  house = addWall(house, 0, p(7.5, 0.5), p(6, 28));
+  house = addRoom(house, 0, p(12, 24.5), p(21, 3.5));
+  house = addRoom(house, 0, p(10.5, 4.5), p(15.5, 27.5));
+  house = addRoom(house, 0, p(31, 18.5), p(7, 10.5));
+  const model = buildHouse(house);
+  assert.equal(raised(model).length, 2);
+  for (const { geometry } of raised(model)) assertFilled(geometry);
+  const { walls } = house.floors[0];
+  for (let x = 5; x <= 32; x += 0.5) {
+    for (let z = 0; z <= 29; z += 0.5) {
+      // Corners reach at most four half thicknesses from a junction.
+      const gap = Math.min(...walls.map((w) => nearestOnLine(p(x, z), w.a, w.b).gap));
+      const height = heightAt(model, x, z);
+      if (gap > 1) assert.ok(height === undefined || height < 0.01, `${x}, ${z} is covered`);
+    }
+  }
+});
+
+test('a raised plan is filled correctly even when triangles come out wrong', (t) => {
+  const square = (from, to) => [[from, from], [to, from], [to, to], [from, to]].map(([x, y]) => new Vector2(x, y));
+  const shape = new Shape([[0, 0], [12, 2], [10, 11], [1, 9]].map(([x, y]) => new Vector2(x, y)));
+  shape.holes = [new Path(square(2, 4)), new Path(square(6, 8).reverse())];
+  const triangulate = ShapeUtils.triangulateShape;
+  const coversHoles = (outside) => triangulate(outside, []);
+  const check = () => {
+    const geometry = raise([shape], 3, 5);
+    assertFilled(geometry);
+    close(planAreas(geometry).top, 95.5 - 8, 0.02);
+    const { min, max } = new Box3().setFromBufferAttribute(geometry.attributes.position);
+    assert.deepEqual([min.y, max.y], [3, 5]);
+  };
+  check();
+  const mocked = t.mock.method(ShapeUtils, 'triangulateShape', coversHoles);
+  check();
+  assert.equal(mocked.mock.callCount(), 2);
+  mocked.mock.restore();
+  // Only the first try goes wrong.
+  t.mock.method(ShapeUtils, 'triangulateShape', triangulate).mock.mockImplementationOnce(coversHoles);
+  check();
+});
+
 test('200 random houses build without a broken number or a failed join', (t) => {
   const joins = ['union', 'difference'].map((name) => t.mock.method(polygonClipping, name));
   let seed = 23;
@@ -380,9 +451,14 @@ test('200 random houses build without a broken number or a failed join', (t) => 
   const point = () => p(Math.round(random() * 60) / 2, Math.round(random() * 60) / 2);
   const anywhere = () => p(random() * 30, random() * 30);
   const shift = () => Math.round(random() * 24 - 12) / 2;
-  for (let run = 0; run < 200; run += 1) {
+  const runs = Number(process.env.RANDOM_HOUSES ?? 200);
+  for (let run = 0; run < runs; run += 1) {
     let house = run % 4 ? createHouse() : exampleHouse();
-    for (let step = 0; step < 15; step += 1) {
+    // Half the plans are drawn only, mixing rooms and walls at any angle.
+    const drawn = run % 2 ? 4 + Math.floor(random() * 9) : 0;
+    for (let step = 0; step < drawn; step += 1) house = (random() < 0.5 ? addRoom : addWall)(house, 0, point(), point());
+    if (drawn) house = addStairs(copyOutsideWalls(house), point());
+    for (let step = 0; step < (drawn ? 0 : 15); step += 1) {
       const floor = random() < 0.7 ? 0 : 1;
       const { walls, openings } = house.floors[floor];
       const wall = pick(walls), stairs = pick(house.stairs)?.id;
@@ -407,11 +483,14 @@ test('200 random houses build without a broken number or a failed join', (t) => 
       assert.ok(object.matrixWorld.elements.every(Number.isFinite));
       if (object.geometry) assert.ok(object.geometry.attributes.position.array.every(Number.isFinite));
     });
+    for (const { geometry } of raised(model)) assertFilled(geometry);
     if (meshes(model).length > 0) assert.ok(Number.isFinite(top(model)));
     disposeModel(model);
   }
   for (const { mock } of joins) {
     assert.ok(mock.callCount() > 0);
-    assert.deepEqual(mock.calls.filter((call) => call.error), []);
+    // A join that fails must work on the second try.
+    assert.deepEqual(mock.calls.filter((call, i) => call.error && mock.calls[i - 1]?.error), []);
+    assert.equal(mock.calls.at(-1).error, undefined);
   }
 });

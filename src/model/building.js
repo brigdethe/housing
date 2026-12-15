@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, LineSegments, Matrix4, Mesh, Path,
-  PlaneGeometry, Shape, Vector2, Vector3,
+  PlaneGeometry, Shape, ShapeUtils, Vector2, Vector3,
 } from 'three';
 import polygonClipping from 'polygon-clipping';
 import { SIZES, pointOnWall, wallLength } from '../house.js';
@@ -24,6 +24,8 @@ const LONGEST_POINT = 4;
 const CUT = 0.001;
 // Steps and gaps up to this many feet are leftovers from joining, not part of the plan.
 const HAIRLINE = 0.0001;
+// How far filled plans may differ from their true area, in square feet.
+const AREA_SLACK = 0.01;
 // Bends smaller than this (about one degree) get no upright line.
 const BEND = 0.02;
 
@@ -66,16 +68,89 @@ function cornersOf(ring) {
   return corners;
 }
 
-// Stands plan shapes up between two heights. The shapes are laid flat by a quarter turn
-// about x, so z is not mirrored. Material 0 is the top surface and 1 everything else.
+const rounded = (data) => (Array.isArray(data) ? data.map(rounded) : Math.round(data * 1e6) / 1e6);
+
+// Joins or cuts plan areas. The library sometimes throws when points lie a hair apart;
+// rounding them to a millionth of a foot usually gets past that. It can still throw.
+function combine(operation, ...areas) {
+  try {
+    return polygonClipping[operation](...areas);
+  } catch {
+    return polygonClipping[operation](...rounded(areas));
+  }
+}
+
+const areaOf = (points) => Math.abs(ShapeUtils.area(points));
+const halfwayRound = (ring) => [...ring.slice(ring.length >> 1), ...ring.slice(0, ring.length >> 1)];
+
+// Triangles covering the inside of some rings. Three.js can quietly cover holes as well,
+// depending on which corner the outside ring starts from, so the area is checked.
+function fillRings(rings) {
+  const [outside, ...holes] = rings;
+  const area = areaOf(outside) - holes.reduce((sum, hole) => sum + areaOf(hole), 0);
+  for (const start of [outside, halfwayRound(outside)]) {
+    const corners = [start, ...holes].flat();
+    const triangles = ShapeUtils.triangulateShape(start, holes).map((face) => face.map((i) => corners[i]));
+    const filled = triangles.reduce((sum, triangle) => sum + areaOf(triangle), 0);
+    if (Math.abs(filled - area) <= AREA_SLACK) return triangles;
+  }
+  return fillInBands(rings);
+}
+
+// A slower fill that can't cover a hole: cuts the plan into bands at every corner, then
+// fills each band between one edge and the next.
+function fillInBands(rings) {
+  const edges = rings.flatMap((ring) => ring.map((p, i) => [p, ring[(i + 1) % ring.length]]))
+    .map(([p, q]) => (p.y < q.y ? [p, q] : [q, p]));
+  const levels = [...new Set(rings.flat().map((p) => p.y))].sort((p, q) => p - q);
+  const pointAt = ([p, q], y) => new Vector2(p.x + ((q.x - p.x) * (y - p.y)) / (q.y - p.y), y);
+  return levels.slice(1).flatMap((high, i) => {
+    const low = levels[i];
+    const sides = edges
+      .filter(([p, q]) => p.y <= low && q.y >= high)
+      .map((edge) => [pointAt(edge, low), pointAt(edge, high)])
+      .sort(([p, q], [r, s]) => p.x + q.x - r.x - s.x);
+    const triangles = [];
+    for (let n = 0; n + 1 < sides.length; n += 2) {
+      const [[a, b], [c, d]] = [sides[n], sides[n + 1]];
+      triangles.push([a, c, d], [a, d, b]);
+    }
+    return triangles;
+  });
+}
+
+// Stands plan shapes up between two heights. A shape's y is plan z, which is not mirrored.
+// Material 0 is the top surface and 1 everything else. Every face points outwards.
 export function raise(shapes, from, to) {
-  const geometry = new ExtrudeGeometry(shapes, { depth: to - from, bevelEnabled: false });
-  geometry.applyMatrix4(new Matrix4().set(1, 0, 0, 0, 0, 0, -1, to, 0, 1, 0, 0, 0, 0, 0, 1));
-  // Each shape's lids come as one group, with its starting side (now the top) first.
-  geometry.groups = geometry.groups.flatMap(({ start, count, materialIndex }) =>
-    materialIndex === 1
-      ? [{ start, count, materialIndex }]
-      : [{ start, count: count / 2, materialIndex: 0 }, { start: start + count / 2, count: count / 2, materialIndex: 1 }]);
+  const geometry = new BufferGeometry();
+  const points = [];
+  const add = (height, { x, y }) => points.push(x, height, y);
+  const turned = (ring, clockwise) => (ShapeUtils.isClockWise(ring) === clockwise ? ring : ring.toReversed());
+  const group = (start, materialIndex) => geometry.addGroup(start, points.length / 3 - start, materialIndex);
+
+  for (const shape of shapes) {
+    const { shape: outside, holes } = shape.extractPoints(12);
+    const rings = [outside, ...holes];
+    for (const ring of rings) if (ring[0].equals(ring.at(-1))) ring.pop();
+    const triangles = fillRings(rings);
+
+    const top = points.length / 3;
+    for (const triangle of triangles) for (const p of turned(triangle, true)) add(to, p);
+    group(top, 0);
+
+    const rest = points.length / 3;
+    for (const triangle of triangles) for (const p of turned(triangle, false)) add(from, p);
+    rings.forEach((ring, n) => {
+      turned(ring, n > 0).forEach((p, i, corners) => {
+        const q = corners[(i + 1) % corners.length];
+        add(from, p); add(to, p); add(from, q);
+        add(to, p); add(to, q); add(from, q);
+      });
+    });
+    group(rest, 1);
+  }
+  geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
+  geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -172,7 +247,7 @@ export function outerArea(walls) {
   const around = outlineWalls(walls);
   if (around.length === 0) return [];
   try {
-    return polygonClipping.union(...wallPieces(around)).map(([outside]) => [outside]);
+    return combine('union', ...wallPieces(around)).map(([outside]) => [outside]);
   } catch {
     return findOutlines(walls).map(toRings);
   }
@@ -199,10 +274,10 @@ function joinWalls({ walls, openings }) {
       const middle = pointOnWall(wall, wallLength(wall) / 2);
       return around.some(({ a, b }) => isStraight(middle, a, b));
     };
-    const whole = polygonClipping.union(...wallPieces(walls, isAround));
+    const whole = combine('union', ...wallPieces(walls, isAround));
     if (openings.length === 0) return { whole, cut: whole };
     const gaps = openings.map((o) => strip(walls.find((w) => w.id === o.wallId), ...reach(o), HALF + CUT));
-    return { whole, cut: polygonClipping.difference(whole, ...gaps) };
+    return { whole, cut: combine('difference', whole, ...gaps) };
   } catch {
     // The joining library can fail on awkward input. Separate walls still make a house.
     return {
@@ -236,7 +311,7 @@ function planLines(multiPolygon, from, to, hasTop = () => true) {
 function cutHoles(area, holes) {
   if (area.length === 0 || holes.length === 0) return area;
   try {
-    return polygonClipping.difference(area, ...holes);
+    return combine('difference', area, ...holes);
   } catch {
     return area;
   }
