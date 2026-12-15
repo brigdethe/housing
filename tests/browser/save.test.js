@@ -176,6 +176,31 @@ appTest('an empty canvas is replaced without a question', EMPTY, async (page) =>
   assert.deepEqual(await getHouse(page), createHouse());
 });
 
+// 11 KB that once took 10 seconds to draw.
+const crossingWalls = () => serializeHouse({
+  ...createHouse(), nextId: 500,
+  floors: [{
+    walls: Array.from({ length: 200 }, (_, i) => {
+      const at = Math.floor(i / 2) * 4;
+      return { id: `w${i + 1}`, a: i % 2 ? p(at, 0) : p(0, at), b: i % 2 ? p(at, 400) : p(400, at) };
+    }),
+    openings: [],
+  }, { walls: [], openings: [] }],
+});
+
+appTest('a file with crossing walls is refused quickly and the house stays', {}, async (page) => {
+  await commit(page, addWall(exampleHouse(), 0, p(5, 5), p(15, 5)));
+  const [before, stored] = [await getHouse(page), await saved(page)];
+  const start = Date.now();
+  await openFile(page, fileOf(crossingWalls()));
+  await notice(page, BAD_FILE).waitFor();
+  assert.ok(Date.now() - start < 2000, `${Date.now() - start} ms`);
+  assert.equal(await question(page).count(), 0);
+  assert.deepEqual(await getHouse(page), before);
+  assert.equal(await saved(page), stored);
+  assert.equal(await button(page, 'Undo').isEnabled(), true);
+});
+
 // Puts text in the storage before the page first loads.
 const startWith = (text) => ({
   house: null,
@@ -194,6 +219,20 @@ appTest('damaged autosave text gives a message and a blank canvas, and stays unt
   assert.equal(await saved(page), '{oops');
   await dragPlan(page, p(0, 0), p(9, 0));
   assert.equal(await saved(page), serializeHouse(await getHouse(page)));
+});
+
+appTest('a saved house with crossing walls is damaged, and from another tab it is ignored', startWith(crossingWalls()), async (page) => {
+  await notice(page, DAMAGED).waitFor();
+  assert.deepEqual(await getHouse(page), createHouse());
+  assert.equal(await saved(page), crossingWalls());
+  await dragPlan(page, p(0, 0), p(9, 0));
+  const house = await getHouse(page);
+  const other = await page.context().newPage();
+  await other.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: '' }));
+  await other.goto(page.url());
+  await other.evaluate(([key, text]) => localStorage.setItem(key, text), [KEY, crossingWalls()]);
+  await page.waitForTimeout(300);
+  assert.deepEqual(await getHouse(page), house);
 });
 
 const undrawable = () => addWall(createHouse(), 0, p(0, 0), p(77, 0));

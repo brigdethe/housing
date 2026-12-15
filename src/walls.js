@@ -187,6 +187,58 @@ function settle(walls) {
   return pieces;
 }
 
+// Whether walls are joined the way connectFloor leaves them. Joining takes far too long
+// on many walls that aren't, so a file is checked with this first. The slack is for
+// rounding: walls that only just pass are still quick to join.
+export function isConnected(walls) {
+  const slack = 2 / DIGITS;
+  const points = new Map();
+  const shared = (p) => {
+    const key = `${p.x},${p.z}`;
+    if (!points.has(key)) points.set(key, { x: p.x, z: p.z, meeting: [] });
+    return points.get(key);
+  };
+  const pieces = walls.map((wall) => {
+    const [a, b] = [shared(wall.a), shared(wall.b)];
+    const piece = {
+      a,
+      b,
+      left: Math.min(a.x, b.x) - JOIN,
+      right: Math.max(a.x, b.x) + JOIN,
+      top: Math.min(a.z, b.z) - JOIN,
+      bottom: Math.max(a.z, b.z) + JOIN,
+    };
+    a.meeting.push(piece);
+    b.meeting.push(piece);
+    return piece;
+  });
+  const isOn = (p, a, b) => nearestOnLine(p, a, b).gap <= JOIN - slack;
+
+  if (pieces.some(({ a, b }) => distance(a, b) < SHORTEST - slack)) return false;
+  for (const point of points.values()) {
+    for (const piece of pieces) {
+      if (point.x < piece.left || point.x > piece.right || point.z < piece.top || point.z > piece.bottom) continue;
+      if (!touches(piece, point) && isOn(point, piece.a, piece.b)) return false;
+    }
+    // Two walls in a straight line would have been merged.
+    if (point.meeting.length === 2) {
+      const [p, q] = point.meeting;
+      if (isOn(point, otherEnd(p, point), otherEnd(q, point))) return false;
+    }
+  }
+  for (let i = 0; i < pieces.length; i += 1) {
+    const p = pieces[i];
+    for (let j = i + 1; j < pieces.length; j += 1) {
+      const q = pieces[j];
+      if (p.left > q.right || q.left > p.right || p.top > q.bottom || q.top > p.bottom) continue;
+      const [hasA, hasB] = [touches(p, q.a), touches(p, q.b)];
+      if (hasA && hasB) return false;
+      if (!hasA && !hasB && crossing(p, q)) return false;
+    }
+  }
+  return true;
+}
+
 // The pieces of an opening's own wall that contain its centre, nearest first and
 // otherwise in order. There are several only when the centre is on a junction.
 function homesFor(wallId, centre, walls, sources) {

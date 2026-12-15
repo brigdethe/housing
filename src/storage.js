@@ -1,4 +1,5 @@
-import { LIMITS, findOpeningSlot, wallLength } from './house.js';
+import { LIMITS, findOpeningSlot } from './house.js';
+import { isConnected } from './walls.js';
 
 // House files and autosave. A file may come from anywhere, so parseHouse
 // trusts nothing: it checks every field and builds the house from fresh plain
@@ -9,7 +10,6 @@ const MESSAGE = "This file isn't a house this page can open.";
 // The longest house file, in characters.
 export const MAX_TEXT = 5 * 1024 * 1024;
 const MAX_ID_LENGTH = 40;
-const SHORTEST_WALL = 0.01;
 const SLOT_TOLERANCE = 1e-6;
 const FLOORS = 2;
 const ROOFS = ['none', 'flat', 'gable', 'hip'];
@@ -75,11 +75,9 @@ export function parseHouse(text) {
   check(floorList.length === FLOORS);
 
   const floors = floorList.map((floorData) => {
-    const walls = listOf(field(floorData, 'walls'), LIMITS.walls).map((wall) => {
-      const read = { id: readId(field(wall, 'id')), a: point(field(wall, 'a')), b: point(field(wall, 'b')) };
-      check(wallLength(read) >= SHORTEST_WALL);
-      return read;
-    });
+    const walls = listOf(field(floorData, 'walls'), LIMITS.walls)
+      .map((wall) => ({ id: readId(field(wall, 'id')), a: point(field(wall, 'a')), b: point(field(wall, 'b')) }));
+    check(isConnected(walls));
     const wallsById = new Map(walls.map((wall) => [wall.id, wall]));
 
     const openings = listOf(field(floorData, 'openings'), LIMITS.openings).map((opening) => {

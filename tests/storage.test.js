@@ -156,7 +156,7 @@ test('more damage is refused', () => {
 });
 
 test('size limits are enforced', () => {
-  const wall = (i) => ({ id: `w${i + 1}`, a: p(0, 0), b: p(1, 0) });
+  const wall = (i) => ({ id: `w${i + 1}`, a: p(0, i / 4), b: p(1, i / 4) });
   const house = createHouse();
   house.nextId = 5000;
   house.floors[0].walls = Array.from({ length: 2001 }, (_, i) => wall(i));
@@ -172,6 +172,58 @@ test('size limits are enforced', () => {
   refuses(' '.repeat(5 * 1024 * 1024 + 1));
   refuses(undefined);
   refuses(42);
+});
+
+// A house with these [x, z, x, z] lines as its Floor 1 or Floor 2 walls, joined or not.
+const withWalls = (lines, floor = 0) => {
+  const house = createHouse();
+  house.nextId = 5000;
+  house.floors[floor].walls = lines.map(([ax, az, bx, bz], i) => ({ id: `w${i + 1}`, a: p(ax, az), b: p(bx, bz) }));
+  return JSON.stringify(house);
+};
+
+test('walls that cross, touch or overlap without being joined are refused', () => {
+  for (const lines of [
+    [[0, 0, 10, 10], [0, 10, 10, 0]], // a cross
+    [[0, 0, 10, 0], [5, 0, 5, 8]], // a T
+    [[0, 0, 10, 0], [5, 0.004, 5, 8]], // nearly a T
+    [[0, 0, 10, 0], [5, -0.002, 5, 8]], // just past a T
+    [[0, 0, 10, 0], [5, 0, 15, 0]], // overlapping
+    [[0, 0, 10, 0], [0, 0, 5, 0]], // overlapping from a shared end
+    [[0, 0, 10, 0], [2, 0, 8, 0]], // one inside the other
+    [[0, 0, 10, 0], [0, 0, 10, 0]], // the same twice
+    [[0, 0, 10, 0], [10, 0, 0, 0]], // and backwards
+    [[0, 0, 10, 0], [0.002, 0, 10.002, 0]], // almost the same
+    [[0, 0, 100, 0], [0, 1, 100, -0.5]], // at a shallow angle
+    [[0, 0, 5, 0], [5, 0, 10, 0]], // one straight wall in two pieces
+    [[0, 0, 0.05, 0]], // too short to keep
+  ]) {
+    for (const floor of [0, 1]) {
+      refuses(withWalls(lines, floor));
+      refuses(withWalls([...lines].reverse(), floor));
+    }
+  }
+  // Joined, or clear of each other.
+  for (const lines of [
+    [[0, 0, 5, 0], [5, 0, 10, 0], [5, 0, 5, 8]],
+    [[0, 0, 10, 0], [5, 0.02, 5, 8]],
+    [[0, 0, 10, 0], [10.02, 0, 15, 0]],
+    [[0, 0, 10, 0], [0, 0, 10, 0.5]],
+  ]) parseHouse(withWalls(lines));
+});
+
+test('walls that would take minutes to join are refused at once', () => {
+  const many = (count, line) => Array.from({ length: count }, (_, i) => line(i));
+  for (const lines of [
+    many(400, (i) => (i % 2 ? [i, 0, i, 400] : [0, i, 400, i])), // a grid
+    many(2000, (i) => [i / 2, 0, i / 2 + 0.5, 0]), // one long line in pieces
+    many(2000, (i) => [i % 50, Math.floor(i / 50), (i % 50) + 0.05, Math.floor(i / 50)]), // crumbs
+  ]) {
+    const text = withWalls(lines);
+    const start = performance.now();
+    refuses(text);
+    assert.ok(performance.now() - start < 1000);
+  }
 });
 
 test('2000 openings on a floor are accepted and one more is refused', () => {
