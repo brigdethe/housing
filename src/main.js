@@ -299,9 +299,21 @@ async function openFile(reading) {
   await replaceHouse(house, nextModel);
 }
 
-const fileActions = {
+// On an empty canvas this only goes back to the start. Undo and Redo stay, and so does
+// whatever is stored, which may be a house that couldn't be read.
+async function startNew() {
+  if (isEmpty(state.house)) {
+    tools.cancel();
+    drawFloor(0);
+    showOnly('both');
+    view.fit();
+  } else if (!await replaceHouse(createHouse())) return;
   // The canvas is for drawing again.
-  new: async () => { if (await replaceHouse(createHouse())) view.animateLift(0); },
+  view.animateLift(0);
+}
+
+const fileActions = {
+  new: startNew,
   open: view && createFilePicker(openFile),
   save() {
     saveCopy(state.house);

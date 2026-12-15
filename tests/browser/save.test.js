@@ -235,6 +235,39 @@ appTest('a saved house with crossing walls is damaged, and from another tab it i
   assert.deepEqual(await getHouse(page), house);
 });
 
+appTest('New after undoing everything keeps Redo, saves nothing and starts at Floor 1', { ...EMPTY, reducedMotion: true }, async (page) => {
+  const start = await toScreen(page, p(0, 0));
+  await dragPlan(page, p(-8, 0), p(8, 0));
+  const house = await getHouse(page);
+  await choose(page, 'Undo');
+  await choose(page, 'Floor 2');
+  await page.evaluate(() => { window.houseBuilder.view.zoomAt(2); window.houseBuilder.view.panBy(90, 40); });
+  await countSaves(page);
+  await choose(page, '3D');
+  await waitForLift(page, 1);
+  await chooseFromFile(page, 'New');
+  await waitForLift(page, 0);
+  assert.equal(await question(page).count(), 0);
+  assert.deepEqual(await savesOf(page), [0]);
+  assert.equal(await button(page, 'Floor 1').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await toScreen(page, p(0, 0)), start);
+  await choose(page, 'Redo');
+  assert.deepEqual(await getHouse(page), house);
+
+  // Erased instead, it can still be undone.
+  await commit(page, createHouse());
+  await chooseFromFile(page, 'New');
+  await choose(page, 'Undo');
+  assert.deepEqual(await getHouse(page), house);
+});
+
+appTest('New after a damaged autosave leaves the stored text alone', startWith('{oops'), async (page) => {
+  await notice(page, DAMAGED).waitFor();
+  await chooseFromFile(page, 'New');
+  await settle(page);
+  assert.equal(await saved(page), '{oops');
+});
+
 const undrawable = () => addWall(createHouse(), 0, p(0, 0), p(77, 0));
 appTest('a saved house that cannot be drawn is treated as damaged', {
   house: null,
