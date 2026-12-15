@@ -551,9 +551,14 @@ for (const [name, { run, after }] of Object.entries(REPLACING)) {
     await run(page);
     await question(page).waitFor();
     assert.deepEqual(await getHouse(page), newer, 'it shows behind the question');
+    assert.equal(await question(page).getByText('Another tab has just changed this house.').count(), 1);
     await choose(page, 'Cancel');
     assert.deepEqual(await getHouse(page), newer);
     assert.equal(await saved(page), serializeHouse(newer));
+    // That is no news any more.
+    await run(page);
+    await question(page).waitFor();
+    assert.equal(await question(page).getByText('Another tab').count(), 0);
   });
 
   appTest(`${name} asks again when another tab changes the house meanwhile`, {}, async (page) => {

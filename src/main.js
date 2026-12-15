@@ -208,19 +208,19 @@ function chooseRoof(roof) {
 }
 
 // Stops any drag and takes over a newer house from another tab, so that what shows is what
-// would be replaced.
+// would be replaced. Returns whether there was one.
 function catchUp() {
   tools.cancel();
-  saving.takeNewer();
+  return saving.takeNewer();
 }
 
 // Replaces the house for good. With something to lose, it asks first. Another tab can change
 // the house while the question is open. Then it asks again, about the house that shows now.
-async function replaceHouse(house, nextModel) {
-  catchUp();
+// `isNews` says that the house which shows has only just come from another tab.
+async function replaceHouse(house, nextModel, isNews = catchUp()) {
   let asked = null;
   while (!isEmpty(state.house) && state.house !== asked) {
-    const news = asked ? 'Another tab has just changed this house. ' : '';
+    const news = asked || isNews ? 'Another tab has just changed this house. ' : '';
     asked = state.house;
     const isAgreed = await ask({
       title: 'Replace the current house?',
@@ -240,9 +240,9 @@ async function replaceHouse(house, nextModel) {
 
 // On an empty canvas there is nothing to lose, so the example is a step like any other.
 function openExample() {
-  catchUp();
+  const isNews = catchUp();
   if (!isEmpty(state.house)) {
-    replaceHouse(exampleHouse());
+    replaceHouse(exampleHouse(), undefined, isNews);
     return;
   }
   drawFloor(0);
@@ -270,12 +270,12 @@ async function openFile(reading) {
 // On an empty canvas this only goes back to the start. Undo and Redo stay, and so does
 // whatever is stored, which may be a house that couldn't be read.
 async function startNew() {
-  catchUp();
+  const isNews = catchUp();
   if (isEmpty(state.house)) {
     drawFloor(0);
     showOnly('both');
     view.fit();
-  } else if (!await replaceHouse(createHouse())) return;
+  } else if (!await replaceHouse(createHouse(), undefined, isNews)) return;
   // The canvas is for drawing again.
   view.animateLift(0);
 }

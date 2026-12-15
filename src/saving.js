@@ -51,11 +51,13 @@ export function createSaving({ history, tools, messages, tryToBuild, showHouse, 
     messages.show('otherTab', MESSAGES.otherTab);
   }
 
-  // Looks for a newer house from another tab. During a drag that waits until it ends.
+  // Looks for a newer house from another tab, and returns whether it took one over. During a
+  // drag that waits until it ends.
   function takeNewer() {
-    if (tools.isDragging) return;
+    if (tools.isDragging) return false;
     const newer = findNewer();
     if (newer) takeOver(newer);
+    return newer !== null;
   }
 
   return {
