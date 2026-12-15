@@ -7,7 +7,7 @@ import {
   addOpening, addRoom, addStairs, addWall, copyOutsideWalls, flipDoor, moveStairs, moveWall, moveWallEnd, removePart, rotateStairs,
 } from '../src/edits.js';
 import { exampleHouse } from '../src/example.js';
-import { buildHouse, disposeModel, fromRings, stairFootprint, toRings } from '../src/model/building.js';
+import { buildHouse, disposeModel, fromRings, outerArea, stairFootprint, toRings } from '../src/model/building.js';
 import { glass, ink, outlined, white } from '../src/model/ink.js';
 import { bottom, firstHit, isPartOf, named, top } from './model-helpers.js';
 
@@ -55,6 +55,65 @@ test('stairs open a hole in the floor above', () => {
   const plain = copyOutsideWalls(exampleHouse());
   assert.ok(firstHit(buildHouse(plain, { show: '2' }), [10, 30, 12], DOWN));
   assert.equal(firstHit(buildHouse(addStairs(plain, p(10, 12)), { show: '2' }), [10, 30, 12], DOWN), undefined);
+});
+
+// The middle of every level line of an object at one height, as [x, z] text.
+const levelLines = (object, y) => segments(object)
+  .filter((ends) => ends.every((end) => Math.abs(end.y - y) < 1e-6))
+  .map(([a, b]) => [(a.x + b.x) / 2, (a.z + b.z) / 2].map((n) => n.toFixed(3)).join());
+const span = ({ min, max }) => [min.x, max.x, min.z, max.z];
+
+test('slabs reach the outer wall faces', () => {
+  const model = buildHouse(copyOutsideWalls(exampleHouse()));
+  for (const name of ['Floor 1', 'Floor 2']) {
+    const [slab] = model.getObjectByName(name).children;
+    assert.deepEqual(span(new Box3().setFromObject(slab)), [-0.25, 36.25, -0.25, 24.25]);
+  }
+  for (const y of [-0.25, 4, 9.5, 14]) close(firstHit(model, [2, y, 40], [0, 0, -1]).point.z, 24.25);
+  // One line round the outside at each level of each floor.
+  for (const name of ['Door', 'Window']) for (const part of named(model, name)) part.removeFromParent();
+  for (const [name, levels] of [['Floor 1', [-0.5, 0, 9]], ['Floor 2', [9, 10, 19]]]) {
+    for (const y of levels) {
+      const lines = levelLines(model.getObjectByName(name), y);
+      assert.equal(new Set(lines).size, lines.length);
+      assert.equal(lines.filter((line) => line === '18.000,24.250').length, 1, `${name} at ${y}`);
+    }
+  }
+});
+
+test('loose walls and dividers add no slab', () => {
+  const house = addRoom(createHouse(), 0, p(0, 0), p(20, 10));
+  const plain = outerArea(house.floors[0].walls);
+  assert.deepEqual(plain.map((rings) => rings.length), [1]);
+  for (const [a, b] of [[p(20, 4), p(30, 4)], [p(20, 0), p(30, 0)], [p(10, 0), p(10, 10)], [p(40, 0), p(50, 0)]]) {
+    const more = addWall(house, 0, a, b);
+    const [slab] = buildHouse(more).getObjectByName('Floor 1').children;
+    assert.deepEqual(span(new Box3().setFromObject(slab)), [-0.25, 20.25, -0.25, 10.25]);
+    assert.deepEqual(polygonClipping.xor(plain, outerArea(more.floors[0].walls)), []);
+  }
+  assert.deepEqual(outerArea(addWall(createHouse(), 0, p(0, 0), p(9, 0)).floors[0].walls), []);
+});
+
+test('outer faces line up at odd angles, with loose walls at the corners', () => {
+  const corners = [p(0, 0), p(14, -4), p(24, 6), p(17, 20), p(3, 16)];
+  let house = corners.reduce((made, a, i) => addWall(made, 0, a, corners[(i + 1) % 5]), createHouse());
+  house = copyOutsideWalls(house);
+  house = addWall(house, 0, p(7, -2), p(10, 18));
+  house = addWall(house, 0, p(24, 6), p(31, 2));
+  house = addWall(house, 0, p(3, 16), p(1, 24));
+  const model = buildHouse(house);
+  corners.forEach((a, i) => {
+    const b = corners[(i + 1) % 5];
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    const [x, z] = [(b.x - a.x) / length, (b.z - a.z) / length];
+    // From 2 ft outside, at every level, the house starts half a wall before the centre line.
+    for (const y of [-0.25, 4, 9.5, 14]) {
+      for (const along of [5, length - 5]) close(firstHit(model, [a.x + x * along + z * 2, y, a.z + z * along - x * 2], [-z, 0, x]).distance, 1.75);
+    }
+  });
+  // No corner of a slab shows past the walls standing on it.
+  const [[outside]] = outerArea(house.floors[0].walls);
+  for (const [x, z] of outside) close(heightAt(buildHouse(house, { show: '1' }), x * 0.9999 + 0.0012, z * 0.9999 + 0.0008), 9);
 });
 
 test('each door and window appears once', () => {

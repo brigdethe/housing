@@ -5,7 +5,7 @@ import {
 import polygonClipping from 'polygon-clipping';
 import { SIZES, pointOnWall, wallLength } from '../house.js';
 import { findOutlines } from '../rooms.js';
-import { nearestOnLine } from '../walls.js';
+import { isStraight, nearestOnLine } from '../walls.js';
 import { glass, ink, isShared, outlined, surface, white } from './ink.js';
 
 // Turns house data into shapes. Plan x is world x, plan z is world z and height is y.
@@ -142,22 +142,40 @@ function shapeCorner(end, next) {
 }
 
 // One polygon for each wall, fitted to its neighbours. Loose ends run on by half a thickness.
-function wallPieces(walls) {
+// Where walls that form the outline meet, they are fitted to each other alone and any other
+// wall just starts at the junction, so the outside matches the slab and the other floor.
+function wallPieces(walls, isAround = () => true) {
   const endsOf = new Map(walls.map((wall) => [wall, []]));
   for (const ends of findJunctions(walls)) {
-    if (ends.length === 1) {
-      const [{ point, way }] = ends;
-      ends[0].right = [step(point, way, -HALF, HALF)];
-      ends[0].left = [step(point, way, -HALF, -HALF)];
-    } else {
-      ends.forEach((end, i) => shapeCorner(end, ends[(i + 1) % ends.length]));
+    const around = ends.filter((end) => isAround(end.wall));
+    const fitted = around.length > 1 ? around : ends;
+    const ahead = ends.length === 1 ? -HALF : 0;
+    for (const end of ends) {
+      end.right = [step(end.point, end.way, ahead, HALF)];
+      end.left = [step(end.point, end.way, ahead, -HALF)];
     }
+    if (fitted.length > 1) fitted.forEach((end, i) => shapeCorner(end, fitted[(i + 1) % fitted.length]));
     for (const end of ends) {
       const middle = ends.length === 1 ? [] : [end.point];
       endsOf.get(end.wall).push([...end.right, ...middle, ...end.left.toReversed()]);
     }
   }
   return walls.map((wall) => toRings(endsOf.get(wall).flat()));
+}
+
+// The walls that form a floor's closed outlines, without dividers and loose walls.
+const outlineWalls = (walls) =>
+  findOutlines(walls).flatMap((points) => points.map((a, i) => ({ a, b: points[(i + 1) % points.length] })));
+
+// The area a floor's slab covers, out to the outer wall faces, as polygon-clipping data.
+export function outerArea(walls) {
+  const around = outlineWalls(walls);
+  if (around.length === 0) return [];
+  try {
+    return polygonClipping.union(...wallPieces(around)).map(([outside]) => [outside]);
+  } catch {
+    return findOutlines(walls).map(toRings);
+  }
 }
 
 const reach = (opening) => {
@@ -176,7 +194,12 @@ function splitWall(wall, openings) {
 // The plan of a floor's walls: `whole` for its lines, and `cut` with the openings taken out.
 function joinWalls({ walls, openings }) {
   try {
-    const whole = polygonClipping.union(...wallPieces(walls));
+    const around = outlineWalls(walls);
+    const isAround = (wall) => {
+      const middle = pointOnWall(wall, wallLength(wall) / 2);
+      return around.some(({ a, b }) => isStraight(middle, a, b));
+    };
+    const whole = polygonClipping.union(...wallPieces(walls, isAround));
     if (openings.length === 0) return { whole, cut: whole };
     const gaps = openings.map((o) => strip(walls.find((w) => w.id === o.wallId), ...reach(o), HALF + CUT));
     return { whole, cut: polygonClipping.difference(whole, ...gaps) };
@@ -189,15 +212,17 @@ function joinWalls({ walls, openings }) {
   }
 }
 
-// Lines round the bottom and top of the walls, and up each corner.
-function wallLines(multiPolygon, from, to) {
+// Lines round the bottom and top of a raised plan, and up each corner. `hasTop` can leave
+// out the top line between two corners.
+function planLines(multiPolygon, from, to, hasTop = () => true) {
   const points = [];
   for (const corners of multiPolygon.flat().map(cornersOf)) {
     if (corners.length < 3) continue;
     corners.forEach((corner, i) => {
       const { x, z } = corner;
       const next = corners[(i + 1) % corners.length];
-      points.push(x, from, z, next.x, from, next.z, x, to, z, next.x, to, next.z);
+      points.push(x, from, z, next.x, from, next.z);
+      if (hasTop(corner, next)) points.push(x, to, z, next.x, to, next.z);
       const p = unit(corners.at(i - 1), corner);
       const q = unit(corner, next);
       if (Math.abs(p.x * q.z - p.z * q.x) > BEND || p.x * q.x + p.z * q.z < 0) points.push(x, from, z, x, to, z);
@@ -208,14 +233,26 @@ function wallLines(multiPolygon, from, to) {
   return new LineSegments(geometry, ink);
 }
 
-function slabShapes(outlines, holes) {
-  const whole = outlines.map(toRings);
-  if (holes.length === 0) return fromRings(whole);
+function cutHoles(area, holes) {
+  if (area.length === 0 || holes.length === 0) return area;
   try {
-    return fromRings(polygonClipping.difference(whole, ...holes));
+    return polygonClipping.difference(area, ...holes);
   } catch {
-    return fromRings(whole);
+    return area;
   }
+}
+
+function addSlab(group, area, holes, from, to) {
+  const slab = cutHoles(area, holes);
+  if (slab.length === 0) return;
+  group.add(new Mesh(raise(fromRings(slab), from, to), white));
+  // The walls standing on the edge already draw the line there.
+  const edges = area.flat().map(cornersOf).flatMap((corners) => corners.map((a, i) => [a, corners[(i + 1) % corners.length]]));
+  const isInside = (a, b) => {
+    const middle = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+    return edges.every(([start, end]) => nearestOnLine(middle, start, end).gap > HAIRLINE);
+  };
+  group.add(planLines(slab, from, to, isInside));
 }
 
 const rectangle = (left, bottom, right, top) =>
@@ -305,13 +342,12 @@ function buildFloor(data, level, stairs, shared) {
   if (data.walls.length === 0) return group;
 
   const base = level * UPPER;
-  const outlines = findOutlines(data.walls);
-  const shapes = slabShapes(outlines, level === 0 ? [] : stairs.map((s) => toRings(stairFootprint(s))));
-  if (shapes.length > 0) outlined(group, raise(shapes, base - (level === 0 ? GROUND : SLAB), base));
+  const holes = level === 0 ? [] : stairs.map((s) => toRings(stairFootprint(s)));
+  addSlab(group, outerArea(data.walls), holes, base - (level === 0 ? GROUND : SLAB), base);
 
   const { whole, cut } = joinWalls(data);
   group.add(new Mesh(raise(fromRings(cut), base, base + WALL), [shared.wallTop, white]));
-  group.add(wallLines(whole, base, base + WALL));
+  group.add(planLines(whole, base, base + WALL));
   for (const opening of data.openings) {
     addOpeningParts(group, data.walls.find((w) => w.id === opening.wallId), opening, base, shared);
   }
