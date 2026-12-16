@@ -35,4 +35,10 @@ Work only in C:/Users/Bright/Desktop/Projects/house-builder on build/house-build
 
 ## Completion checks
 - [x] Run unit tests, browser suite and production build, then exercise both feature groups in the built app on desktop and touch. Check the displayed dimensions, persisted values and 3D geometry. Check invalid operations, undo, redo and reload.
-- [ ] Review the integrated work, resolve verified issues, confirm the local preview serves the current build, and keep the branch unmerged.
+- [x] Review the integrated work, resolve verified issues, confirm the local preview serves the current build, and keep the branch unmerged.
+
+## Verification record
+
+The final production code at `4b2e483` passed all 313 unit tests and all 185 browser tests on December 16, 2026. The browser run used Chrome on Windows with its default settings and included the large-house drag benchmark. Touch checks used simulated input. The production build passed and matched the local preview.
+
+Additional checks covered 500 generated plans, 100 floors with different heights, stair clearance under sloping roofs, rail collisions, and undo and reload after a blocked edit. For shallow balconies on a phone, zoom in if the edge snaps back to the wall.
