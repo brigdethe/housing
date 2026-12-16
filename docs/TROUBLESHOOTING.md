@@ -19,7 +19,7 @@ Autosave holds one house per origin. Clearing site data removes it. There is no 
 
 ## 3D will not open
 
-Choose **3D** to locate the first issue. Work on the highlighted floor in Flat.
+Choose **3D** to locate the first issue. Work on the highlighted floor in **Plan**.
 
 | Highlight or symptom | Likely cause | Repair |
 | --- | --- | --- |
@@ -34,7 +34,8 @@ For an older unsupported house, repair the lower levels first. To remove unsuppo
 
 ## The view looks wrong
 
-- **View is missing.** Finish lifting to 3D. Exit Walk before changing inspection settings.
+- **The tools folded away.** Tap the active tool at the bottom to expand the palette. For **Cutaway**, **Explode**, **Sunlight**, **Roof** or **Lift**, exit Walk and choose **3D**. You can open **Materials** or **Walk** directly from Plan.
+- **I can’t find Exact size.** Draw the wall or room, choose **Select** and tap it. Choose **Edit length** or **Edit room**. On a phone or tablet, tap the ruler.
 - **A roof disappeared.** Turn off Cutaway, select All floors and check the section style. A lower terrace or irregular section can be flat or open. A slope requires a compatible rectangle.
 - **An upper floor vanished.** Switch from an isolated floor to All floors and choose **Show the whole house**.
 - **Walk will not pass a window.** Use a doorway. Approach stairs from an end, aligned with the run. The railing and the sides of an upper opening block movement.

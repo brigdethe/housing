@@ -19,7 +19,7 @@ For an existing checkout, start in the repository root and skip the clone and di
 
 1. Check `git status -sb` and start a topic branch from the intended baseline. The integrated editor is on `build/house-builder`.
 2. Find the affected code in the [module map](docs/ARCHITECTURE.md#code-map). Reproduce the issue with a small house and add a focused test.
-3. For a design edit, check undo, redo, file round trips and invalid inputs. For a view change, check switching to Flat, resizing and keyboard and touch controls.
+3. For a design edit, check undo, redo, file round trips and invalid inputs. For a view change, check switching to Plan, resizing and keyboard and touch controls.
 4. Run the [verification commands](docs/TESTING.md#full-check) and `git diff --check`. Describe any checks you could not run.
 5. Update the relevant guide when controls, constraints or file fields change. Record significant design choices under [docs/decisions](docs/README.md#why-the-editor-behaves-this-way).
 

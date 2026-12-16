@@ -4,7 +4,17 @@
 
 ## Floating controls
 
-Tap the active tool to expand the palette. Pick a tool or touch the drawing to fold it. Use **Select** to highlight a room or wall and show actions for that selection. Use **Multi** to combine selections. At the top, the floor number opens the level menu, **+** adds a floor and the three dots open **File**.
+Tap the active tool at the bottom to expand the palette. Pick a tool or touch the drawing to fold it. On phones and tablets, look for these icons.
+
+| Icon | Action |
+| --- | --- |
+| Layers and a number | Switch floors. The number shows the current floor. Tap **+** beside it to add a level. |
+| Floor plan, cube, walking figure | Switch to **Plan**, **3D** or **Walk**. On narrow phones these sit below the other top controls. |
+| Three dots | Open **File** to load a house, save a copy or try the example. |
+| Colour swatches | Open **Materials** directly from Plan. The house lifts automatically. |
+| Arrow pointer | Choose **Select**, then tap a room or wall to highlight it and show its actions. |
+| Checkmark inside four corners | Choose **Multi** to add or remove items from a selection. |
+| Ruler | Edit the selected wall or room. Draw it first, then select it to enter measurements. |
 
 ## Add a second, third or later floor
 
@@ -20,7 +30,7 @@ There is no two-floor cap. File size, geometry limits and the browser's resource
 
 | Goal | Control | What to expect |
 | --- | --- | --- |
-| Edit a measurement | Select a wall or room, then tap the ruler | Enter decimal feet and choose **Apply**. |
+| Edit a measurement | Select a wall or room, then choose **Edit length** or **Edit room** (ruler icon) | Enter decimal feet and choose **Apply**. |
 | See area or name a space | **Select → Edit room** | Area follows wall centrelines. Enclosed inner rooms are subtracted. |
 | Change an outline | Drag a wall, endpoint or room | Connected corners follow. Use **Edit length** for a precise side. |
 | Space openings evenly | Drag a third opening along its wall | Matching measurements show the equal-spacing snap. |

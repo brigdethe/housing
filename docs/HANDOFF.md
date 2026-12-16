@@ -4,7 +4,7 @@
 
 ## Where things stand
 
-The working editor is in [brigdethe/housing](https://github.com/brigdethe/housing) on `build/house-builder`. There is no separate backend to start.
+The working editor is in [brigdethe/housing](https://github.com/brigdethe/housing) on `build/house-builder`. Pushes to that branch publish the [live editor](https://brigdethe.github.io/housing/) through [GitHub Pages](../CONTRIBUTING.md#preview-and-static-hosting). There is no separate backend to start.
 
 The project began with a two-floor design. Today `floors` is a variable-length array. The internal value `'both'` still means **All floors**, including in a tower. The sample house already includes a blank Floor 2. A new empty house starts with Floor 1.
 
@@ -25,10 +25,11 @@ The project began with a two-floor design. Today `floors` is a variable-length a
 | A roof resets or clips after an edit | [Section matching](../src/model/roof.js) and [camera](../src/view.js) | [Roof editor cases](../tests/browser/roof-sections.test.js) |
 | Walk sticks on a landing or crosses a barrier | [Movement](../src/walk.js) and [stair geometry](../src/stairs.js) | [Movement cases](../tests/walk.test.js) |
 | The palette, highlights or material swatches misbehave | [Floating controls](../src/studio.js) and [layout](../src/studio.css) | [Tablet and phone checks](../tests/browser/studio.test.js) |
-| A phone control disappears | [Layout](../src/style.css) and [Walk controls](../src/walk-controls.js) | [Walk browser cases](../tests/browser/walk.test.js) |
+| A control overlaps the drawing or misses taps | [Responsive layout](../src/studio.css) and `fitFraming` in [view.js](../src/view.js) | [Mobile touch checks](TESTING.md#focused-checks) and [camera tests](../tests/view.test.js) |
 
 ## What to preserve
 
+- The top controls are 34px tall on desktop and 36px tall in icon mode. Keep the mobile tap areas at least 44 × 44px, including the parts outside the visible bars. The drawing palette uses two rows on portrait phones.
 - Check a proposed edit before writing history or autosave. Let people repair older plans one issue at a time.
 - Save design choices. Keep temporary camera settings, selection and Walk position out of house files.
 - Test both an ordinary fitted view and a manually zoomed view. Exiting Walk after resize should behave like resizing outside Walk.
@@ -36,9 +37,9 @@ The project began with a two-floor design. Today `floors` is a variable-length a
 
 ## Last verification
 
-The [3D milestone](better-3d.md#verification) records 330 unit tests, 197 Chrome tests before the last camera fix and 44 selected Chrome checks after it, including two new cases. These counts describe that revision. Run the [current commands](TESTING.md) to check another checkout.
+For [8c4f944](https://github.com/brigdethe/housing/commit/8c4f94483c46b27ac43baeb892653a04a4ac07ee), 347 checks passed. These covered the unit suite, the studio, build, journey, precision and support browser files, and the [mobile control case](TESTING.md#focused-checks). The full browser suite was not run.
 
-Test on physical mobile hardware before release. Some older browser tests still reference the former toolbar or View menu. The current editing flows are covered in studio, journey, support and build browser tests. Furniture, appliances and per-room decorating were deliberately left out. See [roadmap and limits](ROADMAP.md).
+The [Pages deployment](https://github.com/brigdethe/housing/actions/runs/49850044018) passed. In Chrome at 1280 × 800, 820 × 1180 and 390 × 844, the example opened, switched to 3D and retained a brick finish after reload. Touch was simulated. Physical phone and tablet checks remain open.
 
 ## Next handoff template
 

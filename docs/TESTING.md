@@ -27,13 +27,16 @@ Pick one row for the change under investigation.
 | Stairs and walkthrough | `node --test tests/walk.test.js tests/browser/walk.test.js tests/browser/construction.test.js` |
 | Roof sections and pitch | `node --test tests/roof-sections.test.js tests/browser/roof-sections.test.js` |
 | Cutaway, separation and lighting | `node --test tests/browser/inspection.test.js tests/browser/daylight.test.js` |
+| Floating controls, selection and materials | `node --test tests/browser/studio.test.js` |
 | Mouse and touch journeys | `node --test tests/browser/journey.test.js` |
 
-To replay one failure, put the name filter before the test path.
+To check icon labels, 44 × 44 CSS pixel tap targets and overlap at nine phone and tablet sizes, run the mobile case on its own.
 
 ```sh
-node --test --test-name-pattern="every control is named" tests/browser/lift.test.js
+node --test --test-name-pattern="every mobile control is named" tests/browser/lift.test.js
 ```
+
+Some older browser tests still target the former toolbar and View menu. Use the studio tests above for the current controls. The [Pages workflow](../.github/workflows/pages.yml) runs unit tests and builds the app. Run the Chrome checks locally.
 
 ## Production smoke test
 

@@ -4,6 +4,13 @@
 
 These milestones follow repository history, newest first. They describe changes to the editor and do not imply a public deployment.
 
+## Compact editor and mobile controls
+
+- Added a folding tool palette, selection highlights and actions for the selected part. Select a wall or room to edit its measurements.
+- Added direct access to Materials and Walk from Plan. The 3D palette groups Cutaway, Explode, Sunlight, Roof and Lift.
+- Reduced padding in the toolbars, selection row and panels. Phones and tablets use icons with 44 × 44px tap targets. The fitted view uses the extra canvas space.
+- Set up [GitHub Pages](https://brigdethe.github.io/housing/) to publish after a successful test and build on the default branch.
+
 ## Documentation handoff
 
 - Added a developer handoff, feature index, architecture and decision records, sample house file, test recipes, troubleshooting and a roadmap.

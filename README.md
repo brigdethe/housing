@@ -21,7 +21,9 @@ To stop it, press Ctrl+C in the terminal.
 
 ## Draw a house
 
-On phones and tablets, the toolbar uses icons. The number on the layers icon shows the current floor. The floating palette shrinks when you pick a tool or touch the drawing. Tap the active tool at the bottom to expand it. The dots at the top right open **File**. A new house starts with **Wall**. Reopening a saved plan starts with **Select**.
+A new house starts with **Wall**. A saved plan opens with **Select**. Tap the active tool at the bottom to expand the palette. It folds when you choose a tool or touch the drawing.
+
+On phones and tablets, use the layers icon to switch floors and **…** to open **File**. The top controls switch between **Plan**, **3D** and **Walk**. See the [mobile icon guide](docs/FEATURES.md#floating-controls).
 
 1. Choose **Room** and drag a rectangle, or choose **Wall** and drag one wall at a time.
 2. Choose **Door** or **Window** and click a wall.
@@ -34,7 +36,6 @@ If something goes wrong, use **Undo**. To look at a finished house first, choose
 
 - Fine dashed lines show matching edges and centres as you drag. To space features evenly, drag a third column or opening into line with two others. Pause near the midpoint or just beyond the pair until the two measurements match. Move away to release the snap. Wall joins take priority.
 - Red marks show conflicts before you let go. Move clear to continue, or press **Escape** to cancel. Releasing over a conflict explains why the change was blocked.
-
 - Drag to see live measurements. To enter decimal feet, select an existing wall or room and tap the ruler on mobile, or **Edit length** or **Edit room** on desktop.
 - In Plan, choose **Select** and tap inside a room. **Edit room** shows its area and lets you name it. For rectangles, change width and depth from the top corner (top left on a level edge). For other shapes, select a side and choose **Edit length**. Its first end stays fixed.
 - Drag inside a room to move its walls, openings, columns and stairs together. Neighbouring walls follow shared corners. Drag a wall sideways or pull an end to adjust the outline. **Undo** reverses one drag.
