@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addFloor, addRoom, addStairs, copyOutsideWalls, setConstruction, setRoof } from '../src/edits.js';
+import { addBalcony, addFloor, addRoom, addStairs, copyOutsideWalls, setConstruction, setRoof } from '../src/edits.js';
 import { createHouse } from '../src/house.js';
-import { buildRoof, roofSections, setRoofSection } from '../src/model/roof.js';
+import { buildRoof, effectiveRoof, roofSections, setRoofSection } from '../src/model/roof.js';
 import { separateLevels } from '../src/model/inspection.js';
 import { parseHouse, serializeHouse, HouseFileError } from '../src/storage.js';
 import { stairMetrics } from '../src/stairs.js';
@@ -67,4 +67,28 @@ test('a rectangular wing keeps its slope beside a separate irregular flat roof',
   close(hit(0).point.y, 16.625);
   assert.equal(hit(16.7).object.userData.section, left.key);
   assert.equal(hit(16.8).object.userData.section, right.key);
+});
+
+test('an upper balcony without closed rooms clips only the affected roof', () => {
+  const deck = addBalcony(setRoof(room, 'gable'), 1, p(-3, -3), p(3, 3));
+  const [part] = roofSections(deck);
+  assert.equal(effectiveRoof(deck), 'flat');
+  assert.equal(part.style, 'flat');
+  assert.equal(setRoofSection(deck, part.key, 'hip'), deck);
+  const house = addRoom(deck, 0, p(25, 0), p(35, 20));
+  const roof = buildRoof(house);
+  const hit = (x, z) => firstHit(roof, [x, 60, z], [0, -1, 0]);
+  assert.ok(!hit(0, 0));
+  close(hit(5, 0).point.y, 9.5);
+  close(hit(30, 10).point.y, 12.125);
+  const split = addBalcony(setRoof(room, 'hip'), 1, p(-3, -16), p(3, 16));
+  assert.deepEqual(roofSections(split).map((s) => s.style), ['flat', 'flat']);
+});
+
+test('adjacent upper balcony trims the eaves without disabling the slope', () => {
+  const deck = addBalcony(setRoof(room, 'hip'), 1, p(17, -3), p(22, 3));
+  const roof = buildRoof(deck);
+  assert.equal(roofSections(deck)[0].style, 'hip');
+  assert.ok(firstHit(roof, [16.95, 60, 0], [0, -1, 0]));
+  assert.ok(!firstHit(roof, [17.05, 60, 0], [0, -1, 0]));
 });

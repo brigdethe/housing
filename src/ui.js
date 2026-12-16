@@ -26,7 +26,7 @@ const NOTHING_IN_3D = 'Nothing to show in 3D yet. Choose Flat to draw.';
 const ROOFS = [
   { name: 'none', label: 'Off' }, { name: 'flat', label: 'Flat' }, { name: 'gable', label: 'Gable' }, { name: 'hip', label: 'Hip' },
 ];
-const ROOF_REASONS = { open: 'Close the outside walls first', shape: 'Sloped roofs need a rectangular house' };
+const ROOF_REASONS = { balcony: 'Slopes need a footprint clear of balconies', open: 'Close the outside walls first', shape: 'Sloped roofs need a rectangular house' };
 const NOTHING_TO_COPY = `${ROOF_REASONS.open} to copy them from the floor below`;
 const FILE_ITEMS = [
   { name: 'new', label: 'New' },
@@ -53,6 +53,7 @@ export function describeRoof(house, shown) {
   if (roof !== 'none') {
     if (effective === 'none') note = `The ${roof} roof shows once the outside walls are closed.`;
     else if (shown !== 'both') note = 'The roof shows with all floors.';
+    else if (roofProblem(house, roof) === 'balcony') note = 'Showing flat sections to keep balconies clear.';
     else if (effective !== roof) note = `Showing a flat roof for now, because a ${roof} roof needs a rectangular house.`;
     else note = 'To see inside, choose Off or show a single floor.';
   }

@@ -39,19 +39,44 @@ function rectangleOf(corners) {
   return { middle, way: sides[0].way, long: isSquare ? wide : sides[0].half, wide };
 }
 
+const decksAbove = (house, level) => (house.floors[level + 1]?.balconies ?? [])
+  .map((item) => toRings(accessoryCorners('balcony', item)));
+
+// Retain the original polygon for an untouched footprint. A cut through
+// a rectangle may leave rectangular pieces, but neither can carry its slope.
+function clearDecks(area, decks) {
+  if (!decks.length) return area;
+  return area.flatMap((polygon) => {
+    try {
+      const blockers = decks.filter((deck) => combine('intersection', polygon, deck).length);
+      return blockers.length ? combine('difference', polygon, ...blockers) : [polygon];
+    } catch {
+      // Omit an uncertain footprint rather than building through a deck.
+      return [];
+    }
+  });
+}
+
 export function roofProblem(house, style) {
   if (style === 'none') return null;
   const level = roofLevel(house);
   if (level < 0) return 'open';
   if (style === 'flat') return null;
-  return findOutlines(house.floors[level].walls).every(rectangleOf) ? null : 'shape';
+  const { walls, wallThickness } = house.floors[level];
+  if (!findOutlines(walls).every(rectangleOf)) return 'shape';
+  const decks = decksAbove(house, level);
+  if (decks.length) {
+    const area = outerArea(walls, wallThickness);
+    if (!clearDecks(area, decks).some((polygon) => area.includes(polygon))) return 'balcony';
+  }
+  return null;
 }
 
 // The roof to show. The saved choice stays as it is, so a slope returns once the shape allows it.
 export function effectiveRoof(house) {
   const problem = roofProblem(house, house.roof);
   if (problem === 'open') return 'none';
-  return problem === 'shape' ? 'flat' : house.roof;
+  return problem ? 'flat' : house.roof;
 }
 
 // Triangles covering some flat shapes whose corners bulge outwards.
@@ -199,8 +224,8 @@ export function roofSections(house) {
     const floor = house.floors[level];
     const thickness = floor.wallThickness ?? SIZES.wallThickness;
     const area = outerArea(floor.walls, thickness);
-    const decks = (house.floors[level + 1]?.balconies ?? []).map((item) => toRings(accessoryCorners('balcony', item)));
-    const exposed = level === top ? area : withoutSlivers(cutHoles(area, [...covered, ...decks]), thickness);
+    const decks = decksAbove(house, level);
+    const exposed = level === top ? clearDecks(area, decks) : withoutSlivers(cutHoles(area, [...covered, ...decks]), thickness);
     const outlines = level === top ? findOutlines(floor.walls) : [];
     const upper = edgesOf(covered);
     const base = levels[level + 1] - SIZES.slab;
@@ -208,9 +233,10 @@ export function roofSections(house) {
       const key = sectionKey(level, polygon);
       const boundary = polygon[0].map(([x, z]) => ({ x, z }));
       const matches = outlines.filter(([corner]) => contains(boundary, corner) || boundary.some((p) => p.x === corner.x && p.z === corner.z));
-      const rect = matches.length === 1 ? rectangleOf(matches[0]) : null;
+      const clipped = level === top && !area.includes(polygon);
+      const rect = !clipped && matches.length === 1 ? rectangleOf(matches[0]) : null;
       const inherited = rect || fallback === 'none' ? fallback : 'flat';
-      const section = { key, level, base, polygon, upper, rect, thickness, terrace: level < top, inherited };
+      const section = { key, level, base, polygon, upper, rect, thickness, decks, clipped, terrace: level < top, inherited };
       const edit = overrides.get(key);
       const valid = edit && validRoofChoice(section, edit.style, edit.pitch);
       sections.push({ ...section, style: valid ? edit.style : inherited, pitch: valid ? edit.pitch ?? DEFAULT_PITCH : DEFAULT_PITCH });
@@ -294,6 +320,10 @@ export function buildRoof(house) {
         overhang = other.rect ? Math.min(overhang, clearance(rect, other.rect, thickness))
           : irregularClearance(rect, other.polygon, thickness, overhang);
         if (overhang <= 0) break;
+      }
+      for (const deck of section.decks) {
+        if (overhang <= 0) break;
+        overhang = irregularClearance(rect, deck, thickness, overhang);
       }
       addSlopes(group, rect, style, base, Math.max(0, overhang), thickness, pitch);
     }

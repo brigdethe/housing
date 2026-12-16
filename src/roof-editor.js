@@ -63,7 +63,8 @@ export function createRoofEditor(panel, commit, highlight, done) {
     range.value = selected.pitch;
     showPitch();
     for (const option of [...style.options].slice(2)) option.disabled = !selected.rect;
-    reason.textContent = selected.terrace ? 'Terraces stay flat for clearance above.' : 'Slopes need a rectangular outline.';
+    if (selected.clipped) reason.textContent = 'This section stays flat to clear a balcony.';
+    else reason.textContent = selected.terrace ? 'Terraces stay flat for clearance above.' : 'Slopes need a rectangular outline.';
   }
   function refresh() {
     const key = picker.value;
