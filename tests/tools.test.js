@@ -26,7 +26,7 @@ test('the tools know nothing about Three.js', () => {
 // A flat view at `scale` pixels per foot, with the plan's middle at the screen's corner.
 function setUp({ house = createHouse(), tool = 'wall', floor = 0, scale = 20, lift = 0 } = {}) {
   const state = { house, floor, selection: null, tool };
-  const seen = { commits: [], preview: null, lifts: [], selections: 0, misses: [], clicksIn3D: 0 };
+  const seen = { commits: [], preview: null, lifts: [], selections: 0, misses: [], overlaps: [], clicksIn3D: 0 };
   const view = {
     lift,
     pixelsPerFoot: scale,
@@ -40,6 +40,7 @@ function setUp({ house = createHouse(), tool = 'wall', floor = 0, scale = 20, li
     showPreview: (preview, isPressed = false) => Object.assign(seen, { preview, isPressed }),
     showSelection: () => { seen.selections += 1; },
     onMiss: (type, isOnWall) => seen.misses.push([type, isOnWall]),
+    onOverlap: (flight) => seen.overlaps.push(flight),
     onClickIn3D: () => { seen.clicksIn3D += 1; },
   });
   // Events at plan points, moved by a few pixels if asked.
@@ -694,6 +695,41 @@ test('stairs are not offered where the same flight already stands', () => {
   assert.equal(seen.commits.length, 0);
   move(6, 5, { buttons: 0 });
   assert.deepEqual(seen.preview.stairs, { ...p(6, 5), turn: 0, floor: 0 });
+});
+
+test('a stair drag reports the snapped duplicate only on release', () => {
+  for (const floor of [0, 1]) {
+    let house = addFloor(createHouse());
+    for (const x of [5, 15]) {
+      house = addStairs(house, p(x, 5), floor);
+      house = rotateStairs(house, house.stairs.at(-1).id);
+    }
+    const { down, move, up, state, seen } = setUp({ house, tool: 'select', floor });
+    down(5, 5);
+    move(14.9, 5);
+    assert.deepEqual(seen.overlaps, []);
+    up(14.9, 5);
+    assert.equal(state.house, house);
+    const [flight] = house.stairs;
+    assert.deepEqual(seen.overlaps, [{ ...flight, x: 15 }]);
+
+    down(5, 5);
+    move(14.9, 5);
+    up(5, 5);
+    down(5, 5);
+    up(5.21, 5);
+    assert.equal(state.house, house);
+    assert.equal(seen.overlaps.length, 1);
+  }
+});
+
+test('a stair drag can align flights across floors without an overlap notice', () => {
+  const house = addStairs(addStairs(createHouse(), p(5, 5)), p(15, 5), 1);
+  const { down, up, state, seen } = setUp({ house, tool: 'select' });
+  down(5, 5);
+  up(15, 5);
+  assert.deepEqual(state.house.stairs.map(plain), [p(15, 5), p(15, 5)]);
+  assert.deepEqual(seen.overlaps, []);
 });
 
 test('a door or window that cannot be placed says whether a wall was there', () => {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { addFloor, addRoom, addStairs, addWall, copyOutsideWalls, setRoof } from '../../src/edits.js';
-import { createHouse } from '../../src/house.js';
+import { createHouse, stairFootprint } from '../../src/house.js';
+import { toRings } from '../../src/model/shapes.js';
 import { appTest, button, dragPlan, getHouse, getLift, toScreen } from './helpers.js';
 
 const p = (x, z) => ({ x, z });
@@ -53,6 +54,21 @@ appTest('touch refuses duplicate and overlapping stairs, then guides landing rep
   assert.equal((await getHouse(page)).roof, 'gable');
   await choose(page, 'Undo');
   assert.equal(await getLift(page), 0);
+});
+
+appTest('dragging stairs onto an identical flight marks the destination and keeps the saved house', {
+  house: addStairs(stairs, p(18, 12)), reducedMotion: true,
+}, async (page) => {
+  const before = await saved(page);
+  const house = await getHouse(page);
+  await choose(page, 'Select');
+  await dragPlan(page, p(12, 12), p(18, 12));
+  await marked(page, /overlap/);
+  const [ring] = toRings(stairFootprint(house.stairs[1]));
+  assert.equal(await page.locator('.unsupported path').getAttribute('d'), `M${ring.join('L')}Z`);
+  assert.deepEqual(await getHouse(page), house);
+  assert.equal(await saved(page), before);
+  assert.equal(await button(page, 'Undo').isEnabled(), false);
 });
 
 appTest('a wall through an upstairs stairwell leaves redo and autosave intact', {

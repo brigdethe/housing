@@ -101,14 +101,14 @@ export function flipDoor(house, floor, id) {
 }
 
 // Whether another flight already has this place and turn.
-const isTaken = (house, { id, x, z, turn, floor }) =>
+export const isStairSpotTaken = (house, { id, x, z, turn, floor }) =>
   house.stairs.some((other) => other.floor === floor && other.id !== id && other.x === x && other.z === z && other.turn === turn);
 
 // The flight that would be placed at a point, or null when the same one already stands there.
 export function stairsAt(house, point, floor = 0) {
   if (!Number.isInteger(floor) || !house.floors[floor]) return null;
   const stairs = { floor, x: onGrid(point.x), z: onGrid(point.z), turn: 0 };
-  return isTaken(house, stairs) ? null : stairs;
+  return isStairSpotTaken(house, stairs) ? null : stairs;
 }
 
 export function addStairs(house, point, floor = 0) {
@@ -122,7 +122,7 @@ export function addStairs(house, point, floor = 0) {
 function changeStairs(house, id, changes) {
   const old = house.stairs.find((s) => s.id === id);
   const stairs = { ...old, ...changes };
-  if (!old || sameData(stairs, old) || !isInReach(stairs) || isTaken(house, stairs)) return house;
+  if (!old || sameData(stairs, old) || !isInReach(stairs) || isStairSpotTaken(house, stairs)) return house;
   return { ...house, stairs: house.stairs.map((s) => (s === old ? stairs : s)) };
 }
 
@@ -134,7 +134,7 @@ export function moveStairs(house, id, point) {
 export function rotateStairs(house, id) {
   const old = house.stairs.find((s) => s.id === id);
   if (!old) return house;
-  const turn = [1, 2, 3].map((by) => (old.turn + by) % 4).find((next) => !isTaken(house, { ...old, turn: next }));
+  const turn = [1, 2, 3].map((by) => (old.turn + by) % 4).find((next) => !isStairSpotTaken(house, { ...old, turn: next }));
   return turn === undefined ? house : changeStairs(house, id, { turn });
 }
 

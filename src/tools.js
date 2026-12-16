@@ -1,6 +1,6 @@
 import {
   addOpening, addRoom, addStairs, addWall, flipDoor, moveOpening, moveStairs, moveWall, moveWallEnd, removePart, roomLines,
-  rotateStairs, stairsAt, wallLines,
+  isStairSpotTaken, rotateStairs, stairsAt, wallLines,
 } from './edits.js';
 import { preferFlip } from './geometry.js';
 import { LIMITS, SIZES, findOpeningSlot, onGrid, pointOnWall, unit, wallLength } from './house.js';
@@ -173,7 +173,7 @@ export function createTools({
     stairs({ id }, by) {
       const from = state.house.stairs.find((stairs) => stairs.id === id);
       const to = { x: onGrid(from.x + by.x), z: onGrid(from.z + by.z) };
-      return { key: `${to.x},${to.z}`, edit: () => moveStairs(state.house, id, to) };
+      return { key: `${to.x},${to.z}`, edit: () => moveStairs(state.house, id, to), stairs: { ...from, ...to } };
     },
 
     // An opening slides along its wall, or goes to another wall the pointer is over.
@@ -227,6 +227,7 @@ export function createTools({
     const now = pointOf(event);
     const grip = drag.grip;
     let target = moves[grip.kind](grip, { x: now.x - drag.from.x, z: now.z - drag.from.z }, event);
+    const { stairs } = target;
     // Only a new place needs another edit.
     if (target.key !== drag.key) Object.assign(drag, { key: target.key, house: target.edit() });
     // Refused or without effect: the part is back where it was.
@@ -237,7 +238,7 @@ export function createTools({
         : {};
     }
     const part = keepPart(state.house, drag.house, drag.part, target.ends);
-    return { house: drag.house, part, target };
+    return { house: drag.house, part, target, stairs };
   }
 
   const selectTool = {
@@ -269,7 +270,8 @@ export function createTools({
     release(event) {
       if (!drag.hasMoved) return { house: state.house, selection: drag.clicked };
       if (!drag.part) return { house: state.house };
-      const { house, part } = moveDragged(event);
+      const { house, part, stairs } = moveDragged(event);
+      if (stairs && house === state.house && isStairSpotTaken(house, stairs)) onOverlap(stairs);
       return { house, selection: part };
     },
     showsNext: true,
