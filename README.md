@@ -1,8 +1,10 @@
 # House builder
 
-A web page for drawing a simple house. Drag to draw walls on a flat, dotted canvas, then slide from **Flat** to **3D** and the walls stand up. You can add doors, windows, stairs, more floors and a roof.
+A web page for drawing a simple house. Drag to draw walls on a flat, dotted canvas, then slide from **Flat** to **3D** and the walls stand up. Add floors, stairs and roofs, try different materials in sunlight, then walk through the house.
 
 It runs entirely in your browser. There is no account, and nothing you draw is sent anywhere.
+
+[Features and controls](docs/FEATURES.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Developer handoff](docs/HANDOFF.md) · [All documentation](docs/README.md)
 
 ## Start it on your computer
 
@@ -104,6 +106,12 @@ Plain JavaScript modules with [Three.js](https://threejs.org), built with [Vite]
 | `npm run build` | Builds the finished page into `dist` |
 | `npm run preview` | Shows the built page on your computer |
 
-**Hosting:** run `npm run build` and upload everything inside `dist` to any host for static files. It works at the root of a site or in a folder. A folder's address needs the slash at the end: `example.com/house/`, not `example.com/house`. Opening `dist/index.html` by double-clicking doesn't work, because browsers block the page's script that way.
+### Hosting
 
-**Code:** the house is one plain object (`src/house.js`). Every change goes through `src/edits.js` and returns a new house. Rooms, floors, roofs and the 3D model are worked out from it. `src/main.js` connects the parts. The design is in `docs/superpowers/specs`.
+Build with `npm run build` and serve the contents of `dist/` over HTTP. Use a trailing slash for a subfolder such as `/house/`. See [preview and static hosting](CONTRIBUTING.md#preview-and-static-hosting).
+
+### Code and contributions
+
+The house is a plain object defined in [house.js](src/house.js). The editor derives the plan and 3D scene from it. [main.js](src/main.js) connects the UI, history, validation and rendering.
+
+Start with the [developer handoff](docs/HANDOFF.md), then use the [architecture map](docs/ARCHITECTURE.md), [contributing guide](CONTRIBUTING.md) and [test recipes](docs/TESTING.md). See the [changelog](CHANGELOG.md) for completed milestones.

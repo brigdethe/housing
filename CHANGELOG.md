@@ -1,0 +1,37 @@
+# House builder changelog
+
+[Documentation](docs/README.md) · [Current features](docs/FEATURES.md)
+
+These milestones follow repository history, newest first. They describe changes to the editor and do not imply a public deployment.
+
+## Documentation handoff
+
+- Added a developer handoff, feature index, architecture and decision records, sample house file, test recipes, troubleshooting and a roadmap.
+
+## 3D inspection and walkthrough
+
+- Added camera-aware cutaways and adjustable separation between floors.
+- Added first-person navigation with a position map, keyboard and touch movement, door passage, stair travel, barrier checks and orbit restoration.
+- Added directional sunlight, cast shadows, surface patterns and saved wall, roof and trim choices.
+- Added independent roof sections and pitch. Improved eave clearance, preservation of roof choices and fitted camera behaviour on steep roofs.
+- Fixed restoration after resizing during Walk, touch controls on mixed-input devices and hidden sliders in Flat.
+
+[3D milestone checks](docs/better-3d.md)
+
+## Construction and editing
+
+- Added exact dimensions, named rooms, area measurement, connected drags and configurable floor dimensions.
+- Added stair details, load-bearing marks, stackable columns, supported projections and balcony rails.
+- Added multi-select, rotate, mirror, cross-floor copy and paste, alignment and equal-spacing guides.
+
+[Construction milestone checks](docs/construction-editing.md)
+
+## Multiple floors and support
+
+- Replaced the fixed two-floor model with a variable-length floor list and version 2 files. Version 1 files remain readable.
+- Added floor isolation, copying, top-floor removal and stacked stairs.
+- Added support checks that highlight invalid edits and protect upper levels when lower geometry changes.
+
+## Initial editor
+
+- Shipped the Flat drawing tools, doors and windows, animated 3D lift, whole-house roofs, undo and redo, local autosave and JSON file exchange.
