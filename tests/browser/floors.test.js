@@ -458,12 +458,30 @@ const tower = (count) => {
 };
 
 for (const count of [20, 100]) {
+  const house = addWall(tower(count), count - 2, p(3, 3), p(3, 9));
   appTest('the floor menu scrolls and the view fits ' + count + ' floors', {
-    house: tower(count), reducedMotion: true,
+    house, reducedMotion: true, viewport: { width: 1100, height: 720 },
   }, async (page) => {
     await lift(page);
     const scale = () => page.evaluate(() => window.houseBuilder.view.pixelsPerFoot);
     const whole = await scale();
+    const canvas = await page.locator('canvas').boundingBox();
+    async function onCanvas(point, height, at = 1) {
+      const { x, y } = await toScreen(page, point);
+      const screenY = y - height * at * Math.sin(at * 55 * Math.PI / 180) * await scale();
+      assert.ok(x >= canvas.x && x < canvas.x + canvas.width, `x=${x}`);
+      assert.ok(screenY >= canvas.y && screenY < canvas.y + canvas.height, `y=${screenY}`);
+      return { x, y: screenY };
+    }
+    async function checkBounds(bottom, top) {
+      for (const point of [p(0, 0), p(12, 0), p(0, 12), p(12, 12)]) {
+        await onCanvas(point, bottom);
+        await onCanvas(point, top);
+      }
+      const edge = await onCanvas(p(-0.25, 12.25), (bottom + top) / 2);
+      const [red] = await colourAt(page, edge);
+      assert.ok(red < 240, `visible tower edge at ${JSON.stringify(edge)}: ${red}`);
+    }
     await button(page, 'All floors').click();
     await page.keyboard.press('End');
     await page.keyboard.press('ArrowUp');
@@ -473,9 +491,17 @@ for (const count of [20, 100]) {
     await settle(page);
     assert.deepEqual(await page.evaluate(() => window.houseBuilder.shownParts), ['Floor ' + count]);
     assert.ok(await scale() > whole * 3);
+    const base = (count - 1) * 10;
+    await checkBounds(base - 1, base + 9);
+    await setLift(page, 0.1);
+    const guide = await onCanvas(p(3, 6.25), base, 0.1);
+    const [red] = await colourAt(page, guide);
+    assert.ok(red < 244, `Floor ${count} guide at 10% lift: ${red}`);
+    await setLift(page, 1);
     await choose(page, 'All floors');
     await settle(page);
     assert.equal(await scale(), whole);
+    await checkBounds(0, base + 10);
   });
 }
 
