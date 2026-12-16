@@ -3,7 +3,7 @@
 Group 3 from the user’s improvement list. Checkpoint 544124b. Skip Group 4. Finish each task on the existing branch and check off the verified results.
 
 ## Global Constraints
-Work in C:/Users/Bright/Desktop/Projects/house-builder on build/house-builder. Keep the offline editor, existing sketch look by default, one-drag Flat editing, 3D lift and isolation, multi-floor support, undo, old saves, responsive minimalist interface, keyboard and touch. No furniture, appliances, or per-room finishes. Use the existing Three.js and local assets. Keep new view controls discoverable, compact and contextual in full 3D only. Keep active view state out of history and files. Persist actual design changes through validated optional v2 fields, history, local storage and file round trips. Keep default files unchanged. Avoid wasteful re-rendering, shared material leaks and runaway allocation. Include focused unit and real Chrome coverage, update README, self-review and commit. Preserve existing tests and guarantees, adjust expectations only when intentionally adding controls. No push, merge or deployment.
+Work in C:/Users/Bright/Desktop/Projects/house-builder on build/house-builder. Keep the offline editor, existing sketch look by default, one-drag Flat editing, 3D lift and isolation, multi-floor support, undo, old saves, responsive minimalist interface, keyboard and touch. No furniture, appliances, or per-room finishes. Use the existing Three.js and local assets. Keep new view controls discoverable, compact and contextual in full 3D only. Keep active view state out of history and files. Persist actual design changes through validated optional v2 fields, history, local storage and file round trips. Keep default files unchanged. Avoid wasteful re-rendering, shared material leaks and runaway allocation. Include focused unit and real Chrome coverage, update README, self-review and commit. Preserve existing tests and guarantees, adjust expectations only when intentionally adding controls. Keep the branch unmerged. After verification, push it to https://github.com/brigdethe/housing.git as brigdethe per the follow-up request. No deployment.
 
 ### Task 1: Inspection controls, cutaway and exploded floor views
 - [x] Add a compact accessible **View** control at full lift with a small responsive panel for inspection. Make it easy to extend with Walk, sunlight, materials and roof sections. Avoid covering existing controls on narrow screens. Support keyboard, Escape, touch, focus return and switching back to Flat.
@@ -27,5 +27,12 @@ Work in C:/Users/Bright/Desktop/Projects/house-builder on build/house-builder. K
 - [x] Suspend cutaway and separation while walking. Keep materials, roofs and lighting consistent. Handle resize, focus loss, switching views, undo, reload or replacement safely. Test real keyboard and touch walking, doors vs walls, stair travel, obstacles and floor edges, initial and restored views, invalid starts and cancellation.
 
 ## Completion checks
-- [ ] Exercise all five improvements together on desktop and simulated touch, including old files, reload, undo and returning to Flat. Verify the production build, unit tests and browser suite.
-- [ ] Complete the integrated review and verified fixes. Confirm the local preview serves the final bundle. Keep the branch unmerged.
+- [x] Exercise all five improvements together on desktop and simulated touch, including old files, reload, undo and returning to Flat. Verify the production build, unit tests and browser suite.
+- [x] Complete the integrated review and verified fixes. Confirm the local preview serves the final bundle. Keep the branch unmerged.
+
+## Verification
+
+- Tested all five improvements together in Chrome on desktop and simulated touch. Opened a legacy plan, changed two roof sections and three materials, adjusted sunlight, exploded the cutaway and walked on both floors. Exiting Walk restored the rendered view with zero changed pixels. Verified undo, redo, download, reimport, reload and return to Flat.
+- Checked 320 stair routes, 5,100 random moves, balcony rails, columns, angled openings and upper-floor edges. Confirmed two-way stair and door travel with a keyboard and a simulated touch pad.
+- The complete Chrome run passed 197 of 197 tests at 275878d. Final review identified steep gable clipping in fitted views. After 2dfe99b, all 330 unit tests and all 44 selected Chrome tests passed, including the two new one- and two-floor regressions. Verified the production build and local bundle. The build reports a chunk-size warning.
+- Closed the review findings on same-angle pixel checks, mixed-input controls, restoring fitted views after resizing and steep roofs. The working branch remains separate from main.
