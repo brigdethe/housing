@@ -208,7 +208,7 @@ export function studio({ ui, view, state, tools, chooseTool, lift, apply, walk, 
       dock.getAnimations().forEach((a) => a.cancel());
       const end = dock.getBoundingClientRect();
       dock.animate(
-        [start, end].map((r) => ({ width: r.width + 'px', height: r.height + 'px' })),
+        [start, end].map((r) => ({ width: r.width + 'px', height: r.height + 'px', overflow: 'clip' })),
         { duration: 245, easing: 'cubic-bezier(.2,.85,.25,1)' },
       );
     }

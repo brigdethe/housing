@@ -5,13 +5,15 @@
   --selection: #e8f2ff;
   --line: #dfe3e8;
   --muted: #626873;
-  --edge: 12px;
-  --bar: 50px;
+  --edge: 8px;
+  --target: 30px;
+  --bar: calc(var(--target) + 4px);
+  --dock: 44px;
   --top: max(var(--edge), env(safe-area-inset-top));
   --base: max(var(--edge), env(safe-area-inset-bottom));
   --left: max(var(--edge), env(safe-area-inset-left));
   --right: max(var(--edge), env(safe-area-inset-right));
-  --shadow: 0 1px 2px #1226400c, 0 3px 10px #182d4510, 0 10px 36px #1226410d, inset 0 1px 2px white;
+  --shadow: 0 1px 2px #1226400c, 0 3px 12px #182d4515;
   --surface: rgba(255, 255, 255, 0.93);
 }
 #app {
@@ -94,8 +96,8 @@ button[aria-expanded='true'] .i-down {
   display: flex;
   align-items: center;
   gap: 0;
-  min-height: var(--bar);
-  padding: 2px;
+  height: var(--bar);
+  padding: 1px;
   border-radius: 100px;
 }
 .island button,
@@ -110,7 +112,7 @@ button[aria-expanded='true'] .i-down {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 3px;
 }
 .island button:not(.menu-item) {
   font-weight: 400;
@@ -125,13 +127,13 @@ button[aria-expanded='true'] .i-down {
   align-items: center;
 }
 .history-file {
-  padding-inline: 3px;
+  padding-inline: 1px;
 }
 .floors .menu-button {
   font-variant-numeric: tabular-nums;
   min-width: 0;
-  padding: 0 9px;
-  font-size: 15px;
+  padding: 0 5px;
+  font-size: 14px;
 }
 .floors .menu-button::after {
   display: none;
@@ -172,8 +174,8 @@ button[aria-expanded='true'] .i-down {
 }
 .steps {
   position: relative;
-  padding-right: 3px;
-  margin-right: 3px;
+  padding-right: 1px;
+  margin-right: 1px;
 }
 .floors > .menu {
   margin-right: 2px;
@@ -183,10 +185,14 @@ button[aria-expanded='true'] .i-down {
   width: 220px;
 }
 .menu-panel {
-  top: calc(100% + 9px);
+  top: calc(100% + 6px);
   right: -5px;
-  border-radius: 19px;
-  padding: 4px;
+  border-radius: 15px;
+  padding: 3px;
+}
+.menu-item {
+  padding: 4px 6px;
+  gap: 5px;
 }
 .menu-item[aria-checked='true'] {
   color: var(--blue);
@@ -201,13 +207,12 @@ button[aria-expanded='true'] .i-down {
   inset: 0 auto auto 50%;
   transform: translateX(-50%);
   width: auto;
-  gap: 2px;
-  box-shadow: var(--shadow);
+  gap: 0;
 }
 .lift.island button {
-  height: 44px;
+  height: var(--target);
   width: auto;
-  padding: 0 11px;
+  padding: 0 6px;
   color: #42474f;
   font-size: 14px;
   border-radius: 24px;
@@ -231,11 +236,11 @@ button[aria-expanded='true'] .i-down {
   left: 50%;
   bottom: var(--base);
   transform: translateX(-50%);
-  border-radius: 31px;
-  padding: 3px;
-  gap: 2px;
+  border-radius: 20px;
+  padding: 1px;
+  gap: 0;
   max-width: calc(100% - 2 * var(--edge));
-  height: 60px;
+  height: var(--dock);
 }
 .dock .tools,
 .dock .modeling {
@@ -243,7 +248,7 @@ button[aria-expanded='true'] .i-down {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 0;
   height: auto;
   width: auto;
   flex: none;
@@ -253,24 +258,27 @@ button[aria-expanded='true'] .i-down {
 }
 .dock .tools .tool-button,
 .dock .modeling .studio-button {
-  flex: 0 0 53px;
+  flex: 0 0 46px;
   min-width: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  height: 52px;
-  border-radius: 21px;
+  gap: 0;
+  height: 40px;
+  border-radius: 16px;
   font-size: 11px;
   line-height: 14px;
   font-weight: 400;
   letter-spacing: -0.01em;
 }
+.dock .tools .tool-button {
+  width: 46px;
+}
 .dock .modeling .studio-button {
   flex-basis: auto;
-  min-width: 62px;
-  padding-inline: 6px;
+  min-width: 52px;
+  padding-inline: 4px;
 }
 .dock .tool-button svg,
 .dock .studio-button svg:not(.i-up, .i-down) {
@@ -289,7 +297,7 @@ button[aria-expanded='true'] .i-down {
   padding: 0;
 }
 .dock .fold:before {
-  left: -3px;
+  left: -1px;
   right: auto;
 }
 .dock .fold svg {
@@ -297,18 +305,17 @@ button[aria-expanded='true'] .i-down {
   width: 18px;
 }
 .dock.small {
-  padding: 2px;
   height: var(--bar);
   min-height: var(--bar);
   bottom: var(--base);
   width: auto;
 }
 .dock .active-tool {
-  padding: 0 9px;
+  padding: 0 6px;
   color: var(--blue);
   background: var(--selection);
-  height: 44px;
-  gap: 9px;
+  height: var(--target);
+  gap: 3px;
 }
 .dock .active-tool .i-up {
   margin-left: 4px;
@@ -324,8 +331,8 @@ button[aria-expanded='true'] .i-down {
 }
 .finish-zone > .island {
   display: flex;
-  gap: 9px;
-  padding: 2px 12px 2px 10px;
+  gap: 4px;
+  padding: 0 8px 0 5px;
   border-radius: 40px;
 }
 .finish-zone > .island[aria-expanded='true'] {
@@ -390,7 +397,7 @@ button[aria-expanded='true'] .i-down {
   height: 20px;
 }
 .top {
-  inset: calc(var(--top) + 55px) 0 0;
+  inset: calc(var(--top) + var(--bar) + 3px) 0 0;
   z-index: 4;
 }
 .notices {
@@ -405,7 +412,8 @@ button[aria-expanded='true'] .i-down {
   font-size: 14px;
 }
 .start {
-  margin-top: 8px;
+  margin-top: 3px;
+  gap: 3px;
 }
 .start > .hint {
   font-size: 16px;
@@ -413,6 +421,7 @@ button[aria-expanded='true'] .i-down {
   color: #555b64;
 }
 .start-button {
+  padding: 0 8px;
   color: var(--blue);
   border: 1px solid #c4ddf8;
   border-radius: 28px;
@@ -422,14 +431,14 @@ button[aria-expanded='true'] .i-down {
 .inspection .view-panel {
   pointer-events: auto;
   position: absolute;
-  bottom: calc(var(--base) + 68px);
+  bottom: calc(var(--base) + var(--dock) + 6px);
   z-index: 6;
   width: min(300px, calc(100vw - 2 * var(--edge)));
   max-height: calc(100dvh - var(--base) - var(--top) - 158px);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 10px;
-  border-radius: 24px;
+  padding: 7px;
+  border-radius: 18px;
 }
 .sheet.lifting {
   left: 50%;
@@ -440,10 +449,10 @@ button[aria-expanded='true'] .i-down {
   padding: 2px 12px;
 }
 .finish-zone .paint-pane {
-  bottom: 57px;
+  bottom: calc(var(--bar) + 6px);
   left: 0;
   max-height: calc(100dvh - var(--base) - var(--top) - 128px);
-  padding: 9px 11px;
+  padding: 7px 8px;
 }
 .sheet-head,
 .tint,
@@ -467,14 +476,14 @@ button[aria-expanded='true'] .i-down {
   height: 19px;
 }
 .paint-tabs {
-  border-radius: 14px;
+  border-radius: 12px;
   background: #eef0f4;
-  padding: 3px;
+  padding: 2px;
 }
 .paint-tabs button {
   flex: 1;
   border-radius: 11px;
-  height: 38px;
+  height: var(--target);
 }
 .paint-tabs button[aria-pressed='true'] {
   background: white;
@@ -483,13 +492,13 @@ button[aria-expanded='true'] .i-down {
 .samples {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px 6px;
-  margin: 11px 0;
+  gap: 6px;
+  margin: 7px 0;
 }
 .sample {
   height: auto;
   display: grid;
-  gap: 6px;
+  gap: 3px;
   font-size: 12px;
 }
 .sample .patch {
@@ -552,17 +561,17 @@ button[aria-expanded='true'] .i-down {
   --base: max(var(--edge), env(safe-area-inset-bottom));
 }
 .inspection .view-panel {
-  bottom: calc(var(--base) + 68px);
+  bottom: calc(var(--base) + var(--dock) + 6px);
   left: 50%;
   transform: translateX(-50%);
-  padding: 8px 12px;
+  padding: 5px 8px;
   max-width: calc(100vw - 2 * var(--edge));
 }
 .view-panel:has(.view-home:not([hidden])) .roof-choices {
   display: none;
 }
 .view-panel label {
-  min-height: 44px;
+  min-height: var(--target);
 }
 .view-panel input[type='checkbox'] {
   width: 19px;
@@ -649,7 +658,7 @@ button[aria-expanded='true'] .i-down {
   font-size: 11px;
 }
 .edit-row {
-  inset: auto auto calc(var(--base) + 70px) 50%;
+  inset: auto auto calc(var(--base) + var(--dock) + 6px) 50%;
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100% - 24px);
@@ -657,8 +666,8 @@ button[aria-expanded='true'] .i-down {
   flex-flow: row wrap;
   align-items: center;
   justify-content: center;
-  border-radius: 22px;
-  padding: 2px;
+  border-radius: 18px;
+  padding: 1px;
   gap: 0;
   pointer-events: auto;
 }
@@ -701,8 +710,8 @@ button[aria-expanded='true'] .i-down {
   align-items: center;
   justify-content: center;
   font-size: 13px;
-  gap: 6px;
-  padding: 0 7px;
+  gap: 3px;
+  padding: 0 5px;
   white-space: nowrap;
   border-radius: 17px;
   font-weight: 400;
@@ -718,7 +727,7 @@ button[aria-expanded='true'] .i-down {
   color: #cb3d35;
 }
 .edit-row:not(.picked) {
-  inset: calc(var(--top) + 56px) auto auto var(--left);
+  inset: calc(var(--top) + var(--bar) + 6px) auto auto var(--left);
   transform: none;
 }
 .edit-row .actions:not([hidden]) + .transforms,
@@ -790,9 +799,7 @@ button[aria-expanded='true'] .i-down {
 .dock .tool-button[title='Multi'] {
   color: var(--muted);
 }
-.dock .tools .tool-button {
-  width: 53px;
-}
+
 .floors > .menu {
   order: 0;
 }
@@ -818,7 +825,7 @@ button[aria-expanded='true'] .i-down {
   bottom: auto;
 }
 .edit-row.picked:not(.near, .part) {
-  bottom: calc(var(--base) + 68px);
+  bottom: calc(var(--base) + var(--dock) + 6px);
 }
 .levels:has(.menu-panel:not([hidden])),
 .history-file:has(.menu-panel:not([hidden])) {
@@ -837,7 +844,7 @@ button[aria-expanded='true'] .i-down {
     position: fixed;
     left: 50%;
     transform: translateX(-50%);
-    bottom: calc(var(--base) + 58px);
+    bottom: calc(var(--base) + 46px);
     max-height: calc(100dvh - 262px);
     padding: 6px 10px;
   }
@@ -847,8 +854,8 @@ button[aria-expanded='true'] .i-down {
   }
   .samples {
     grid-template-columns: repeat(6, 1fr);
-    gap: 8px;
-    margin: 12px 0;
+    gap: 6px;
+    margin: 7px 0;
   }
   .sample {
     font-size: 11px;
@@ -955,7 +962,7 @@ button[aria-expanded='true'] .i-down {
     opacity 0.17s;
 }
 .quiet .lift.island button {
-  width: 44px;
+  width: var(--target);
   padding: 0;
   gap: 0;
 }
@@ -966,12 +973,130 @@ button[aria-expanded='true'] .i-down {
 }
 .dock .tool-button .label,
 .dock .modeling .label {
-  font-size: 12px;
+  font-size: 11px;
 }
 
 @media (max-width: 1024px), (pointer: coarse) and (max-width: 1366px) {
   :root {
-    --edge: 9px;
+    --target: 44px;
+    --bar: 36px;
+    --dock: var(--bar);
+  }
+
+  /* The touch targets extend above and below the visible bars. */
+  .island,
+  .zoom,
+  .dock,
+  .history-file {
+    padding: 0;
+  }
+  .dock {
+    overflow: visible;
+  }
+  .levels > .floors {
+    margin-inline: -2px;
+  }
+  .history-file > .steps,
+  .lift.island button:first-child {
+    margin-left: -2px;
+  }
+  .history-file > .menu,
+  .lift.island button:last-child {
+    margin-right: -2px;
+  }
+  .edit-row {
+    padding: 0;
+  }
+  .edit-row svg {
+    width: 22px;
+    height: 22px;
+  }
+  /* Leave the scrolling row on very narrow screens at its full touch height. */
+  @media (min-width: 375px) {
+    .edit-row > *,
+    .edit-row .dimension-button {
+      margin-block: -5px;
+    }
+  }
+  .island button:not(.menu-item),
+  .zoom button,
+  .edit-row button,
+  .edit-row .dimension-button {
+    border: 6px solid transparent;
+    background-clip: padding-box !important;
+    outline-offset: -5px;
+  }
+  .dock .tool-button svg,
+  .dock .studio-button svg:not(.i-up, .i-down),
+  .lift.island svg,
+  .zoom svg {
+    width: 24px;
+    height: 24px;
+  }
+  .dock .fold:before {
+    left: -6px;
+  }
+  .start-button {
+    height: 32px;
+    position: relative;
+  }
+  .start-button::after {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
+  .paint-tabs button {
+    height: 34px;
+    position: relative;
+  }
+  .paint-tabs button::before {
+    content: '';
+    position: absolute;
+    inset: -5px 0;
+  }
+  .start {
+    gap: 6px;
+  }
+  .top,
+  .edit-row:not(.picked) {
+    top: calc(var(--top) + 46px);
+  }
+  .finish-zone > .island {
+    padding: 0;
+    justify-content: center;
+    position: relative;
+    isolation: isolate;
+    width: var(--target);
+    height: var(--target);
+    border: none;
+    box-shadow: none;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .finish-zone > .island::before {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border-radius: inherit;
+    background: var(--surface);
+    border: 1px solid #1e385218;
+    box-shadow: var(--shadow);
+    z-index: -1;
+  }
+  .finish-zone > .island[aria-expanded='true'] {
+    background: transparent;
+  }
+  .finish-zone > .island[aria-expanded='true']::before {
+    background: var(--selection);
+  }
+  .finish-zone {
+    bottom: calc(var(--base) - 4px);
+  }
+  @media (min-width: 901px), (max-height: 460px) {
+    .finish-zone .paint-pane {
+      bottom: 50px;
+    }
   }
   /* Keep text inside menus and dialogs, including the names of materials. */
   .island .label,
@@ -1006,16 +1131,14 @@ button[aria-expanded='true'] .i-down {
   .edit-row .actions:not([hidden]) + .transforms,
   .edit-row.picked .quick-select {
     border: none;
-    margin: 0;
+    margin-inline: 0;
     padding: 0;
   }
   .walk-status button {
     display: grid;
     place-items: center;
   }
-  .history-file {
-    padding-inline: 2px;
-  }
+
   .steps,
   .floors > .menu {
     margin-right: 0;
@@ -1031,8 +1154,8 @@ button[aria-expanded='true'] .i-down {
     display: block;
     content: attr(data-level);
     position: absolute;
-    bottom: 4px;
-    right: 2px;
+    bottom: 0;
+    right: -4px;
     margin: 0;
     padding: 0 2px;
     box-sizing: border-box;
@@ -1047,21 +1170,7 @@ button[aria-expanded='true'] .i-down {
     font: 500 10px/15px var(--sans);
     box-shadow: 0 0 0 1.5px white;
   }
-  .finish-zone > .island {
-    width: var(--bar);
-    padding: 0;
-    justify-content: center;
-  }
-  .dock {
-    height: var(--bar);
-    padding: 2px;
-    gap: 0;
-  }
-  .dock .tools,
-  .dock .modeling,
-  .lift.island {
-    gap: 0;
-  }
+
   .dock .tools .tool-button,
   .dock .modeling .studio-button {
     flex: 0 0 44px;
@@ -1074,12 +1183,10 @@ button[aria-expanded='true'] .i-down {
   .dock .fold {
     margin: 0;
   }
-  .dock .fold:before {
-    left: 0;
-  }
+
   .dock .active-tool {
-    padding: 0 9px;
-    gap: 2px;
+    padding: 0;
+    gap: 0;
   }
   .dock .active-tool .i-up {
     margin: 0;
@@ -1088,18 +1195,11 @@ button[aria-expanded='true'] .i-down {
     max-width: calc(100vw - var(--left) - var(--right));
   }
   .edit-row.picked:not(.near, .part) {
-    bottom: calc(var(--base) + 58px);
+    bottom: calc(var(--base) + 46px);
   }
   .sheet,
   .inspection .view-panel {
-    bottom: calc(var(--base) + 58px);
-  }
-}
-@media (max-width: 1024px) and (min-width: 800px) and (min-height: 500px),
-  (pointer: coarse) and (min-width: 1025px) and (max-width: 1366px) {
-  .dock .tools,
-  .dock .modeling {
-    gap: 3px;
+    bottom: calc(var(--base) + 46px);
   }
 }
 @media (max-width: 799px), (max-height: 460px) {
@@ -1109,6 +1209,8 @@ button[aria-expanded='true'] .i-down {
 }
 @media (min-width: 630px) and (max-width: 839px) and (min-height: 461px) {
   .zoom {
+    width: var(--bar);
+    height: auto;
     flex-direction: column;
   }
   .zoom button:first-child {
@@ -1116,12 +1218,16 @@ button[aria-expanded='true'] .i-down {
   }
 }
 @media (max-width: 629px), (max-height: 460px) and (max-width: 1024px) {
+  .zoom {
+    width: var(--bar);
+    justify-content: center;
+  }
   .zoom button:first-child,
   .zoom button:nth-child(2) {
     display: none;
   }
 }
-@media (min-width: 390px) and (max-width: 489px) {
+@media (min-width: 375px) and (max-width: 489px) {
   .essentials {
     align-items: center;
   }
@@ -1134,13 +1240,13 @@ button[aria-expanded='true'] .i-down {
   }
 }
 /* Narrow phones need a second row for modes. The 3D and drawing palettes share the same anchor. */
-@media (max-width: 389px) {
+@media (max-width: 374px) {
   .lift.island {
-    top: 56px;
+    top: 46px;
   }
   .top,
   .edit-row:not(.picked) {
-    top: calc(var(--top) + 112px);
+    top: calc(var(--top) + 92px);
   }
   .sheet,
   .inspection .view-panel {
@@ -1152,9 +1258,10 @@ button[aria-expanded='true'] .i-down {
     display: grid;
     grid-template-columns: repeat(6, 44px);
     grid-template-rows: repeat(2, 44px);
-    height: 94px;
-    width: 270px;
-    border-radius: 25px;
+    height: 80px;
+    align-content: center;
+    width: 256px;
+    border-radius: 19px;
   }
   .dock:not(.small, .in3d) .tools {
     display: contents;
@@ -1168,18 +1275,18 @@ button[aria-expanded='true'] .i-down {
   }
   .paper:has(.dock:not(.small, .in3d)) .edit-row.picked:not(.part) {
     top: auto;
-    bottom: calc(var(--base) + 102px);
+    bottom: calc(var(--base) + 90px);
   }
   .paper:has(.view-panel:not([hidden]), .lifting:not([hidden])) :is(.zoom, .finish-zone) {
     visibility: hidden;
   }
 }
-@media (max-width: 389px) {
+@media (max-width: 374px) {
   .paper:has(.dock:not(.small)) :is(.zoom, .finish-zone) {
-    bottom: calc(var(--base) + 100px);
+    bottom: calc(var(--base) + 90px);
   }
   .paper:has(.in3d:not(.small)) :is(.zoom, .finish-zone) {
-    bottom: calc(var(--base) + 56px);
+    bottom: calc(var(--base) + 46px);
   }
   .edit-row.picked {
     max-width: calc(100% - 6px);

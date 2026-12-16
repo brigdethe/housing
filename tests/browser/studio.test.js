@@ -8,6 +8,13 @@ const drawing = exampleHouse();
 const saved = serializeHouse(drawing);
 const tablet = { width: 820, height: 1180 };
 
+appTest('desktop controls leave the canvas clear with the tools expanded', {}, async (page) => {
+  await button(page, 'Minimize tools').waitFor();
+  const dock = await page.locator('.dock').boundingBox();
+  assert.ok(dock.height <= 44 && dock.width <= 500);
+  assert.ok((await page.locator('.essentials').boundingBox()).height <= 36);
+});
+
 appTest('a saved plan opens untouched with working selection, compact tools and floor menu', {
   viewport: tablet, house: null, touch: true, reducedMotion: true,
   setup: (page) => page.addInitScript(([key, value]) => localStorage.setItem(key, value), [key, saved]),
@@ -22,6 +29,7 @@ appTest('a saved plan opens untouched with working selection, compact tools and 
   assert.equal(await page.locator('.paint-selection .chosen[d]').count(), 1);
   const ruler = page.getByRole('button', { name: /Edit room/ });
   assert.equal(await ruler.innerText(), '');
+  assert.ok((await page.locator('.edit-row').boundingBox()).height <= 36);
   await ruler.tap();
   assert.ok(await page.getByRole('dialog').isVisible());
   await page.keyboard.press('Escape');
@@ -61,6 +69,17 @@ appTest('the palette fits a small phone and keeps 3D controls available after fo
   viewport: { width: 375, height: 812 }, touch: true, reducedMotion: true,
 }, async (page) => {
   page.setDefaultTimeout(6000);
+  assert.ok((await page.locator('.essentials').boundingBox()).height <= 36);
+  assert.ok((await page.locator('.dock').boundingBox()).height <= 80);
+  // The edges of the touch targets outside the compact bars must still respond.
+  const reachable = await page.locator('.essentials button:visible, .dock button:visible').evaluateAll(
+    (buttons) => buttons.every((el) => {
+      const rect = el.getBoundingClientRect();
+      return [rect.top + 1, rect.bottom - 1].every((y) =>
+        el.contains(document.elementFromPoint(rect.left + rect.width / 2, y)));
+    }),
+  );
+  assert.ok(reachable);
   await button(page, 'Minimize tools').tap();
   await button(page, 'Expand tools').tap();
   await button(page, '3D').tap();

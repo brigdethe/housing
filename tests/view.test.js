@@ -6,7 +6,12 @@ import { exampleHouse } from '../src/example.js';
 import { copyOutsideWalls, setRoof } from '../src/edits.js';
 import { START, easeLift, fitFraming, framingAt, liftPose, planAt, project } from '../src/view.js';
 
-const SIZES = [[1280, 744], [820, 1124], [375, 756]].map(([width, height]) => ({ width, height }));
+// The expanded drawing palette includes the inset from the bottom edge.
+const SIZES = [
+  { width: 1280, height: 744, palette: 44 + 8 },
+  { width: 820, height: 1124, palette: 36 + 8 },
+  { width: 375, height: 756, palette: 80 + 6 },
+];
 
 test('lift goes from straight down to the 3D view', () => {
   const view = { azimuth: .56, polar: .96 };
@@ -79,6 +84,7 @@ test('the whole house stays on screen through the lift', () => {
   for (const house of [exampleHouse(), setRoof(copyOutsideWalls(exampleHouse()), 'gable')]) {
     const box = new Box3().setFromObject(buildHouse(house));
     for (const size of SIZES) {
+      const lowerLimit = size.height - size.palette - 16;
       const [flat, solid] = [0, 1].map((t) => fitFraming(box, liftPose(t, START), size));
       for (let t = 0; t <= 1.0001; t += 0.05) {
         const pose = liftPose(Math.min(t, 1), START);
@@ -87,8 +93,7 @@ test('the whole house stays on screen through the lift', () => {
           const corner = new Vector3(...['x', 'y', 'z'].map((axis, n) => ((i >> n) & 1 ? box.max : box.min)[axis]));
           corner.y *= pose.heightScale;
           const { x, y } = project(corner, framing, pose, size);
-          // Clear of the controls, which take the lowest 68 pixels.
-          assert.ok(x > 24 && x < size.width - 24 && y > 24 && y < size.height - 84, `${size.width} at ${t}: ${x}, ${y}`);
+          assert.ok(x > 24 && x < size.width - 24 && y > 48 && y <= lowerLimit + 1e-6, `${size.width} at ${t}: ${x}, ${y}`);
         }
       }
     }
