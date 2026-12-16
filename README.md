@@ -25,6 +25,9 @@ If something goes wrong, use **Undo**. To look at a finished house first, choose
 ## Work on several floors
 
 - New houses start with Floor 1. **+ Add floor** adds a blank level at the top and takes you to Flat. Use the floor menu to switch levels or **Remove top floor**. Undo restores a removed floor and its connecting stairs.
+- Floor 1 is grounded. Every higher wall, room and stair footprint must fit inside or on closed outlines on every level below it. You can leave levels empty while planning. Close the walls below before building above. A blocked edit shows the unsupported parts in red and leaves the drawing unchanged.
+- Older drawings with unsupported parts still open. Restore missing outlines from the ground up or remove unsupported parts from the top down. Choose **3D** to locate the first problem. 3D becomes available once all floors have support.
+- This is a sketching rule. It checks wall centerlines and enclosed areas, ignores openings and stairwell cuts, and does not model structural loads, columns or overhangs.
 - The grey drawing underneath is the floor immediately below. Snap to those walls, **Copy outside walls** from a closed outline, or **Duplicate floor** to include interior walls, doors and windows. Each copy is independent. Place stairs separately.
 - Stairs rise one level. If needed, placing them adds that level in the same undo step. Select and edit the flight where it starts. Its outline on the next floor marks the slab opening.
 - In 3D, choose **All floors** or isolate a nonempty level. Return to Flat to edit the isolated floor. The roof goes on the highest enclosed level and exposed lower sections get flat roofs.

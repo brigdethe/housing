@@ -18,6 +18,7 @@ import { createPreview } from './preview.js';
 import { findOutlines } from './rooms.js';
 import { createSaving } from './saving.js';
 import { fitsFile, HouseFileError } from './storage.js';
+import { createSupportFeedback } from './support-feedback.js';
 import { createTools } from './tools.js';
 import { createUI } from './ui.js';
 import { createView } from './view.js';
@@ -48,8 +49,8 @@ const ui = createUI(document.querySelector('#app'), {
   onDuplicate: () => commit(duplicateFloor(state.house, state.floor)),
   onAdd: appendFloor,
   onRemove: removeFloor,
-  onLift: (lift) => view.setLift(lift),
-  onAnimate: (lift) => view.animateLift(lift),
+  onLift: (lift) => requestLift(lift, false),
+  onAnimate: (lift) => requestLift(lift, true),
   onZoom: (factor) => view.zoomAt(factor),
   onFit: () => view.fit(),
 });
@@ -60,13 +61,17 @@ let hasShownTurning = false;
 const view = createView(ui.mount, {
   onLift: followLift,
   onTurn: () => ui.messages.hide('turn'),
-  onDraw: () => preview.place(),
+  onDraw() {
+    preview.place();
+    support.place();
+  },
   onContext(isThere) {
     if (isThere) ui.messages.hide('graphics');
     else ui.messages.show('graphics', saving.isSaving ? GRAPHICS_LOST.saved : GRAPHICS_LOST.unsaved);
   },
 });
 const preview = view && createPreview(view, ui);
+const support = view && createSupportFeedback(view, ui, state);
 const tools = view && createTools({
   view,
   state,
@@ -74,6 +79,7 @@ const tools = view && createTools({
   showPreview: (next, isPressed = false) => {
     showPlan(next?.house ?? state.house);
     preview.show(next, state.house);
+    support.preview(next, isPressed);
     ui.showDrawing(isPressed && Boolean(next?.house || next?.walls?.length || next?.stairs));
   },
   showSelection,
@@ -132,6 +138,20 @@ function showTurning() {
   ui.messages.show('turn', TURN_HINT, { isBrief: true });
 }
 
+function requestLift(lift, animate) {
+  const issue = support.first();
+  if (lift && issue) {
+    tools.cancel();
+    drawFloor(issue.floor);
+    support.reset();
+    ui.showLift(0);
+    view.fit();
+    return;
+  }
+  if (animate) view.animateLift(lift);
+  else view.setLift(lift);
+}
+
 function followLift(lift) {
   if (lift > 0) tools.cancel();
   const [wasLifted, wasFlat, isDown] = [isLifted, lastLift === 0, view.isLowering || lift < lastLift];
@@ -144,6 +164,7 @@ function followLift(lift) {
   if (isLifted !== wasLifted || wasFlat !== (lift === 0)) showFloors();
   if (!isLifted) ui.messages.hide('turn');
   else if (!wasLifted && !hasShownTurning) showTurning();
+  if (wasFlat !== (lift === 0)) support.reset();
   ui.showLift(lift);
 }
 
@@ -153,6 +174,11 @@ function showHouse(nextModel = buildHouse(history.current, { previous: model }))
   state.house = history.current;
   model = nextModel;
   drawn = null;
+  support.load();
+  if (support.first()) {
+    state.shown = 'both';
+    view.setLift(0);
+  }
   if (isEmpty(state.house)) ui.messages.hide('turn');
   showFloors();
   showSelection();
@@ -192,6 +218,7 @@ function commit(house) {
     return;
   }
   ui.messages.hide('miss');
+  if (support.reject(house)) return;
   history.commit(house);
   saving.keepStep();
 }
@@ -219,6 +246,7 @@ function step(way) {
 function chooseTool(name) {
   ui.messages.hide('miss');
   tools.setTool(name);
+  support.reset();
   ui.showTool(state.tool);
 }
 
@@ -243,6 +271,7 @@ function drawFloor(floor) {
   tools.cancel();
   tools.clearSelection();
   state.floor = floor;
+  support.reset();
   drawn = null;
   showFloors();
 }
@@ -368,6 +397,7 @@ function pressKey(event) {
   if (event.target.closest?.(FIELDS)) return;
   if (event.key === 'Escape') {
     tools.cancel();
+    support.reset();
     tools.clearSelection();
   }
   const hasModifier = event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;

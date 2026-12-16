@@ -179,13 +179,23 @@ appTest('in 3D each floor shows alone, without moving the view or changing the h
   }
   assert.equal(await button(page, 'Undo').isEnabled(), true, 'only the commit above');
   assert.ok(await differentPixels(page, shots['Floor 1'], both) > 5000);
-  // Each looks like a house that only has that floor.
+  // Floor 1 looks like a single storey. Floor 2 stays identical even
+  // over a much larger ground floor, which changes the combined view.
   for (const [i, name] of FLAT_FLOORS.entries()) {
     await choose(page, 'All floors');
-    await commit(page, withoutFloor(house, 1 - i));
+    const changed = i === 0 ? withoutFloor(house, 1) : addRoom(house, 0, p(0, 24), p(36, 32));
+    await commit(page, changed);
+    assert.deepEqual(await getHouse(page), changed);
+    if (i === 1) {
+      assert.ok(await differentPixels(page, both, await shot(page)) > 5000);
+      await choose(page, name);
+      await settle(page);
+      assert.deepEqual(await page.evaluate(() => window.houseBuilder.shownParts), [name]);
+    }
     assert.deepEqual(await viewNow(page), before);
     assert.ok(await differentPixels(page, shots[name], await shot(page)) < 60, `only ${name}`);
   }
+  await choose(page, 'All floors');
   await commit(page, house);
   await settle(page);
   assert.ok(await differentPixels(page, await shot(page), both) < 60);
@@ -508,7 +518,9 @@ for (const count of [20, 100]) {
 for (const remote of [false, true]) {
   const change = remote ? 'a save in another tab' : 'Remove top floor';
   const count = remote ? 20 : 3;
-  const house = addRoom(addFloor(tower(count - 1)), count - 1, p(80, 80), p(92, 92));
+  // A small remote wing on every lower level supports the isolated top.
+  let house = addFloor(tower(count - 1));
+  for (let i = 0; i < count; i++) house = addRoom(house, i, p(80, 80), p(92, 92));
   appTest('surviving floors are onscreen after ' + change + ' removes the isolated level', {
     house, reducedMotion: true,
   }, async (page) => {
