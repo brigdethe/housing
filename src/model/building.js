@@ -1,5 +1,7 @@
-import { ExtrudeGeometry, Group, Matrix4, Mesh, Shape, Vector2, Vector3 } from 'three';
+import { BoxGeometry, ExtrudeGeometry, Group, Matrix4, Mesh, Shape, Vector2, Vector3 } from 'three';
 import { stairProfile } from '../stairs.js';
+import { contains, findOutlines } from '../rooms.js';
+import { balconyEdges } from '../support.js';
 import { SIZES, elevations, UPHILL, stairFootprint } from '../house.js';
 import { isShared, outlined, surface, white } from './ink.js';
 import { addOpeningParts } from './openings.js';
@@ -27,9 +29,35 @@ function addSlab(group, area, holes, from, to) {
 function buildFloor(data, level, stairs, base, { wallTops, fillers }) {
   const group = new Group();
   group.name = `Floor ${level + 1}`;
-  if (data.walls.length === 0) return group;
-
   const { wallHeight: WALL = SIZES.wallHeight, wallThickness = SIZES.wallThickness } = data;
+  const outlines = level && data.columns?.length ? findOutlines(data.walls) : [];
+  for (const { x, z } of data.columns ?? []) {
+    if (level && !outlines.some((loop) => contains(loop, { x, z }))) {
+      outlined(group, new BoxGeometry(SIZES.column, SLAB, SIZES.column), [x, base - SLAB / 2, z]).name = 'Column base';
+    }
+    outlined(group, new BoxGeometry(SIZES.column, WALL, SIZES.column), [x, base + WALL / 2, z]).name = 'Column';
+  }
+  for (const item of data.balconies ?? []) {
+    const { a, b } = item;
+    const slab = new BoxGeometry(b.x - a.x, SLAB, b.z - a.z);
+    outlined(group, slab, [(a.x + b.x) / 2, base - SLAB / 2, (a.z + b.z) / 2]).name = 'Balcony';
+    const { rails } = balconyEdges(data.walls, item);
+    const posts = new Set();
+    for (const [p, q] of rails) {
+      const dx = q.x - p.x, dz = q.z - p.z;
+      const beam = new BoxGeometry(Math.abs(dx) || 0.12, 0.12, Math.abs(dz) || 0.12);
+      outlined(group, beam, [p.x + dx / 2, base + 3, p.z + dz / 2]).name = 'Rail';
+      const count = Math.min(32, Math.ceil(Math.hypot(dx, dz) / 2));
+      for (let i = 0; i <= count; i++) {
+        const x = p.x + dx * i / count, z = p.z + dz * i / count;
+        const key = x + ',' + z;
+        if (posts.has(key)) continue;
+        posts.add(key);
+        outlined(group, new BoxGeometry(0.1, 3, 0.1), [x, base + 1.5, z]).name = 'Baluster';
+      }
+    }
+  }
+  if (data.walls.length === 0) return group;
   const wallTop = wallTops[level];
   const holes = level === 0 ? [] : stairs.map((s) => toRings(stairFootprint(s)));
   addSlab(group, outerArea(data.walls, wallThickness), holes, base - (level === 0 ? GROUND : SLAB), base);

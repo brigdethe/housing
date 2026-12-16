@@ -82,6 +82,11 @@ export function parseHouse(text) {
   const floors = floorList.map((floorData) => {
     const walls = listOf(field(floorData, 'walls'), LIMITS.walls)
       .map((wall) => ({ id: readId(field(wall, 'id')), a: point(field(wall, 'a')), b: point(field(wall, 'b')) }));
+    if (version === 2) walls.forEach((wall, i) => {
+      const bearing = field(floorData.walls[i], 'bearing');
+      check(bearing === undefined || typeof bearing === 'boolean');
+      if (bearing !== undefined) wall.bearing = bearing;
+    });
     check(isConnected(walls));
     const wallsById = new Map(walls.map((wall) => [wall.id, wall]));
 
@@ -102,6 +107,17 @@ export function parseHouse(text) {
       if (value === undefined) continue;
       check(validSize(key, value));
       floor[key] = value;
+    }
+    if (version === 2 && field(floorData, 'columns') !== undefined) {
+      floor.columns = listOf(floorData.columns, LIMITS.columns).map((p) => ({ id: readId(field(p, 'id')), ...point(p) }));
+    }
+    if (version === 2 && field(floorData, 'balconies') !== undefined) {
+      floor.balconies = listOf(floorData.balconies, LIMITS.balconies).map((item) => {
+        const a = point(field(item, 'a'));
+        const b = point(field(item, 'b'));
+        check(b.x - a.x >= 1 - 1e-9 && b.z - a.z >= 1 - 1e-9);
+        return { id: readId(field(item, 'id')), a, b };
+      });
     }
     const names = field(floorData, 'roomNames');
     if (version === 2 && names !== undefined) {

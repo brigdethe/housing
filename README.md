@@ -26,13 +26,13 @@ If something goes wrong, use **Undo**. To look at a finished house first, choose
 
 - Drag as usual to see live measurements. For decimal feet, choose **Wall** or **Room**, then **Exact size**. Enter a length (at least 0.5 ft) or width and depth (at least 1 ft each). Press **Enter** or **Apply**, then drag from the starting point in the desired direction. **Escape** cancels.
 - In Flat, choose **Select** and tap inside a room. **Edit room** shows its area and lets you name it. For rectangles, change width and depth from the top corner (top left on a level edge). For other shapes, select a side and choose **Edit length**. Its first end stays fixed.
-- Drag inside a room to move its walls, openings and stairs together. Neighbouring walls follow shared corners. Drag a wall sideways or pull an end to adjust the outline. **Undo** reverses one drag.
+- Drag inside a room to move its walls, openings, columns and stairs together. Neighbouring walls follow shared corners. Drag a wall sideways or pull an end to adjust the outline. **Undo** reverses one drag.
 - Areas follow wall centrelines and exclude enclosed rooms inside. Zoom in or select a small room to see details. When a partition creates two new rooms, name each separately.
 
 ## Work on several floors
 
 - New houses start with Floor 1. **+ Add floor** adds a blank level at the top and takes you to Flat. Use the floor menu to switch levels or **Remove top floor**. Undo restores a removed floor and its connecting stairs.
-- Floor 1 is grounded. Every higher wall, room and stair footprint must fit inside or on closed outlines on every level below it. You can leave levels empty while planning. Close the walls below before building above. A blocked edit shows the unsupported parts in red and leaves the drawing unchanged.
+- Floor 1 is grounded. Build over supported closed outlines below, or extend them locally with bearing walls and columns as described below. You can leave levels empty while planning. Close the walls below before building above. A blocked edit shows the unsupported parts in red and leaves the drawing unchanged.
 - Older drawings with unsupported parts still open. Restore missing outlines from the ground up or remove unsupported parts from the top down. Choose **3D** to locate the first problem. Repair one problem at a time. A rejected edit leaves undo, redo and autosave untouched.
 - You can sketch upstairs walls one at a time in Flat. Before lifting, enclose them on their own floor so they have a slab beneath them. Open ground-floor walls are fine. These checks use wall centerlines and enclosed areas for support. They do not assess structural loads.
 - Doors automatically swing to the clear side when placed. Keep the curved swing area clear of other walls. Use **Select > Flip** to change sides when space permits.
@@ -43,6 +43,16 @@ If something goes wrong, use **Undo**. To look at a finished house first, choose
 - Headroom measures the smallest vertical gap over any tread to a slab, flight or roof, accounting for stair openings. **Low headroom** flags less than 6 ft 8 in. A flight touching the last tread from above blocks the edit. These are sketch conventions and give no assurance of code compliance or structural safety.
 - Before using 3D, enclose the entire stair opening upstairs. Leave a clear strip 1 ft deep across the width at the uphill end, in the direction of the arrow on the floor below.
 - In 3D, choose **All floors** or isolate a nonempty level. Return to Flat to edit the isolated floor. The roof goes on the highest enclosed level and exposed lower sections get flat roofs. Gable and hip roofs shorten their usual 1 ft eaves near neighbouring buildings.
+
+## Support an overhang or balcony
+
+1. Draw a room on Floor 1. Choose **Select**, click an outside wall, then press **Load-bearing**. A gold line marks the span. Press again to turn it off. Only marked parts of a closed outside edge add support, up to 3 ft perpendicular to the edge.
+2. Alternatively choose **Column** and tap outside the wall, up to 4 ft away. A 1 ft square post supports a strip from the wall to its centre, extending 2 ft either side along the wall, clipped at the ends. For an 8 ft wide projection place posts 2 ft and 6 ft along a straight edge, both 4 ft out.
+3. Choose **+ Add floor** and **Copy outside walls**. Zoom out if needed. Drag a **Room** outward from the copied edge, or choose **Balcony** and drag from a horizontal or vertical outside wall. For example, on a 12 ft marked edge, start 2 ft from a corner and drag 6 ft along and 3 ft out.
+4. A balcony is an open rectangle at least 1 ft each way. One entire side must touch a closed room. This side has no rail. Use **Door** on the host wall for access. Balconies stay clear of rooms, other balconies, stairs and columns. They never create rooms, roofs or usable support above.
+5. Use **Select** to drag a column or balcony, or choose **Delete**. Posts upstairs must stand fully on that level's supported room slab or directly over a supported post. On a blank upper level tap the grey post below to stack one. **Duplicate floor** includes columns and bearing marks. Draw balconies separately.
+
+The full area and every wall centreline must fit the union of supported strips and closed outlines. Gaps count even if the corners fit. A projected room must connect to the footprint below along an edge or overlap it. No strip extends another strip. These distances are sketch conventions only.
 
 ## Where your house is kept
 
@@ -62,7 +72,7 @@ The browser keeps one house at a time, so save a copy before you start another o
 
 ## Limits
 
-- There is no fixed floor count. Files can be up to 5 MiB. Each floor can have 2,000 walls and 2,000 openings. Each house can have 200 flights of stairs. Large houses depend on available browser storage and graphics memory.
+- There is no fixed floor count. Files can be up to 5 MiB. Each floor can have 2,000 walls, 2,000 openings, 200 columns and 100 balconies. Each house can have 200 flights of stairs. Large houses depend on available browser storage and graphics memory.
 - Doors are 3 ft wide, windows are 4 ft wide and stairs are 12 ft 6 in long.
 - Walls are straight. There are no curved walls.
 - Gable and hip roofs need a rectangular house. Other shapes can have a flat roof.

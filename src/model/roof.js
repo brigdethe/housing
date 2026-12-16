@@ -1,8 +1,8 @@
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh } from 'three';
-import { SIZES, elevations, step, unit } from '../house.js';
+import { accessoryCorners, SIZES, elevations, step, unit } from '../house.js';
 import { findOutlines } from '../rooms.js';
 import { outlined, white } from './ink.js';
-import { combine, cutHoles, edgesOf, fromRings, planLines, raise, strip } from './shapes.js';
+import { combine, cutHoles, edgesOf, fromRings, planLines, raise, strip, toRings } from './shapes.js';
 import { joinWalls, outerArea } from './wall-plan.js';
 
 // Measured straight up, on flat and sloped roofs alike.
@@ -180,7 +180,8 @@ export function buildRoof(house) {
     const below = house.floors[i];
     const upper = edgesOf(covered);
     const area = outerArea(below.walls, below.wallThickness);
-    const low = withoutSlivers(cutHoles(area, covered), below.wallThickness ?? SIZES.wallThickness);
+    const decks = (house.floors[i + 1].balconies ?? []).map((item) => toRings(accessoryCorners('balcony', item)));
+    const low = withoutSlivers(cutHoles(area, [...covered, ...decks]), below.wallThickness ?? SIZES.wallThickness);
     if (low.length) addFlat(group, low, levels[i + 1] - SIZES.slab, [...wallEdges(below), ...upper], upper.map(([corner]) => corner));
     covered = area;
   }

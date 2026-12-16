@@ -71,6 +71,7 @@ function joinEnds(walls) {
     .map((wall) => ({
       id: wall.id,
       cutFrom: wall.id,
+      bearing: Boolean(wall.bearing),
       sources: [wall.id],
       a: sharedPoint(points, roundPoint(wall.a)),
       b: sharedPoint(points, roundPoint(wall.b)),
@@ -125,7 +126,7 @@ function removeRepeats(pieces) {
   for (const piece of pieces) {
     const i = kept.findIndex((other) => touches(other, piece.a) && touches(other, piece.b));
     if (i < 0) kept.push(piece);
-    else kept[i] = { ...lowerId(kept[i], piece), sources: combineSources(kept[i], piece) };
+    else kept[i] = { ...lowerId(kept[i], piece), bearing: kept[i].bearing || piece.bearing, sources: combineSources(kept[i], piece) };
   }
   return kept;
 }
@@ -166,7 +167,7 @@ function mergeStraight(pieces) {
   for (const [point, group] of meeting) {
     if (group.length !== 2) continue;
     const [p, q] = group;
-    if (!isStraight(point, otherEnd(p, point), otherEnd(q, point))) continue;
+    if (p.bearing !== q.bearing || !isStraight(point, otherEnd(p, point), otherEnd(q, point))) continue;
     const kept = lowerId(p, q);
     const gone = kept === p ? q : p;
     const merged = { ...moveEnd(kept, point, otherEnd(gone, point)), sources: combineSources(p, q) };
@@ -202,6 +203,7 @@ export function isConnected(walls) {
   const pieces = walls.map((wall) => {
     const [a, b] = [shared(wall.a), shared(wall.b)];
     const piece = {
+      bearing: Boolean(wall.bearing),
       a,
       b,
       left: Math.min(a.x, b.x) - JOIN - EPS,
@@ -224,7 +226,7 @@ export function isConnected(walls) {
     // Two walls in a straight line would have been merged.
     if (point.meeting.length === 2) {
       const [p, q] = point.meeting;
-      if (isStraight(point, otherEnd(p, point), otherEnd(q, point))) return false;
+      if (p.bearing === q.bearing && isStraight(point, otherEnd(p, point), otherEnd(q, point))) return false;
     }
   }
   for (let i = 0; i < pieces.length; i += 1) {
@@ -299,7 +301,9 @@ function seatOpenings(floorData, walls, sources) {
 // meet, merges what is left over and moves the openings to match.
 export function connectFloor(floorData, nextId) {
   const pieces = settle(floorData.walls);
-  const walls = pieces.map(({ id, a, b }) => ({ id: id ?? `w${nextId++}`, a: { ...a }, b: { ...b } }));
+  const walls = pieces.map(({ id, a, b, bearing }) => ({
+    id: id ?? `w${nextId++}`, a: { ...a }, b: { ...b }, ...(bearing && { bearing }),
+  }));
   const openings = seatOpenings(floorData, walls, pieces.map((piece) => piece.sources));
   return { floor: { ...floorData, walls, openings }, nextId };
 }

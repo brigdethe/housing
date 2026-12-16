@@ -3,7 +3,14 @@ import { stairFootprint } from './house.js';
 import { toRings } from './model/shapes.js';
 import { checkSupport, newProblem, previewSupport } from './support.js';
 
-function reason({ floor, below }) {
+function reason({ floor, below, unsupportedParts }) {
+  if (unsupportedParts.some((item) => item.kind === 'column')) {
+    return 'Place the column on a supported room slab or directly on a column below.';
+  }
+  if (unsupportedParts.some((item) => item.kind === 'balcony')) {
+    return floor ? 'Support the entire balcony with a room, load-bearing edge or columns below.' :
+      'Balconies go upstairs. Drag from a horizontal or vertical outside wall.';
+  }
   return below.length
     ? `Floor ${floor + 1} extends beyond the supported area of Floor ${floor}.`
     : `Floor ${floor + 1} needs support. Close the outside walls on Floor ${floor} first.`;
@@ -32,8 +39,8 @@ export function createSupportFeedback(view, ui, state) {
     path.setAttribute('transform', `translate(${origin.x - left} ${origin.y - top}) scale(${view.pixelsPerFoot})`);
   }
 
-  function paint({ areas = [], flights = [], lines = [] } = {}) {
-    const shapes = [...areas, ...flights.map(({ area }) => area)];
+  function paint({ areas = [], unsupportedParts = [], lines = [] } = {}) {
+    const shapes = [...areas, ...unsupportedParts.map(({ area }) => area)];
     const fills = shapes.flatMap((poly) => poly.map((ring) => 'M' + ring.join('L') + 'Z'));
     const strokes = lines.map(([a, b]) => `M${a.x},${a.z}L${b.x},${b.z}`);
     if (!fills.length && !strokes.length) path.removeAttribute('d');
@@ -92,7 +99,7 @@ export function createSupportFeedback(view, ui, state) {
         return conflict ? block(conflict) : false;
       }
       const message = state.floor < problem.floor
-        ? `This change would leave Floor ${problem.floor + 1} unsupported. Keep the walls below it closed around the red area.`
+        ? `This change would leave Floor ${problem.floor + 1} unsupported. Keep the walls or columns supporting the red area.`
         : 'Edit blocked. ' + reason(problem);
       return block(problem, message);
     },
@@ -105,7 +112,7 @@ export function createSupportFeedback(view, ui, state) {
       if (rejected) reset();
       dragging = true;
       const here = levels[state.floor];
-      if (next?.house) paint(newProblem(levels, checkSupport(next.house, levels)) ?? here);
+      if (next?.house) paint(newProblem(levels, checkSupport(next.house, levels)) ?? newCollision(conflicts, collisions(next.house)) ?? here);
       else if (here?.below && (next?.walls?.length || next?.stairs)) {
         paint(previewSupport(here.below, next, state.tool === 'room'));
       } else paint(here);

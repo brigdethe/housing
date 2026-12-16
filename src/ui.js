@@ -14,11 +14,13 @@ const TOOLS = [
   { name: 'door', label: 'Door', hint: 'Draw a wall first, then add a door' },
   { name: 'window', label: 'Window', hint: 'Draw a wall first, then add a window' },
   { name: 'stairs', label: 'Stairs', hint: 'Pick a spot for the stairs' },
+  { name: 'column', label: 'Column', hint: 'Tap to place a column' },
+  { name: 'balcony', label: 'Balcony', hint: 'Drag from an upstairs outside wall' },
   { name: 'erase', label: 'Erase', hint: 'There is nothing to erase yet' },
 ];
 // The buttons beside a selected part, by what it is. Their names are ones createTools acts on.
-const ACTIONS = { flip: 'Flip', rotate: 'Rotate', delete: 'Delete' };
-const PART_ACTIONS = { wall: ['delete'], door: ['flip', 'delete'], window: ['delete'], stairs: ['rotate', 'delete'] };
+const ACTIONS = { bearing: 'Load-bearing', flip: 'Flip', rotate: 'Rotate', delete: 'Delete' };
+const PART_ACTIONS = { wall: ['bearing', 'delete'], column: ['delete'], balcony: ['delete'], door: ['flip', 'delete'], window: ['delete'], stairs: ['rotate', 'delete'] };
 const NOTHING_IN_3D = 'Nothing to show in 3D yet. Choose Flat to draw.';
 const ROOFS = [
   { name: 'none', label: 'Off' }, { name: 'flat', label: 'Flat' }, { name: 'gable', label: 'Gable' }, { name: 'hip', label: 'Hip' },
@@ -223,13 +225,19 @@ export function createUI(app, {
       floors.show({ choices, note: '' });
     },
     showRoof: (house, shown) => roof.show(describeRoof(house, shown)),
-    // The buttons for a selected part: 'wall', 'door', 'window', 'stairs' or null for nothing.
-    showActions(type) {
+    // The buttons for a selected part, or null for nothing.
+    showActions(type, bearing = false) {
       if (!type) handFocus(bar, currentTool);
       bar.hidden = !type;
       if (!type) return;
       bar.setAttribute('aria-label', `Selected ${type}`);
-      for (const [name, button] of actions) button.hidden = !PART_ACTIONS[type].includes(name);
+      for (const [name, button] of actions) {
+        button.hidden = !PART_ACTIONS[type].includes(name);
+        if (name === 'bearing') {
+          button.setAttribute('aria-pressed', bearing);
+          button.title = 'An outside load-bearing wall supports up to 3 ft beyond its edge.';
+        }
+      }
     },
     // Keeps the hint and the selection's buttons out of the way while something is being drawn or moved.
     showDrawing(isDrawing) {

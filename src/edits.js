@@ -1,4 +1,4 @@
-import { FLOOR_LIMITS, validSize, SIZES, LIMITS, distance, findOpeningSlot, onGrid, pointOnWall, wallLength } from './house.js';
+import { accessoryList, FLOOR_LIMITS, validSize, SIZES, LIMITS, distance, findOpeningSlot, onGrid, pointOnWall, wallLength } from './house.js';
 import { inside, reconcileNames, spaceById, spaces } from './spaces.js';
 import { findOutlines } from './rooms.js';
 import { connectFloor, isSamePlace, isSamePoint, isStraight, nearestOnLine, runsBackwards, seatInTurn } from './walls.js';
@@ -223,8 +223,49 @@ export function moveWallEnd(house, floor, from, to) {
   return leavesShort ? house : moveEnds(house, floor, movePoint);
 }
 
+export function toggleBearing(house, floor, id) {
+  const walls = house.floors[floor].walls.map((wall) => wall.id === id ? { ...wall, bearing: !wall.bearing } : wall);
+  return changeFloor(house, floor, { walls });
+}
+
+function setAccessories(house, floor, key, items, nextId = house.nextId) {
+  const floors = house.floors.slice();
+  const data = { ...floors[floor] };
+  if (items.length > LIMITS[key] || sameData(data[key] ?? [], items)) return house;
+  if (items.length) data[key] = items;
+  else delete data[key];
+  floors[floor] = data;
+  return { ...house, floors, nextId };
+}
+
+export function addColumn(house, floor, { x, z }) {
+  const column = { id: `c${house.nextId}`, x: onGrid(x), z: onGrid(z) };
+  if (!isInReach(column)) return house;
+  return setAccessories(house, floor, 'columns', [...(house.floors[floor].columns ?? []), column], house.nextId + 1);
+}
+
+export function addBalcony(house, floor, from, to) {
+  const lines = roomLines(from, to);
+  if (!lines.length || !isInReach(from) || !isInReach(to)) return house;
+  const balcony = { id: `b${house.nextId}`, a: lines[0][0], b: lines[2][0] };
+  return setAccessories(house, floor, 'balconies', [...(house.floors[floor].balconies ?? []), balcony], house.nextId + 1);
+}
+
+export function moveAccessory(house, { kind, id, floor }, dx, dz) {
+  const key = accessoryList[kind];
+  const shift = (p) => ({ ...p, x: p.x + dx, z: p.z + dz });
+  const items = (house.floors[floor][key] ?? []).map((p) => {
+    if (p.id !== id) return p;
+    return kind === 'column' ? shift(p) : { id, a: shift(p.a), b: shift(p.b) };
+  });
+  if (items.some((p) => p.a ? !isInReach(p.a) || !isInReach(p.b) : !isInReach(p))) return house;
+  return setAccessories(house, floor, key, items);
+}
+
 export function removePart(house, { kind, id, floor }) {
   const without = (parts) => parts.filter((part) => part.id !== id);
+  const key = accessoryList[kind];
+  if (key) return setAccessories(house, floor, key, without(house.floors[floor][key] ?? []));
   if (kind === 'stairs') {
     const stairs = without(house.stairs);
     return stairs.length === house.stairs.length ? house : { ...house, stairs };
@@ -247,7 +288,8 @@ export function removeTopFloor(house) {
 }
 
 export function isFloorEmpty(house, floor) {
-  return house.floors[floor].walls.length === 0 && !house.stairs.some((s) => s.floor === floor);
+  const { walls, columns, balconies } = house.floors[floor];
+  return !walls.length && !columns?.length && !balconies?.length && !house.stairs.some((s) => s.floor === floor);
 }
 
 function canFill(house, floor) {
@@ -275,10 +317,12 @@ export function duplicateFloor(house, floor) {
   const source = house.floors[floor - 1];
   let { nextId } = house;
   const ids = new Map(source.walls.map(({ id }) => [id, `w${nextId++}`]));
-  const walls = source.walls.map(({ id, a, b }) => ({ id: ids.get(id), a: { ...a }, b: { ...b } }));
+  const walls = source.walls.map(({ id, a, b, ...props }) => ({ ...props, id: ids.get(id), a: { ...a }, b: { ...b } }));
   const openings = source.openings.map((o) => ({ ...o, id: `o${nextId++}`, wallId: ids.get(o.wallId) }));
   const floors = house.floors.slice();
   floors[floor] = { ...source, walls, openings };
+  delete floors[floor].balconies;
+  if (source.columns) floors[floor].columns = source.columns.map((p) => ({ ...p, id: `c${nextId++}` }));
   if (source.roomNames) floors[floor].roomNames = source.roomNames.map(({ name, wallIds }) =>
     ({ name, wallIds: wallIds.map((id) => ids.get(id)) }));
   return { ...house, floors, nextId };
@@ -287,7 +331,12 @@ export function duplicateFloor(house, floor) {
 export function copyOutsideWalls(house, floor = 1) {
   if (!canFill(house, floor)) return house;
   const source = house.floors[floor - 1];
-  const next = addLines(house, floor, findOutlines(source.walls).flatMap(loopLines));
+  const boundary = findOutlines(source.walls).flatMap(loopLines);
+  const outer = source.walls.filter(({ a, b }) => boundary.some(([p, q]) =>
+    nearestOnLine(a, p, q).gap < 2e-6 && nearestOnLine(b, p, q).gap < 2e-6));
+  if (!outer.length) return house;
+  const walls = outer.map((wall, i) => ({ ...wall, id: `w${house.nextId + i}` }));
+  const next = changeFloor(house, floor, { walls }, house.nextId + walls.length);
   return next === house ? house : setConstruction(next, floor, { ...SIZES, ...source });
 }
 
@@ -357,6 +406,9 @@ export function moveRoom(house, floor, id, dx, dz) {
   });
   if (next === house) return house;
   const stairs = house.stairs.map((s) => s.floor === floor && inside(room, s) ? shift(s) : s);
-  const result = { ...next, stairs };
+  const columns = house.floors[floor].columns?.map((p) => inside(room, p) ? shift(p) : p);
+  if (columns?.some((p) => !isInReach(p))) return house;
+  const moved = columns ? setAccessories(next, floor, 'columns', columns) : next;
+  const result = { ...moved, stairs };
   return stairs.some((s) => !isInReach(s) || isStairSpotTaken(result, s)) ? house : result;
 }

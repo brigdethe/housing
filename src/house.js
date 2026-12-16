@@ -2,6 +2,7 @@ export const SIZES = {
   wallHeight: 9,
   wallThickness: 0.5,
   slab: 1,
+  column: 1,
   grid: 0.5,
   openingMargin: 0.5,
   door: { width: 3, height: 7, sill: 0 },
@@ -11,7 +12,7 @@ export const SIZES = {
 
 // The most a house file holds: how far from the middle, in feet, and how many walls and
 // openings on a floor, and stairs. Edits stop there too, so every house can be opened again.
-export const LIMITS = { reach: 1000, walls: 2000, openings: 2000, stairs: 200 };
+export const LIMITS = { reach: 1000, walls: 2000, openings: 2000, stairs: 200, columns: 200, balconies: 100 };
 
 export const FLOOR_LIMITS = { wallThickness: [0.25, 1], wallHeight: [8, 16] };
 export const validSize = (key, value) => Number.isFinite(value) &&
@@ -136,4 +137,13 @@ export function findOpeningSlot(floorData, wallId, type, offset, ignoreId) {
     if (gap < bestGap - EPS || (Math.abs(gap - bestGap) <= EPS && clamped < best)) best = clamped;
   }
   return best;
+}
+
+export const accessoryList = { column: 'columns', balcony: 'balconies' };
+
+export function accessoryCorners(kind, item) {
+  const r = SIZES.column / 2;
+  const a = kind === 'column' ? { x: item.x - r, z: item.z - r } : item.a;
+  const b = kind === 'column' ? { x: item.x + r, z: item.z + r } : item.b;
+  return [a, { x: b.x, z: a.z }, b, { x: a.x, z: b.z }];
 }

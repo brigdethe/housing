@@ -1,10 +1,11 @@
 import {
+  addBalcony, addColumn, moveAccessory, toggleBearing,
   moveRoom, addOpening, addRoom, addStairs, addWall, flipDoor, moveOpening, moveStairs, moveWall, moveWallEnd, removePart, roomLines,
   isStairSpotTaken, rotateStairs, stairsAt, wallLines,
 } from './edits.js';
 import { spaces, inside } from './spaces.js';
 import { preferFlip } from './geometry.js';
-import { LIMITS, SIZES, distance, findOpeningSlot, onGrid, pointOnWall, unit, wallLength } from './house.js';
+import { accessoryList, LIMITS, SIZES, distance, findOpeningSlot, onGrid, pointOnWall, unit, wallLength } from './house.js';
 import { keepPart, pickPart, pickWhole } from './pick.js';
 import { looseEndsBeside, snapPoint, snapRoom } from './snap.js';
 import { isSamePoint, nearestOnLine } from './walls.js';
@@ -47,6 +48,7 @@ const lengthOf = ([from, to]) => {
 
 // What the buttons beside the selection do.
 const ACTIONS = {
+  bearing: (house, { floor, id }) => toggleBearing(house, floor, id),
   flip: (house, { kind, id, floor }) => (kind === 'opening' ? flipDoor(house, floor, id) : house),
   rotate: (house, { kind, id }) => (kind === 'stairs' ? rotateStairs(house, id) : house),
   delete: removePart,
@@ -176,7 +178,7 @@ export function createTools({
       const offset = findOpeningSlot(state.house.floors[state.floor], wall.id, type, onGrid(along));
       if (offset !== null) {
         const slot = { type, wall, offset, flip: false };
-        slot.flip = preferFlip(wallsHere(), wall, slot, thickness());
+        slot.flip = preferFlip(wallsHere(), wall, slot, thickness(), state.house.floors[state.floor].columns);
         return slot;
       }
     }
@@ -198,7 +200,13 @@ export function createTools({
   // the event, and gives the `key` of the place it would go to, the `edit` that takes it
   // there, and what to show: the moved wall's `ends`, the point `at` which an end lands and
   // the `lines` that show their length.
+  function moveBox(part, by) {
+    const dx = onGrid(by.x), dz = onGrid(by.z);
+    return { key: [dx, dz].join(','), edit: () => moveAccessory(state.house, part, dx, dz) };
+  }
   const moves = {
+    column: moveBox,
+    balcony: moveBox,
     room({ id }, by) {
       const dx = onGrid(by.x);
       const dz = onGrid(by.z);
@@ -321,7 +329,7 @@ export function createTools({
       if (!drag.hasMoved) return { house: state.house, selection: drag.clicked };
       if (!drag.part) return { house: state.house };
       const { house, part, stairs } = moveDragged(event);
-      if (drag.grip.kind === 'room' && house === state.house && drag.key !== '0,0') {
+      if (['room', 'column', 'balcony'].includes(drag.grip.kind) && house === state.house && drag.key !== '0,0') {
         onInvalid('Moving here would break a connection or lose a part. Try another spot.');
       }
       if (stairs && house === state.house && isStairSpotTaken(house, stairs)) onOverlap(stairs);
@@ -336,7 +344,7 @@ export function createTools({
     if (!room || pickPart(state.house, state.floor, point, 0)) return part;
     // Keep near misses on a wall easy to grab, leaving the centre of small rooms selectable.
     const gap = wallsNear(point, toleranceOf(event))[0]?.gap ?? Infinity;
-    if (part && (part.kind === 'opening' || part.kind === 'stairs' || gap < Math.min(0.45, toleranceOf(event)))) return part;
+    if (part && (part.kind === 'opening' || part.kind === 'stairs' || part.kind === 'column' || gap < Math.min(0.45, toleranceOf(event)))) return part;
     return { kind: 'room', id: room.id, floor: state.floor };
   }
 
@@ -344,7 +352,36 @@ export function createTools({
   // before pressing and during a drag, and `press` what the drag has to remember. `release`
   // returns the changed house, and the new selection if there is one to change.
   // With `showsNext`, letting go shows at once what the next press would do.
+  // Use the same proposed house for live feedback and the eventual edit.
+  function accessoryTool(kind, propose) {
+    function place(event) {
+      const { house, ...preview } = propose(event);
+      if (house === state.house) return preview;
+      const part = { kind, floor: state.floor, id: house.floors[state.floor][accessoryList[kind]].at(-1).id };
+      return { ...preview, house, part };
+    }
+    return {
+      hover: kind === 'column' ? place : (event) => ({ at: land(event) }),
+      press: (event) => ({ start: land(event) }),
+      move: place,
+      release(event) {
+        const { house } = place(event);
+        if (!house) onInvalid(kind === 'column' ? 'Column limit reached.' :
+          'Drag a balcony at least 1 ft each way from an upstairs outside wall. Check the balcony limit.');
+        return { house: house ?? state.house };
+      },
+    };
+  }
   const tools = {
+    column: accessoryTool('column', (event) => ({ house: addColumn(state.house, state.floor, pointOf(event)) })),
+    balcony: accessoryTool('balcony', (event) => {
+      const at = land(event);
+      const lines = roomLines(drag.start, at);
+      return {
+        house: addBalcony(state.house, state.floor, drag.start, at), at,
+        lengths: lines.slice(0, 2).map((line, i) => ({ ...lengthOf(line), label: ['Width', 'Depth'][i] })),
+      };
+    }),
     wall: drawingTool({ add: addWall, lines: wallLines, straightens: true }),
     room: drawingTool({
       add: addRoom, lines: roomLines, straightens: false, settle: (start, at) => snapRoom(start, at, wallsHere(), guidesHere(), thickness()),

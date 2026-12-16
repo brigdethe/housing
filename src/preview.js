@@ -4,7 +4,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { spaceById } from './spaces.js';
 import { stairProfile } from './stairs.js';
-import { SIZES, doorLines, doorSwing, pointOnWall, stairFootprint, step, unit, wallLength } from './house.js';
+import { accessoryList, accessoryCorners, SIZES, doorLines, doorSwing, pointOnWall, stairFootprint, step, unit, wallLength } from './house.js';
 import { fromRings, raise, strip, toRings } from './model/shapes.js';
 import { ORDER, stairArrow, stairLines, windowLines } from './plan-marks.js';
 
@@ -66,6 +66,12 @@ export function labelPlace(from, to, half, label, canvas) {
 export function partShapes(house, { kind, id, floor }) {
   const HALF_WALL = (house.floors[floor].wallThickness ?? SIZES.wallThickness) / 2;
   const find = (parts) => parts.filter((part) => part.id === id);
+  if (accessoryList[kind]) {
+    const box = stripOf(house, { kind, id, floor });
+    if (!box) return [];
+    const { from, to, half } = box;
+    return [{ type: 'wall', x: (from.x + to.x) / 2, z: from.z, angle: 0, length: to.x - from.x, depth: 2 * half }];
+  }
   if (kind === 'stairs') return find(house.stairs).map(stairShape);
   const { walls, openings } = house.floors[floor];
   if (kind === 'room') {
@@ -107,6 +113,13 @@ export function stripOf(house, { kind, id, floor }) {
     return { from, to, half: HALF_WALL };
   }
   const find = (parts) => parts.find((part) => part.id === id);
+  if (accessoryList[kind]) {
+    const item = find(house.floors[floor][accessoryList[kind]] ?? []);
+    if (!item) return null;
+    const [a, , b] = accessoryCorners(kind, item);
+    const z = (a.z + b.z) / 2;
+    return { from: { x: a.x, z }, to: { x: b.x, z }, half: (b.z - a.z) / 2 };
+  }
   if (kind === 'stairs') {
     const stairs = find(house.stairs);
     if (!stairs) return null;
@@ -167,10 +180,19 @@ export function barPlace({ from, to, half }, size, canvas, controls) {
   // For a part that is behind a control.
   places.push(...controls.map((box) => inside({ x: from.x, y: box.y - (box.height + size.height) / 2 - BAR_GAP })));
 
+  // Wide action bars can span both the lift slider and the zoom controls
+  // in landscape. Leave an escape route to a free corner.
+  for (const x of [canvas.width / 2, 0, canvas.width]) {
+    for (const y of [0, canvas.height]) places.push(inside({ x, y }));
+  }
+  for (const box of controls) {
+    places.push(inside({ x: box.x + (box.width + size.width) / 2 + EDGE, y: 0 }));
+    places.push(inside({ x: box.x - (box.width + size.width) / 2 - EDGE, y: 0 }));
+  }
   const isFree = (place) => !overlaps(boxCorners(place, size), part, [...square, along, up]);
   const free = places.filter(isFree);
   const isClear = (place) => !controls.some((box) => overlaps(boxCorners(place, size), boxCorners(box, box), square));
-  return free.find(isClear) ?? free[0] ?? places.find(isClear) ?? places[0];
+  return free.find(isClear) ?? places.find(isClear) ?? free[0] ?? places[0];
 }
 
 // The shapes a part can be marked with, around the origin and along x. Placing and turning
@@ -244,7 +266,7 @@ function createMarks(group, templates, wallThickness) {
         if (!shape) return;
         mark.position.set(shape.x, 0, shape.z);
         mark.rotation.y = -shape.angle;
-        mark.scale.set(shape.length ?? 1, 1, type === 'wall' ? wallThickness : 1);
+        mark.scale.set(shape.length ?? 1, 1, type === 'wall' ? shape.depth ?? wallThickness : 1);
       });
     }
   };

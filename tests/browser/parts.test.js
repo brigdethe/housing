@@ -350,7 +350,7 @@ appTest('on Floor 2 stairs from below show as an unselectable outline', { house:
 });
 
 appTest('choosing any editing tool in 3D goes back to flat', { house: room(), reducedMotion: true }, async (page) => {
-  for (const name of ['Select', 'Wall', 'Room', 'Door', 'Window', 'Stairs', 'Erase']) {
+  for (const name of ['Select', 'Wall', 'Room', 'Door', 'Window', 'Stairs', 'Column', 'Balcony', 'Erase']) {
     await choose(page, '3D');
     await waitForLift(page, 1);
     await choose(page, name);

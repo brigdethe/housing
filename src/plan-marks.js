@@ -2,9 +2,10 @@ import { Group, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, Vector2 
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
-import { SIZES, UPHILL, doorLines, pointOnWall, stairFootprint, step, unit } from './house.js';
+import { balconyEdges } from './support.js';
+import { accessoryCorners, SIZES, UPHILL, doorLines, pointOnWall, stairFootprint, step, unit } from './house.js';
 import { stairProfile } from './stairs.js';
-import { fromRings, raise, strip } from './model/shapes.js';
+import { fromRings, raise, strip, toRings } from './model/shapes.js';
 import { joinWalls } from './model/wall-plan.js';
 
 // What the flat drawing shows besides its walls. Marks lie on the ground and ignore depth:
@@ -17,6 +18,8 @@ const ARROW = { length: 6, head: 0.7 };
 // Shared by every set of marks. Widths are in screen pixels, so lines stay crisp at any zoom.
 const inkLine = new LineMaterial({ color: 0x171717, linewidth: 1.5, depthTest: false, depthWrite: false });
 const inkFill = new MeshBasicMaterial({ color: 0x171717, depthTest: false, depthWrite: false });
+const bearingLine = new LineMaterial({ color: 0xe9a83b, linewidth: 2.5, depthTest: false, depthWrite: false });
+const deckFill = new MeshBasicMaterial({ color: 0xe6eee9, depthTest: false, depthWrite: false });
 const paper = new MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false });
 const guideGrey = new MeshBasicMaterial({ color: 0xd9dcdf, depthTest: false, depthWrite: false });
 
@@ -83,11 +86,11 @@ function buildGaps({ walls, openings, wallThickness = SIZES.wallThickness }) {
 }
 
 // `lines` are [from, to] pairs of plan points.
-function addLines(group, name, lines) {
+function addLines(group, name, lines, material = inkLine) {
   if (lines.length === 0) return;
   const geometry = new LineSegmentsGeometry();
   geometry.setPositions(lines.flatMap(([from, to]) => [from.x, 0, from.z, to.x, 0, to.z]));
-  const marks = new LineSegments2(geometry, inkLine);
+  const marks = new LineSegments2(geometry, material);
   marks.name = name;
   marks.renderOrder = ORDER.lines;
   group.add(marks);
@@ -132,7 +135,26 @@ export function buildPlanMarks({ house, floor, hasWalls = false }) {
   if (hasWalls) group.add(buildWalls(house.floors[floor], 'Moved walls', inkFill, ORDER.walls));
   group.userData.hasWalls = hasWalls;
 
-  const { walls, openings } = house.floors[floor];
+  const { walls, openings, columns = [], balconies = [] } = house.floors[floor];
+  const fill = (items, kind, material, order) => {
+    if (!items.length) return;
+    const rings = items.map((item) => toRings(accessoryCorners(kind, item)));
+    const mesh = new Mesh(raise(fromRings(rings), 0, 0), material);
+    mesh.name = kind;
+    mesh.renderOrder = order;
+    group.add(mesh);
+  };
+  fill(house.floors[floor - 1]?.columns ?? [], 'column', guideGrey, ORDER.guide);
+  fill(columns, 'column', inkFill, ORDER.walls);
+  fill(balconies, 'balcony', deckFill, ORDER.gaps);
+  addLines(group, 'Rails', balconies.flatMap((item) => balconyEdges(walls, item).rails));
+  const bearing = walls.filter((wall) => wall.bearing).flatMap((wall) => {
+    const cuts = openings.filter((o) => o.wallId === wall.id).sort((a, b) => a.offset - b.offset);
+    const points = [wall.a, ...cuts.flatMap(({ offset, type }) =>
+      [-1, 1].map((d) => pointOnWall(wall, offset + d * SIZES[type].width / 2))), wall.b];
+    return points.flatMap((p, i) => i % 2 ? [[points[i - 1], p]] : []);
+  });
+  addLines(group, 'Load-bearing', bearing, bearingLine);
   const linesFor = (type, draw) => openings
     .filter((opening) => opening.type === type)
     .flatMap((opening) => draw(walls.find((wall) => wall.id === opening.wallId), opening, house.floors[floor].wallThickness));

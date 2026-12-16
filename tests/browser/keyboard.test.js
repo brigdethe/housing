@@ -3,7 +3,7 @@ import { copyOutsideWalls } from '../../src/edits.js';
 import { exampleHouse } from '../../src/example.js';
 import { appTest, button, differentPixels, menuItem, settle, waitForLift } from './helpers.js';
 
-const TOOLS = ['Select', 'Wall', 'Room', 'Door', 'Window', 'Stairs', 'Erase'];
+const TOOLS = ['Select', 'Wall', 'Room', 'Door', 'Window', 'Stairs', 'Column', 'Balcony', 'Erase'];
 const LIFT = ['Flat', 'Lift into 3D', '3D'];
 const ZOOM = ['Zoom in', 'Zoom out', 'Show the whole house'];
 const WIDE = { width: 1280, height: 800 };

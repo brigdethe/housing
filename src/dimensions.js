@@ -1,7 +1,7 @@
 import { resizeRoom, resizeWall, setConstruction } from './edits.js';
 import { contains } from './rooms.js';
 import { stairMetrics } from './stairs.js';
-import { FLOOR_LIMITS, SIZES, validSize, stairFootprint, wallLength } from './house.js';
+import { accessoryCorners, FLOOR_LIMITS, SIZES, validSize, stairFootprint, wallLength } from './house.js';
 import { inside, renameRoom, spaceById, spaces } from './spaces.js';
 import { nearestOnLine } from './walls.js';
 
@@ -118,6 +118,7 @@ export function createDimensions(ui, view, state, commit) {
     if (data !== current || flightsFor !== house.stairs) {
       flightsFor = house.stairs;
       const flights = house.stairs.filter((s) => s.floor === floor || s.floor === floor - 1).map(stairFootprint);
+      for (const post of current.columns ?? []) flights.push(accessoryCorners('column', post));
       data = current;
       labels.forEach(({ tag }) => tag.remove());
       labels = [];

@@ -98,7 +98,7 @@ let model = null;
 // The house whose plan is drawn. While a part is moved, that is the one it would become.
 let drawn = null;
 
-const isEmpty = (house) => !house.stairs.length && house.floors.every((data) => !data.walls.length);
+const isEmpty = (house) => !house.stairs.length && house.floors.every((_, i) => isFloorEmpty(house, i));
 
 // Draws the plan of a house. Only the current one has a 3D model, which takes much longer to
 // build, so any other one gets its walls from the marks.
@@ -112,7 +112,8 @@ function showSelection() {
   const { house, selection } = state;
   const opening = selection?.kind === 'opening' && house.floors[selection.floor].openings.find(({ id }) => id === selection.id);
   dimensions.update();
-  ui.showActions(selection?.kind === 'room' ? null : opening ? opening.type : selection?.kind ?? null);
+  const wall = selection?.kind === 'wall' && house.floors[selection.floor].walls.find(({ id }) => id === selection.id);
+  ui.showActions(selection?.kind === 'room' ? null : opening ? opening.type : selection?.kind ?? null, Boolean(wall?.bearing));
   preview.showSelection(house, selection);
 }
 

@@ -308,6 +308,7 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
   font-weight: 500;
 }
 
+.action-button[aria-pressed='true'],
 .tool-button[aria-pressed='true'],
 .floor-button[aria-pressed='true'] {
   background: var(--selection);
@@ -633,7 +634,7 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
 }
 
 /* Room for labels under the icons, but not beside them. */
-@media (max-width: 1279px) {
+@media (max-width: 1499px) {
   .tools {
     gap: 2px;
   }
@@ -654,7 +655,7 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
 }
 
 /* Everything closer together, and the page's name only for screen readers. */
-@media (max-width: 999px) {
+@media (max-width: 1139px) {
   .app-name {
     position: absolute;
     width: 1px;
@@ -685,7 +686,7 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
 }
 
 /* Two rows: the tools with Undo and Redo, then the floors and the menus. */
-@media (min-width: 720px) and (max-width: 811px) {
+@media (min-width: 720px) and (max-width: 949px) {
   .toolbar {
     flex-wrap: wrap;
     row-gap: 0;
@@ -776,6 +777,29 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
   }
 }
 
+@media (min-width: 500px) and (max-width: 719px) and (max-height: 360px) {
+  .zoom {
+    bottom: var(--edge);
+  }
+
+  .lift {
+    width: min(360px, calc(100% - 160px));
+  }
+}
+
+/* Keep every tool labelled and at least one touch target wide. */
+@media (max-width: 499px) {
+  #app {
+    --tools: calc(112px + env(safe-area-inset-bottom));
+  }
+
+  .tools {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding-block: 3px calc(3px + env(safe-area-inset-bottom));
+  }
+}
+
 /* Upright phones have room for notices above the zoom buttons, too. */
 @media (max-width: 719px) and (min-height: 560px) {
   .notices {
@@ -816,6 +840,7 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
 .dimension-button.armed { background: var(--selection); }
 .is-lifted .dimension-button,
 .is-drawing .dimension-button,
+.paper:has(.unsupported path[d]) .room-label,
 .is-lifted .room-label,
 .is-drawing .room-label { display: none; }
 

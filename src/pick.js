@@ -1,9 +1,9 @@
-import { SIZES, distance, doorLines, pointOnWall, stairFootprint, unit } from './house.js';
+import { accessoryList, accessoryCorners, SIZES, distance, doorLines, pointOnWall, stairFootprint, unit } from './house.js';
 import { spaceById } from './spaces.js';
 import { isSamePoint, nearestOnLine } from './walls.js';
 
 // Finds the part at a point of the plan, and the same part again after the house changed.
-// A part is { kind, id, floor }, where kind is 'opening', 'stairs' or 'wall'.
+// A part is { kind, id, floor }, including a column or balcony on its own floor.
 
 const EPS = 1e-9;
 
@@ -23,8 +23,7 @@ function gapToOpening(point, wall, opening, lineWidth, HALF_WALL) {
   return Math.min(gap, toLines <= lineWidth && aside > 0 ? 0 : toLines);
 }
 
-function gapToStairs(point, stairs) {
-  const corners = stairFootprint(stairs);
+function gapToBox(point, corners) {
   const [[left, right], [top, bottom]] = ['x', 'z'].map((axis) => {
     const values = corners.map((corner) => corner[axis]);
     return [Math.min(...values), Math.max(...values)];
@@ -53,13 +52,17 @@ function pickerAt(house, floor, point, tolerance) {
     return part && { kind, id: part.id, floor };
   };
   // Walls and their ends count as being under any point of the wall's thickness.
+  const accessory = (kind, reach) => pick(kind, house.floors[floor][accessoryList[kind]] ?? [],
+    (item) => gapToBox(point, accessoryCorners(kind, item)), reach);
   const kinds = {
+    column: (reach) => accessory('column', reach),
+    balcony: (reach) => accessory('balcony', reach),
     end(reach) {
       const end = nearestPart(walls.flatMap(({ a, b }) => [a, b]), (at) => distance(at, point), Math.max(reach, HALF_WALL));
       return end && { kind: 'end', point: { x: end.x, z: end.z }, floor };
     },
     opening: (reach) => pick('opening', openings, (opening) => gapToOpening(point, wallOf(opening), opening, tolerance / 4, HALF_WALL), reach),
-    stairs: (reach) => pick('stairs', house.stairs.filter((s) => s.floor === floor), (stairs) => gapToStairs(point, stairs), reach),
+    stairs: (reach) => pick('stairs', house.stairs.filter((s) => s.floor === floor), (stairs) => gapToBox(point, stairFootprint(stairs)), reach),
     wall: (reach) => pick('wall', walls, ({ a, b }) => nearestOnLine(point, a, b).gap, Math.max(reach, HALF_WALL)),
   };
   return (kind, reach) => kinds[kind](reach);
@@ -69,17 +72,17 @@ function pickerAt(house, floor, point, tolerance) {
 // is only near.
 export function pickWhole(house, floor, point, tolerance) {
   const pick = pickerAt(house, floor, point, tolerance);
-  return pick('opening', 0) ?? pick('stairs', 0) ?? pick('wall', 0)
-    ?? pick('opening', tolerance) ?? pick('stairs', tolerance) ?? pick('wall', tolerance);
+  return pick('opening', 0) ?? pick('stairs', 0) ?? pick('column', 0) ?? pick('wall', 0) ?? pick('balcony', 0)
+    ?? pick('opening', tolerance) ?? pick('stairs', tolerance) ?? pick('column', tolerance) ?? pick('wall', tolerance) ?? pick('balcony', tolerance);
 }
 
-// The part at a point of the plan, or null: a wall end, else an opening, stairs or a wall,
+// The part at a point of the plan, or null: a wall end, else a whole part,
 // first right under the point and then near it. Wall ends come as { kind: 'end', point, floor }.
 // They can be dragged but not selected.
 export function pickPart(house, floor, point, tolerance) {
   const pick = pickerAt(house, floor, point, tolerance);
   // An end is always on its wall, so being near it has to come before being on the wall.
-  return pick('end', 0) ?? pick('opening', 0) ?? pick('stairs', 0) ?? pick('end', tolerance)
+  return pick('end', 0) ?? pick('opening', 0) ?? pick('stairs', 0) ?? pick('column', 0) ?? pick('end', tolerance)
     ?? pickWhole(house, floor, point, tolerance);
 }
 
@@ -92,6 +95,7 @@ export function keepPart(before, after, part, ends) {
   const { kind, id, floor } = part;
   const find = (parts) => parts.find((other) => other.id === id);
   if (!after.floors[floor]) return null;
+  if (accessoryList[kind]) return find(after.floors[floor][accessoryList[kind]] ?? []) ? part : null;
   if (kind === 'room') return spaceById(after.floors[floor], id) ? part : null;
   if (kind === 'stairs') return find(after.stairs)?.floor === floor ? part : null;
   if (kind === 'opening') return find(after.floors[floor].openings) ? part : null;
