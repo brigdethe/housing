@@ -1,4 +1,5 @@
 import { LIMITS, distance, findOpeningSlot, onGrid, pointOnWall, wallLength } from './house.js';
+import { inside, reconcileNames, spaceById, spaces } from './spaces.js';
 import { findOutlines } from './rooms.js';
 import { connectFloor, isSamePlace, isSamePoint, isStraight, nearestOnLine, runsBackwards, seatInTurn } from './walls.js';
 
@@ -45,7 +46,7 @@ function changeFloor(house, floor, changes, nextId = house.nextId) {
   if (!after.walls.every(({ a, b }) => isInReach(a) && isInReach(b))) return house;
   const connected = connectFloor(after, nextId);
   if (sameData(connected.floor, before) || isFull(connected.floor)) return house;
-  return { ...house, nextId: connected.nextId, floors: house.floors.map((data, i) => (i === floor ? connected.floor : data)) };
+  return { ...house, nextId: connected.nextId, floors: house.floors.map((data, i) => (i === floor ? reconcileNames(before, connected.floor) : data)) };
 }
 
 function addLines(house, floor, lines) {
@@ -262,6 +263,8 @@ export function duplicateFloor(house, floor) {
   const openings = source.openings.map((o) => ({ ...o, id: `o${nextId++}`, wallId: ids.get(o.wallId) }));
   const floors = house.floors.slice();
   floors[floor] = { walls, openings };
+  if (source.roomNames) floors[floor].roomNames = source.roomNames.map(({ name, wallIds }) =>
+    ({ name, wallIds: wallIds.map((id) => ids.get(id)) }));
   return { ...house, floors, nextId };
 }
 
@@ -272,4 +275,65 @@ export function copyOutsideWalls(house, floor = 1) {
 
 export function setRoof(house, roof) {
   return roof === house.roof || !ROOFS.includes(roof) ? house : { ...house, roof };
+}
+
+// Exact edits and whole-room drags preserve the wall graph. A merge or a
+// crossing would invalidate the selected dimensions or destroy a neighbour.
+function reshape(house, floor, transform) {
+  const before = house.floors[floor];
+  const next = moveEnds(house, floor, transform);
+  const after = next.floors[floor];
+  if (next === house || before.openings.length !== after.openings.length || before.walls.length !== after.walls.length) return house;
+  const host = new Map(before.openings.map((opening) => [opening.id, opening.wallId]));
+  if (after.openings.some((opening) => host.get(opening.id) !== opening.wallId)) return house;
+  const walls = new Map(after.walls.map((wall) => [wall.id, wall]));
+  for (const old of before.walls) {
+    const wall = walls.get(old.id);
+    if (!wall || distance(transform(old.a), wall.a) > 1e-6 || distance(transform(old.b), wall.b) > 1e-6 ||
+      wallLength(wall) < Math.min(SHORTEST_WALL, wallLength(old)) - 1e-6) return house;
+  }
+  if (spaces(before).length !== spaces(after).length) return house;
+  for (const room of spaces(before)) {
+    const moved = spaceById(after, room.id);
+    // A leap past the opposite side can reverse a neighbour without
+    // changing its wall ids. Keep the clockwise boundary order intact.
+    if (!moved || moved.wallIds[(moved.wallIds.indexOf(room.wallIds[0]) + 1) % moved.wallIds.length] !== room.wallIds[1] ||
+      moved.holes.length !== room.holes.length ||
+      !room.holes.every((hole) => moved.holes.some((other) => other.id === hole.id))) return house;
+  }
+  return next;
+}
+
+export function resizeWall(house, floor, id, length) {
+  const wall = house.floors[floor].walls.find((item) => item.id === id);
+  if (!wall || !Number.isFinite(length) || length < SHORTEST_WALL) return house;
+  const end = pointOnWall(wall, length);
+  return reshape(house, floor, (p) => samePoint(p, wall.b) ? end : p);
+}
+
+export function resizeRoom(house, floor, id, width, depth) {
+  const room = spaceById(house.floors[floor], id);
+  if (!room?.box || ![width, depth].every((n) => Number.isFinite(n) && n >= SMALLEST_ROOM)) return house;
+  const { origin, x, z, width: w, depth: d } = room.box;
+  const scale = (p, axis, ratio) => ((p.x - origin.x) * axis.x + (p.z - origin.z) * axis.z) * ratio;
+  const next = reshape(house, floor, (p) => {
+    if (!room.points.some((q) => samePoint(p, q))) return p;
+    const u = scale(p, x, width / w);
+    const v = scale(p, z, depth / d);
+    return { x: origin.x + u * x.x + v * z.x, z: origin.z + u * x.z + v * z.z };
+  });
+  const box = spaceById(next.floors[floor], id)?.box;
+  return box && Math.abs(box.width - width) <= 2e-6 && Math.abs(box.depth - depth) <= 2e-6 ? next : house;
+}
+
+export function moveRoom(house, floor, id, dx, dz) {
+  const room = spaceById(house.floors[floor], id);
+  if (!room || ![dx, dz].every(Number.isFinite)) return house;
+  const shift = (p) => ({ ...p, x: p.x + dx, z: p.z + dz });
+  const next = reshape(house, floor, (p) =>
+    room.points.some((q) => samePoint(p, q)) || inside(room, p) ? shift(p) : p);
+  if (next === house) return house;
+  const stairs = house.stairs.map((s) => s.floor === floor && inside(room, s) ? shift(s) : s);
+  const result = { ...next, stairs };
+  return stairs.some((s) => !isInReach(s) || isStairSpotTaken(result, s)) ? house : result;
 }

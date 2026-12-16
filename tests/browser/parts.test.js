@@ -268,7 +268,7 @@ appTest('the selection goes with its part, and with another tool, floor, click o
     Escape: () => page.keyboard.press('Escape'),
     'another tool': () => choose(page, 'Wall'),
     'another floor': () => page.evaluate(() => { window.houseBuilder.setFloor(1); window.houseBuilder.setFloor(0); }),
-    'empty space': () => clickPlan(page, p(10, 6)),
+    'empty space': () => clickPlan(page, p(-3, 6)),
   };
   for (const [name, end] of Object.entries(ends)) {
     await choose(page, 'Select');
@@ -338,7 +338,7 @@ appTest('on Floor 2 stairs from below show as an unselectable outline', { house:
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Stairs', 'the keyboard keeps its place');
   await choose(page, 'Select');
   await clickPlan(page, p(16, 8));
-  assert.equal(await selection(page), null, 'they belong to Floor 1');
+  assert.equal((await selection(page)).kind, 'room', 'the room is selected, the stairs belong to Floor 1');
   await clickPlan(page, p(9, 0));
   assert.deepEqual([(await selection(page)).kind, (await selection(page)).floor], ['wall', 1]);
   await page.keyboard.press('Delete');

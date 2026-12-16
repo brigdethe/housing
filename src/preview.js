@@ -2,6 +2,7 @@ import { Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { spaceById } from './spaces.js';
 import { SIZES, doorLines, doorSwing, pointOnWall, stairFootprint, step, unit, wallLength } from './house.js';
 import { fromRings, raise, strip, toRings } from './model/shapes.js';
 import { ORDER, stairArrow, stairLines, windowLines } from './plan-marks.js';
@@ -65,6 +66,10 @@ export function partShapes(house, { kind, id, floor }) {
   const find = (parts) => parts.filter((part) => part.id === id);
   if (kind === 'stairs') return find(house.stairs).map(stairShape);
   const { walls, openings } = house.floors[floor];
+  if (kind === 'room') {
+    return spaceById(house.floors[floor], id).wallIds.flatMap((wallId) =>
+      partShapes(house, { kind: 'wall', floor, id: wallId }));
+  }
   if (kind === 'opening') {
     return find(openings).map((opening) => openingShape({ ...opening, wall: walls.find((wall) => wall.id === opening.wallId) }));
   }
@@ -94,6 +99,10 @@ const stairShape = ({ x, z, turn }) => ({ type: 'stairs', x, z, angle: (turn * M
 // The space a part takes on the plan, as a thick line from one point to another. Null when
 // the part is gone.
 export function stripOf(house, { kind, id, floor }) {
+  if (kind === 'room') {
+    const [from, to] = spaceById(house.floors[floor], id).points;
+    return { from, to, half: HALF_WALL };
+  }
   const find = (parts) => parts.find((part) => part.id === id);
   if (kind === 'stairs') {
     const stairs = find(house.stairs);
@@ -309,6 +318,7 @@ export function createPreview(view, { overlay, bar, controls }) {
       labels.forEach((label, i) => {
         const length = preview?.lengths?.[i];
         label.hidden = !length;
+        if (length) label.dataset.dimension = length.label ?? 'Length';
         if (length && label.textContent !== length.text) label.textContent = length.text;
       });
       view.render();
@@ -334,8 +344,17 @@ export function createPreview(view, { overlay, bar, controls }) {
       const scale = view.pixelsPerFoot;
       const sizes = labels.map(({ offsetWidth, offsetHeight }) => ({ width: offsetWidth, height: offsetHeight }));
       if (shown?.at) move(landing, onCanvas(shown.at));
-      shown?.lengths?.forEach(({ from, to }, i) =>
-        move(labels[i], labelPlace(onCanvas(from), onCanvas(to), HALF_WALL * scale, sizes[i], { width, height })));
+      let first;
+      shown?.lengths?.forEach(({ from, to }, i) => {
+        const at = labelPlace(onCanvas(from), onCanvas(to), HALF_WALL * scale, sizes[i], { width, height });
+        if (!i) first = at;
+        else if (Math.abs(at.x - first.x) < (sizes[0].width + sizes[i].width) / 2 &&
+          Math.abs(at.y - first.y) < (sizes[0].height + sizes[i].height) / 2) {
+          const gap = (sizes[0].height + sizes[i].height) / 2 + 4;
+          at.y = first.y + (first.y < height / 2 ? gap : -gap);
+        }
+        move(labels[i], at);
+      });
       if (!selection) return;
       selection.ends.forEach((end, i) => move(handles[i], onCanvas(end)));
       const size = { width: bar.offsetWidth, height: bar.offsetHeight };

@@ -799,3 +799,51 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
 .is-lifted .unsupported {
   display: none;
 }
+
+.dimension-button {
+  position: absolute;
+  top: 9px;
+  left: var(--edge);
+  z-index: 3;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 14px;
+  font-weight: 500;
+  background: var(--paper);
+  box-shadow: 0 2px 6px #1717170c;
+}
+
+.dimension-button.armed { background: var(--selection); }
+.is-lifted .dimension-button,
+.is-drawing .dimension-button,
+.is-lifted .room-label,
+.is-drawing .room-label { display: none; }
+
+.sizes label { display: block; flex: 1; min-width: 0; margin-bottom: 12px; }
+.sizes input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+  margin-top: 4px;
+  font: 16px var(--sans);
+}
+.sizes [role=alert] { color: #a33224; }
+.size-pair { display: flex; gap: 12px; }
+
+.room-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+  border-radius: 6px;
+  background: #fffffff0;
+  padding: 2px 6px;
+  font-weight: 500;
+}
+.room-label span { display: block; font: 12px var(--mono); color: var(--muted); }
+.length::before { content: attr(data-dimension) ' '; color: var(--muted); font: 500 12px var(--sans); }

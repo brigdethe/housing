@@ -47,7 +47,7 @@ async function tabThrough(page) {
 
 for (const [size, viewport] of Object.entries({ 'a computer': WIDE, 'a phone': PHONE })) {
   appTest(`Tab reaches every control in order, with a visible ring, on ${size}`, { house: null, viewport, reducedMotion: true }, async (page) => {
-    assert.deepEqual(await tabThrough(page), [...TOOLS, 'Floor 1', '+ Add floor', 'File', 'Open an example', ...LIFT, ...ZOOM], 'empty');
+    assert.deepEqual(await tabThrough(page), [...TOOLS, 'Floor 1', '+ Add floor', 'File', 'Open an example', ...LIFT, ...ZOOM, 'Exact size'], 'empty');
 
     await button(page, 'Open an example').focus();
     await page.keyboard.press('Enter');
@@ -56,7 +56,7 @@ for (const [size, viewport] of Object.entries({ 'a computer': WIDE, 'a phone': P
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     assert.deepEqual(await tabThrough(page),
-      [...TOOLS, 'Undo', 'Floor 2', '+ Add floor', 'File', 'Copy outside walls', 'Duplicate floor', ...LIFT, ...ZOOM], 'Floor 2');
+      [...TOOLS, 'Undo', 'Floor 2', '+ Add floor', 'File', 'Copy outside walls', 'Duplicate floor', ...LIFT, ...ZOOM, 'Exact size'], 'Floor 2');
     await button(page, 'Copy outside walls').focus();
     await page.keyboard.press('Space');
 

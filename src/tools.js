@@ -1,9 +1,10 @@
 import {
-  addOpening, addRoom, addStairs, addWall, flipDoor, moveOpening, moveStairs, moveWall, moveWallEnd, removePart, roomLines,
+  moveRoom, addOpening, addRoom, addStairs, addWall, flipDoor, moveOpening, moveStairs, moveWall, moveWallEnd, removePart, roomLines,
   isStairSpotTaken, rotateStairs, stairsAt, wallLines,
 } from './edits.js';
+import { spaces, inside } from './spaces.js';
 import { preferFlip } from './geometry.js';
-import { LIMITS, SIZES, findOpeningSlot, onGrid, pointOnWall, unit, wallLength } from './house.js';
+import { LIMITS, SIZES, distance, findOpeningSlot, onGrid, pointOnWall, unit, wallLength } from './house.js';
 import { keepPart, pickPart, pickWhole } from './pick.js';
 import { looseEndsBeside, snapPoint, snapRoom } from './snap.js';
 import { isSamePoint, nearestOnLine } from './walls.js';
@@ -38,7 +39,11 @@ export function formatFeet(feet) {
 
 const limited = (value) => Math.min(LIMITS.reach, Math.max(-LIMITS.reach, value));
 const reachOf = (sizes, { pointerType }) => sizes[pointerType] ?? sizes.other;
-const lengthOf = ([from, to]) => ({ from, to, text: formatFeet(wallLength({ a: from, b: to })) });
+const lengthOf = ([from, to]) => {
+  const feet = distance(from, to);
+  const wholeInches = Math.abs(feet * 12 - Math.round(feet * 12)) < 1e-5;
+  return { from, to, text: wholeInches ? formatFeet(feet) : Number(feet.toFixed(6)) + ' ft' };
+};
 
 // What the buttons beside the selection do.
 const ACTIONS = {
@@ -51,7 +56,7 @@ const ACTIONS = {
 // one can't go where someone put it, and whether there was a wall, which then has no room.
 // `onClickIn3D` runs after a click on the canvas while nothing can be drawn there.
 export function createTools({
-  view, state, commit, showPreview, showSelection, onOverlap = () => {}, onDragEnd = () => {}, onMiss = () => {}, onClickIn3D = () => {},
+  view, state, commit, onInvalid = () => {}, showPreview, showSelection, onOverlap = () => {}, onDragEnd = () => {}, onMiss = () => {}, onClickIn3D = () => {},
 }) {
   // The pointer that is dragging, where it was pressed, its tool and what that tool remembers.
   let drag = null;
@@ -101,6 +106,15 @@ export function createTools({
       // things that are near each other.
       if (isStill(event)) return { at: drag.start, ends: [drag.start, drag.start], walls: [] };
       const landed = land(event, { from: straightens ? drag.start : null });
+      if (state.exact) {
+        const start = drag.start;
+        const { length, width, depth } = state.exact;
+        const end = length ? pointOnWall({ a: start, b: landed }, length) : {
+          x: start.x + (landed.x < start.x ? -width : width),
+          z: start.z + (landed.z < start.z ? -depth : depth),
+        };
+        return { at: { ...end, kind: 'grid' }, ends: [start, end], walls: lines(start, end) };
+      }
       const ends = settle(drag.start, landed);
       const isMoved = !isSamePoint(ends[1], landed);
       return { at: { ...ends[1], kind: isMoved ? 'wall' : landed.kind }, ends, walls: lines(...ends) };
@@ -110,11 +124,25 @@ export function createTools({
       press: (event) => ({ start: land(event) }),
       move(event) {
         const { at, walls } = place(event);
-        const stretched = looseEndsBeside(walls, wallsHere()).map(({ far, to }) => [far, to]);
-        return { at, walls: [...walls, ...stretched], lengths: walls.slice(0, LENGTHS_SHOWN).map(lengthOf) };
+        const stretched = state.exact ? [] : looseEndsBeside(walls, wallsHere()).map(({ far, to }) => [far, to]);
+        return { at, walls: [...walls, ...stretched], lengths: walls.slice(0, LENGTHS_SHOWN).map((line, i) =>
+          ({ ...lengthOf(line), label: straightens ? 'Length' : ['Width', 'Depth'][i] })) };
       },
       release(event) {
         const { ends, walls } = place(event);
+        if (state.exact && drag.hasMoved) {
+          const house = add(state.house, state.floor, ...ends);
+          const data = house.floors[state.floor];
+          const matches = straightens
+            ? data.walls.some((wall) => distance(wall.a, ends[0]) < 1e-6 && distance(wall.b, ends[1]) < 1e-6)
+            : spaces(data).some(({ corners }) => corners.length === 4 &&
+              walls.every(([a]) => corners.some((p) => distance(a, p) < 1e-6)));
+          if (house === state.house || !walls.length || !matches || data.openings.length < state.house.floors[state.floor].openings.length) {
+            onInvalid('That size won’t fit here. Try a clear spot or another size.');
+            return { house: state.house };
+          }
+          return { house };
+        }
         return { house: editWithEnds(walls, (house) => add(house, state.floor, ...ends)) };
       },
       showsNext: true,
@@ -170,6 +198,11 @@ export function createTools({
   // there, and what to show: the moved wall's `ends`, the point `at` which an end lands and
   // the `lines` that show their length.
   const moves = {
+    room({ id }, by) {
+      const dx = onGrid(by.x);
+      const dz = onGrid(by.z);
+      return { key: [dx, dz].join(','), edit: () => moveRoom(state.house, state.floor, id, dx, dz) };
+    },
     stairs({ id }, by) {
       const from = state.house.stairs.find((stairs) => stairs.id === id);
       const to = { x: onGrid(from.x + by.x), z: onGrid(from.z + by.z) };
@@ -247,6 +280,7 @@ export function createTools({
     press(event) {
       const point = pointOf(event);
       const picked = pickAt(event);
+      if (picked?.kind === 'room') return { from: point, part: picked, grip: picked, clicked: picked };
       const part = picked && pickWhole(state.house, state.floor, point, toleranceOf(event));
       if (picked?.kind !== 'end') return { from: point, part, grip: picked, clicked: part };
       // A click on a wall end selects the part there. A drag moves the end of the nearest wall.
@@ -262,6 +296,21 @@ export function createTools({
       const { house, part, target } = moveDragged(event);
       const preview = { house, part, cursor: 'move' };
       if (target.at) Object.assign(preview, { at: target.at, lengths: target.lines.map(lengthOf) });
+      if (drag.grip.kind === 'wall' && target.ends) {
+        const room = spaces(house.floors[state.floor]).find((r) => r.box && r.wallIds.includes(drag.grip.id));
+        if (room) {
+          const { origin, right, down } = room.box;
+          preview.lengths = [[origin, right], [origin, down]].map((line, i) =>
+            ({ ...lengthOf(line), label: ['Width', 'Depth'][i] }));
+        } else {
+          const changed = house.floors[state.floor].walls.find((wall) => {
+            const old = wallsHere().find((other) => other.id === wall.id);
+            return old && Math.abs(wallLength(wall) - wallLength(old)) > EPS;
+          });
+          preview.lengths = [lengthOf(target.ends)];
+          if (changed) preview.lengths.push(lengthOf([changed.a, changed.b]));
+        }
+      }
       // A wall that would join another one still shows where it goes.
       if (!part && target.ends) preview.walls = [target.ends];
       return preview;
@@ -271,12 +320,24 @@ export function createTools({
       if (!drag.hasMoved) return { house: state.house, selection: drag.clicked };
       if (!drag.part) return { house: state.house };
       const { house, part, stairs } = moveDragged(event);
+      if (drag.grip.kind === 'room' && house === state.house && drag.key !== '0,0') {
+        onInvalid('Moving here would break a connection or lose a part. Try another spot.');
+      }
       if (stairs && house === state.house && isStairSpotTaken(house, stairs)) onOverlap(stairs);
       return { house, selection: part };
     },
     showsNext: true,
   };
-  const pickAt = (event) => pickPart(state.house, state.floor, pointOf(event), toleranceOf(event));
+  function pickAt(event) {
+    const point = pointOf(event);
+    const part = pickPart(state.house, state.floor, point, toleranceOf(event));
+    const room = spaces(state.house.floors[state.floor]).find((r) => inside(r, point));
+    if (!room || pickPart(state.house, state.floor, point, 0)) return part;
+    // Keep near misses on a wall easy to grab, leaving the centre of small rooms selectable.
+    const gap = wallsNear(point, toleranceOf(event))[0]?.gap ?? Infinity;
+    if (part && (part.kind === 'opening' || part.kind === 'stairs' || gap < Math.min(0.45, toleranceOf(event)))) return part;
+    return { kind: 'room', id: room.id, floor: state.floor };
+  }
 
   // What each tool does, flat and with the main button. `hover` and `move` return the preview
   // before pressing and during a drag, and `press` what the drag has to remember. `release`

@@ -3,6 +3,7 @@ import '@fontsource/dm-sans/latin-500.css';
 import '@fontsource/dm-sans/latin-600.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import './style.css';
+import { createDimensions } from './dimensions.js';
 import { exampleHouse } from './example.js';
 import { addFloor, changedParts, copyOutsideWalls, duplicateFloor, isFloorEmpty, removeTopFloor, setRoof } from './edits.js';
 import { createFilePicker, saveCopy } from './files.js';
@@ -62,6 +63,7 @@ const view = createView(ui.mount, {
   onLift: followLift,
   onTurn: () => ui.messages.hide('turn'),
   onDraw() {
+    dimensions.place();
     preview.place();
     support.place();
   },
@@ -70,6 +72,7 @@ const view = createView(ui.mount, {
     else ui.messages.show('graphics', saving.isSaving ? GRAPHICS_LOST.saved : GRAPHICS_LOST.unsaved);
   },
 });
+const dimensions = view && createDimensions(ui, view, state, commit);
 const preview = view && createPreview(view, ui);
 const support = view && createSupportFeedback(view, ui, state);
 const tools = view && createTools({
@@ -83,6 +86,7 @@ const tools = view && createTools({
     ui.showDrawing(isPressed && Boolean(next?.house || next?.walls?.length || next?.stairs));
   },
   showSelection,
+  onInvalid: (text) => ui.messages.show('miss', text, { isBrief: true }),
   onOverlap: support.duplicate,
   onDragEnd: () => saving.takeNewer(),
   onMiss: (type, isOnWall) => ui.messages.show('miss', isOnWall ? `This wall has no room for a ${type}.`
@@ -106,12 +110,14 @@ function showPlan(house) {
 function showSelection() {
   const { house, selection } = state;
   const opening = selection?.kind === 'opening' && house.floors[selection.floor].openings.find(({ id }) => id === selection.id);
-  ui.showActions(opening ? opening.type : selection?.kind ?? null);
+  dimensions.update();
+  ui.showActions(selection?.kind === 'room' ? null : opening ? opening.type : selection?.kind ?? null);
   preview.showSelection(house, selection);
 }
 
 // Shows the floors someone chose, in the drawing and in 3D.
 function showFloors() {
+  dimensions.reset();
   const { house, floor } = state;
   const empty = new Set(house.floors.flatMap((_, i) => isFloorEmpty(house, i) ? [String(i + 1)] : []));
   // Never a blank canvas.
@@ -250,6 +256,7 @@ function step(way) {
 function chooseTool(name) {
   ui.messages.hide('miss');
   tools.setTool(name);
+  dimensions.reset();
   support.reset();
   ui.showTool(state.tool);
 }
@@ -402,6 +409,7 @@ function pressKey(event) {
   if (event.key === 'Escape') {
     tools.cancel();
     support.reset();
+    dimensions.reset();
     tools.clearSelection();
   }
   const hasModifier = event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;

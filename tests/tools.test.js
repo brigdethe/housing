@@ -531,11 +531,11 @@ test('a click selects, also with a small movement, and a click on nothing clears
       assert.deepEqual(state.selection, part);
     }
     // Dragging empty space does nothing.
-    down(3, 10, pointer);
-    move(4, 4, pointer);
-    up(4, 4, pointer);
+    down(-3, 10, pointer);
+    move(-4, 4, pointer);
+    up(-4, 4, pointer);
     assert.deepEqual(state.selection, wallAt(RIGHT));
-    click(3, 10);
+    click(-3, 10);
     assert.equal(state.selection, null);
     assert.equal(seen.commits.length, 0);
   }

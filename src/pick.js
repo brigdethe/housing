@@ -1,4 +1,5 @@
 import { SIZES, distance, doorLines, pointOnWall, stairFootprint, unit } from './house.js';
+import { spaceById } from './spaces.js';
 import { isSamePoint, nearestOnLine } from './walls.js';
 
 // Finds the part at a point of the plan, and the same part again after the house changed.
@@ -90,6 +91,7 @@ export function keepPart(before, after, part, ends) {
   const { kind, id, floor } = part;
   const find = (parts) => parts.find((other) => other.id === id);
   if (!after.floors[floor]) return null;
+  if (kind === 'room') return spaceById(after.floors[floor], id) ? part : null;
   if (kind === 'stairs') return find(after.stairs)?.floor === floor ? part : null;
   if (kind === 'opening') return find(after.floors[floor].openings) ? part : null;
   const [oldWalls, walls] = [before.floors[floor].walls, after.floors[floor].walls];

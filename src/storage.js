@@ -1,4 +1,5 @@
 import { LIMITS, findOpeningSlot } from './house.js';
+import { roomKey, spaces } from './spaces.js';
 import { isConnected } from './walls.js';
 
 // House files and autosave. A file may come from anywhere, so parseHouse
@@ -95,7 +96,20 @@ export function parseHouse(text) {
       return { id: readId(field(opening, 'id')), wallId, type, offset: offset + 0, flip };
     });
     checkOpeningPlaces(wallsById, openings);
-    return { walls, openings };
+    const floor = { walls, openings };
+    const names = field(floorData, 'roomNames');
+    if (version === 2 && names !== undefined) {
+      const available = new Set(spaces(floor).map(({ id }) => id));
+      const roomNames = listOf(names, available.size).map((entry) => {
+        const wallIds = listOf(field(entry, 'wallIds'), walls.length);
+        check(wallIds.every((id) => wallsById.has(id)) && available.delete(roomKey(wallIds)));
+        const name = field(entry, 'name');
+        check(typeof name === 'string' && name.length <= 60 && name.trim() === name && name.length);
+        return { wallIds: [...wallIds], name };
+      });
+      return { ...floor, roomNames };
+    }
+    return floor;
   });
 
   const stairs = listOf(field(data, 'stairs'), LIMITS.stairs).map((item) => {

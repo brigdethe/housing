@@ -86,7 +86,7 @@ function splitAtRepeats(points) {
   return loops;
 }
 
-function removeStraightPoints(points) {
+export function removeStraightPoints(points) {
   const kept = [...points];
   for (let i = 0; i < kept.length && kept.length > 2; ) {
     const before = kept[(i + kept.length - 1) % kept.length];
@@ -97,7 +97,7 @@ function removeStraightPoints(points) {
   return kept;
 }
 
-function contains(loop, p) {
+export function contains(loop, p) {
   let inside = false;
   loop.forEach((a, i) => {
     const b = loop[(i + 1) % loop.length];
