@@ -29,11 +29,13 @@ appTest('keyboard cutaway changes rendered walls, follows orbit and restores the
   assert.ok(await differentPixels(page, before, after) > 2000);
   assert.ok(!await page.evaluate(() => window.houseBuilder.shownParts.includes('Roof')));
   await page.evaluate(() => window.houseBuilder.view.turnBy(450, 0));
-  assert.ok(await differentPixels(page, after, await shot(page)) > 2000);
-  await button(page, 'Show the whole house').click();
+  const turned = await shot(page);
+  assert.ok(await differentPixels(page, after, turned) > 2000);
   await view.click();
   await cut.uncheck();
   await page.keyboard.press('Escape');
+  assert.ok(await differentPixels(page, turned, await shot(page)) > 2000);
+  await button(page, 'Show the whole house').click();
   assert.equal(await differentPixels(page, before, await shot(page)), 0);
   assert.deepEqual(await getHouse(page), house);
 });

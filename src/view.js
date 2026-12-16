@@ -1,7 +1,7 @@
 import { createDaylight } from './daylight.js';
 import { fromRings, raise } from './model/shapes.js';
 import {
-  Box3, Color, Group, HalfFloatType, Mesh, MeshBasicMaterial, OrthographicCamera, SRGBColorSpace, Scene, Vector3, WebGLRenderTarget,
+  Box3, Color, Group, HalfFloatType, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, SRGBColorSpace, Scene, Vector3, WebGLRenderTarget,
   WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -202,6 +202,8 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
   scene.add(stage);
   const camera = new OrthographicCamera();
   camera.rotation.order = 'YXZ';
+  const eyes = new PerspectiveCamera(68, 1, 0.06, 5000);
+  let walk = null, walkBounds = null;
 
   // While the house fades in, it is drawn here first and then laid over the drawing.
   const layer = new WebGLRenderTarget(1, 1, { samples: 4, type: HalfFloatType });
@@ -324,11 +326,14 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
   function renderScene(isDrawing, target = null) {
     if (marks) marks.visible = isDrawing;
     if (preview) preview.visible = isDrawing;
-    const back = cutaway && lift === 1 ? axesOf(angles).back : null;
+    const back = !walk && cutaway && lift === 1 ? axesOf(angles).back : null;
     for (const part of model?.children ?? []) {
-      part.visible = isDrawing ? part.name === `Floor ${floor + 1}` : isPartShown(part.name, shown);
+      part.visible = isDrawing ? part.name === `Floor ${floor + 1}` : Boolean(walk) || isPartShown(part.name, shown);
       if (back && part.name === 'Roof') part.visible = false;
       for (const child of part.children) {
+        if (child.name === 'Door') {
+          for (const item of child.children) item.visible = !walk || item.name === 'Frame';
+        }
         child.visible = isDrawing ? child.name === 'Walls' && !marks?.userData.hasWalls : child.name !== 'Cutaway' && child.name !== 'Slab rim';
       }
       if (back && part.visible) cutFloor(part, back);
@@ -338,15 +343,24 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     renderer.setClearColor(full && sun ? 0xeeeae2 : 0xffffff, 1);
     renderer.setRenderTarget(target);
     renderer.clear();
+    const active = walk ? eyes : camera;
     if (full && (sun || model.userData.materials)) {
-      daylight(model, bounds, sun, camera);
-    } else renderer.render(scene, camera);
+      daylight(model, walkBounds ?? bounds, sun, active);
+    } else renderer.render(scene, active);
     renderer.setRenderTarget(null);
   }
 
   function draw() {
     matchSize();
-    placeCamera();
+    if (walk) {
+      const { width, height } = sizeNow();
+      eyes.aspect = width / height;
+      eyes.fov = Math.min(88, 68 / Math.min(1, eyes.aspect));
+      eyes.updateProjectionMatrix();
+      eyes.rotation.set(walk.pitch, -walk.yaw, 0, 'YXZ');
+      eyes.position.set(walk.x, walk.y + 5.35, walk.z);
+      stage.scale.y = 1;
+    } else placeCamera();
     const risen = smooth(Math.min(1, lift / FADE));
     model?.userData.wallTops.forEach((top, level) => {
       const grey = mix(level === floor ? INK : level < floor ? GUIDE : HIDDEN, 1, risen);
@@ -396,6 +410,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
 
   // A change of size or screen keeps the scale and the point in the middle.
   function resize() {
+    if (walk) return render();
     if (solidTracksFit && (gap || model?.userData.wallTops.length > 2)) solid = fitted(1);
     else if (lift === 0 && solidTracksFit) isSolidStale = true;
     limitFramings();
@@ -419,6 +434,15 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
 
   return {
     canvas,
+    get walk() { return walk; },
+    setWalk(position) {
+      if (Boolean(position) !== Boolean(walk)) {
+        separateLevels(model, position ? 0 : gap);
+        walkBounds = position ? new Box3().setFromObject(model) : null;
+      }
+      walk = position;
+      render();
+    },
     get lift() { return lift; },
     // Whether the house is on its way down to the drawing.
     get isLowering() { return animation?.to === 0; },

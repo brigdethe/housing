@@ -27,7 +27,7 @@ function buildDoor(depth) {
     [-side, 0], [-inside, 0], [-inside, height - FRAME.width], [inside, height - FRAME.width], [inside, 0],
     [side, 0], [side, height], [-side, height],
   ].map(([x, y]) => new Vector2(x, y)));
-  outlined(door, thicken(frame, depth));
+  outlined(door, thicken(frame, depth)).name = 'Frame';
 
   const leafHeight = height - FRAME.width;
   outlined(door, new BoxGeometry(2 * inside, leafHeight, LEAF), [0, leafHeight / 2, 0]);

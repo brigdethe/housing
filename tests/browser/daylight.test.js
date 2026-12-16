@@ -43,11 +43,15 @@ appTest('sun angles move cast shadows outside the sketch and Flat restores unlit
   assert.ok(ground > 2000);
   await view.click();
   await page.getByLabel('Sun elevation').press('End');
-  assert.ok(await differentPixels(page, turned, await shot(page)) > 2000);
+  const high = await shot(page);
+  assert.ok(await differentPixels(page, turned, high) > 2000);
   await view.click();
   await page.getByLabel('Cutaway').check();
+  const cut = await shot(page);
+  assert.ok(await differentPixels(page, high, cut) > 2000);
+  await view.click();
   await page.getByLabel('Explode').check();
-  assert.ok(await differentPixels(page, lit, await shot(page)) > 2000);
+  assert.ok(await differentPixels(page, cut, await shot(page)) > 2000);
   await setLift(page, 0);
   await setLift(page, 1);
   assert.equal(await differentPixels(page, sketch, await shot(page)), 0);

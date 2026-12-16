@@ -2,7 +2,7 @@ import { FINISHES, PARTS } from './materials.js';
 import { createRoofEditor } from './roof-editor.js';
 import { add, addButton, addGroup, handFocus, newId } from './elements.js';
 
-export function createInspection(paper, flat, onChange, onRoofSection, onLocate, onMaterial) {
+export function createInspection(paper, flat, onChange, onRoofSection, onLocate, onMaterial, onWalk) {
   const root = add(paper, 'div', 'inspection');
   const trigger = addButton(root, 'panel text-button', () => toggle(panel.hidden), { textContent: 'View' });
   const panel = addGroup(root, 'panel view-panel', '3D view');
@@ -42,6 +42,12 @@ export function createInspection(paper, flat, onChange, onRoofSection, onLocate,
   }
   const direction = angle('Direction', 0, 360, 47);
   const elevation = angle('Elevation', 10, 85, 48);
+
+  addButton(home, 'text-button edit-roof', () => {
+    toggle(false);
+    trigger.focus();
+    onWalk();
+  }, { textContent: 'Walk' });
 
   const edit = addButton(home, 'text-button edit-roof', () => {
     cut.checked = false;

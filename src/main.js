@@ -24,6 +24,7 @@ import { fitsFile, HouseFileError } from './storage.js';
 import { createSupportFeedback } from './support-feedback.js';
 import { createTools } from './tools.js';
 import { createUI } from './ui.js';
+import { createWalkControls } from './walk-controls.js';
 import { createView } from './view.js';
 
 const history = createHistory(createHouse());
@@ -60,6 +61,10 @@ const ui = createUI(document.querySelector('#app'), {
   onAnimate: (lift) => requestLift(lift, true),
   onZoom: (factor) => view.zoomAt(factor),
   onFit: () => view.fit(),
+  onWalk: () => {
+    ui.messages.hide('turn');
+    walking.enter(state.house, state.shown === 'both' ? state.floor : Number(state.shown) - 1);
+  },
   onInspect: (options) => {
     if ((options.gap || options.editRoof) && state.shown !== 'both') showOnly('both');
     else view.setModel(model, { floor: state.floor, show: state.shown, ...options });
@@ -78,10 +83,12 @@ const view = createView(ui.mount, {
     support.place();
   },
   onContext(isThere) {
+    if (!isThere) walking.exit();
     if (isThere) ui.messages.hide('graphics');
     else ui.messages.show('graphics', saving.isSaving ? GRAPHICS_LOST.saved : GRAPHICS_LOST.unsaved);
   },
 });
+const walking = view && createWalkControls(ui, view);
 const dimensions = view && createDimensions(ui, view, state, commit);
 const preview = view && createPreview(view, ui);
 const support = view && createSupportFeedback(view, ui, state);
@@ -129,6 +136,7 @@ function showSelection() {
 
 // Shows the floors someone chose, in the drawing and in 3D.
 function showFloors() {
+  walking.exit();
   dimensions.reset();
   const { house, floor } = state;
   const empty = new Set(house.floors.flatMap((_, i) => isFloorEmpty(house, i) ? [String(i + 1)] : []));
@@ -174,6 +182,7 @@ function requestLift(lift, animate) {
 }
 
 function followLift(lift) {
+  walking.exit();
   if (lift > 0) {
     tools.cancel();
     if (state.selection?.kind === 'group' || state.multi) tools.clearSelection();
@@ -424,6 +433,7 @@ const fileActions = {
 const FIELDS = 'input:not([type="range"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 function pressKey(event) {
+  if (view.walk && !((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase()))) return;
   if (isMenuOpen() || isAsking()) return;
   if (event.target.closest?.(FIELDS) || event.target.isContentEditable) return;
   if (event.key === 'Escape') {
