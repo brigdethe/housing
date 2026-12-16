@@ -34,5 +34,5 @@ Work only in C:/Users/Bright/Desktop/Projects/house-builder on build/house-build
 - [x] Verify matching snap positions, equal spacing and cancellation, real pre-release invalid-to-valid updates, new and existing tools, relaxed motion, touch and desktop. Check interactions together, including small screens and tall buildings. Fix the inherited large-plan slowdown. The existing test in tests/browser/parts.test.js for a large house drag must pass unmodified (median below 25 ms and zero full model rebuilds). Reuse or simplify transient plan geometry and validation without omitting feedback.
 
 ## Completion checks
-- [ ] Run unit tests, browser suite and production build, then exercise both feature groups in the built app on desktop and touch. Check the displayed dimensions, persisted values and 3D geometry. Check invalid operations, undo, redo and reload.
+- [x] Run unit tests, browser suite and production build, then exercise both feature groups in the built app on desktop and touch. Check the displayed dimensions, persisted values and 3D geometry. Check invalid operations, undo, redo and reload.
 - [ ] Review the integrated work, resolve verified issues, confirm the local preview serves the current build, and keep the branch unmerged.
