@@ -83,6 +83,7 @@ const tools = view && createTools({
     ui.showDrawing(isPressed && Boolean(next?.house || next?.walls?.length || next?.stairs));
   },
   showSelection,
+  onOverlap: support.duplicate,
   onDragEnd: () => saving.takeNewer(),
   onMiss: (type, isOnWall) => ui.messages.show('miss', isOnWall ? `This wall has no room for a ${type}.`
     : `${type === 'door' ? 'Doors' : 'Windows'} go in walls. Pick a spot on a wall.`, { isBrief: true }),
@@ -143,7 +144,7 @@ function requestLift(lift, animate) {
   if (lift && issue) {
     tools.cancel();
     drawFloor(issue.floor);
-    support.reset();
+    support.explain();
     ui.showLift(0);
     view.fit();
     return;
@@ -211,7 +212,7 @@ function startWith(house, nextModel) {
 const saving = view && createSaving({ history, tools, messages: ui.messages, tryToBuild, showHouse, startWith, isEmpty });
 
 // Every change to the house ends up here. One that has no effect isn't a step.
-function commit(house) {
+function commit(house, autoFlipped = false) {
   if (house === history.current) return;
   if (!fitsFile(house)) {
     ui.messages.show('file', 'This change would exceed the house file limits.');
@@ -221,6 +222,9 @@ function commit(house) {
   if (support.reject(house)) return;
   history.commit(house);
   saving.keepStep();
+  if (autoFlipped && house === state.house) {
+    ui.messages.show('miss', 'Door flipped to swing clear of the wall.', { isBrief: true });
+  }
 }
 
 // Makes sure that people see what Undo or Redo changed.

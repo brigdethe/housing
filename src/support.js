@@ -13,7 +13,7 @@ function footprint(walls) {
   return outlines.get(walls);
 }
 
-function difference(shape, below) {
+export function difference(shape, below) {
   if (!shape.length || !below.length) return shape;
   return clipping.difference(shape, below).filter(([ring]) => {
     const perimeter = ring.slice(1).reduce((sum, [x, z], i) =>
@@ -63,7 +63,7 @@ function outside([a, b], boundary, linesOnly = false) {
   return parts;
 }
 
-function unsupported(below, lines, area = []) {
+export function unsupported(below, lines, area = []) {
   const boundary = edges(below);
   return { lines: lines.flatMap((line) => outside(line, boundary)), areas: difference(area, below) };
 }
@@ -93,7 +93,7 @@ export function checkSupport(house, previous = []) {
       difference([polygon(stairFootprint(s))], below).map((area) => ({ id: s.id, area }))) : [];
     const base = areas.length ? (below.length ? clipping.intersection(shape, below) : []) : shape;
     const invalid = Boolean(lines.length || areas.length || flights.length);
-    levels.push({ floor, walls, below, stairs, base, lines, areas, flights, invalid });
+    levels.push({ floor, walls, below, stairs, shape, base, lines, areas, flights, invalid });
   }
   return levels;
 }

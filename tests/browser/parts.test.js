@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHouse, pointOnWall } from '../../src/house.js';
-import { addOpening, addRoom, addStairs, addWall, copyOutsideWalls } from '../../src/edits.js';
+import { addFloor, addOpening, addRoom, addStairs, addWall, copyOutsideWalls } from '../../src/edits.js';
 import { exampleHouse } from '../../src/example.js';
 import { findRooms } from '../../src/rooms.js';
 import {
@@ -46,9 +46,10 @@ const isMarked = async (page, point) => {
 
 // A 20 x 12 ft room. Its walls run clockwise from the top left corner.
 const room = () => addRoom(createHouse(), 0, p(0, 0), p(20, 12));
-// With a door in the top wall at x = 5, a window at x = 14 and stairs.
+// Leave room for a 12.5 ft flight and landing.
+const tall = () => addRoom(createHouse(), 0, p(0, 0), p(20, 18));
 function furnished() {
-  let house = room();
+  let house = tall();
   const [top] = house.floors[0].walls;
   house = addOpening(house, 0, 'door', top.id, 5);
   house = addOpening(house, 0, 'window', top.id, 14);
@@ -115,15 +116,15 @@ appTest('erasing a wall takes its door along, and one Undo brings both back', { 
 
 appTest('stairs are placed and turned, a door is flipped, and the keyboard deletes', { house: furnished() }, async (page) => {
   await choose(page, 'Stairs');
-  await clickPlan(page, p(10.1, 6.2));
+  await clickPlan(page, p(8.1, 9.2));
   const stairs = async () => (await getHouse(page)).stairs;
-  assert.deepEqual((await stairs()).map(({ x, z, turn }) => [x, z, turn]), [[16, 8.5, 0], [10, 6, 0]]);
+  assert.deepEqual((await stairs()).map(({ x, z, turn }) => [x, z, turn]), [[16, 8.5, 0], [8, 9, 0]]);
 
   await choose(page, 'Select');
-  await clickPlan(page, p(10, 6));
+  await clickPlan(page, p(8, 9));
   assert.equal(await button(page, 'Flip').isVisible(), false);
   await choose(page, 'Rotate');
-  assert.deepEqual((await stairs())[1], { ...(await stairs())[1], x: 10, z: 6, turn: 1 });
+  assert.deepEqual((await stairs())[1], { ...(await stairs())[1], x: 8, z: 9, turn: 1 });
   // Rotate is still there, for the next quarter turn.
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Rotate');
   await page.keyboard.press('Enter');
@@ -176,7 +177,7 @@ appTest('a finger on a wall beside stairs erases the wall', { house: addStairs(e
   }
 });
 
-appTest('Delete leaves typing alone and does nothing in 3D', { house: furnished() }, async (page) => {
+appTest('Delete leaves typing alone and does nothing in 3D', { house: tall() }, async (page) => {
   await choose(page, 'Select');
   await clickPlan(page, p(20, 3));
   const before = await getHouse(page);
@@ -218,7 +219,7 @@ appTest('Delete leaves typing alone and does nothing in 3D', { house: furnished(
     const { x, y, width, height } = one.getBoundingClientRect();
     return { x: x + width / 2, y: y + height / 2 };
   }));
-  const ends = await Promise.all([p(20, 0), p(20, 12)].map((end) => toScreen(page, end)));
+  const ends = await Promise.all([p(20, 0), p(20, 18)].map((end) => toScreen(page, end)));
   assert.equal(centres.length, 2);
   centres.forEach(({ x, y }, i) => assert.ok(Math.hypot(x - ends[i].x, y - ends[i].y) < 1, 'the handles are back on the ends'));
   await page.keyboard.press('Delete');
@@ -242,7 +243,7 @@ appTest('a door is dragged along its wall and onto another', { house: furnished(
 appTest('Escape during any drag puts the part back and makes no step', { house: furnished() }, async (page) => {
   const before = await getHouse(page);
   for (const [tool, from, to] of [
-    ['Select', p(20, 4), p(24, 4)], ['Select', p(20, 12), p(24, 14)], ['Select', p(5, 0), p(8, 0)], ['Select', p(16, 8), p(10, 6)],
+    ['Select', p(20, 4), p(24, 4)], ['Select', p(20, 18), p(24, 20)], ['Select', p(5, 0), p(8, 0)], ['Select', p(16, 8), p(10, 6)],
     ['Door', p(9, 0), p(9, 0.1)], ['Window', p(20, 6), p(20, 7)], ['Stairs', p(5, 6), p(6, 6)], ['Erase', p(9, 0), p(9.2, 0)],
   ]) {
     await choose(page, tool);
@@ -258,9 +259,9 @@ appTest('Escape during any drag puts the part back and makes no step', { house: 
   }
 });
 
-appTest('the selection goes with its part, and with another tool, floor, click or Escape', { house: room() }, async (page) => {
+appTest('the selection goes with its part, and with another tool, floor, click or Escape', { house: tall() }, async (page) => {
   await choose(page, 'Stairs');
-  await clickPlan(page, p(5, 6));
+  await clickPlan(page, p(5, 9));
   await choose(page, 'Select');
   const ends = {
     Undo: async () => { await page.keyboard.press('Control+z'); },
@@ -271,13 +272,13 @@ appTest('the selection goes with its part, and with another tool, floor, click o
   };
   for (const [name, end] of Object.entries(ends)) {
     await choose(page, 'Select');
-    await clickPlan(page, p(5, 6));
+    await clickPlan(page, p(5, 9));
     assert.equal((await selection(page))?.kind, 'stairs', name);
-    assert.ok(await isMarked(page, p(6, 6.1)), name);
+    assert.ok(await isMarked(page, p(6, 9.1)), name);
     await end();
     assert.equal(await selection(page), null, name);
     assert.equal(await page.locator('.actions').isVisible(), false, name);
-    assert.equal(await isMarked(page, p(6, 6.1)), false, name);
+    assert.equal(await isMarked(page, p(6, 9.1)), false, name);
     if (name === 'Undo') {
       await page.keyboard.press('Control+Shift+z');
       assert.equal(await selection(page), null);
@@ -357,30 +358,27 @@ appTest('choosing any editing tool in 3D goes back to flat', { house: room(), re
   }
 });
 
-appTest('parts placed flat stand in the 3D house', { house: room() }, async (page) => {
-  // How many pixels of the 3D house differ from white.
-  const ink = async () => {
+appTest('parts placed flat stand in the 3D house', { house: copyOutsideWalls(addFloor(tall())) }, async (page) => {
+  // Openings can remove more dark pixels than they add on a taller house.
+  // Compare the actual changed pixels and verify the parts independently.
+  const lifted = async () => {
     await choose(page, '3D');
     await waitForLift(page, 1);
-    const shot = (await page.locator('canvas').screenshot()).toString('base64');
-    const count = await page.evaluate(async (data) => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
-      const paint = new OffscreenCanvas(image.width, image.height).getContext('2d');
-      paint.drawImage(image, 0, 0);
-      return paint.getImageData(0, 0, image.width, image.height).data.filter((value, i) => i % 4 === 0 && value < 128).length;
-    }, shot);
+    const shot = await page.locator('canvas').screenshot();
     await choose(page, 'Flat');
     await waitForLift(page, 0);
-    return count;
+    return shot;
   };
-  let last = await ink();
-  for (const [tool, point] of [['Door', p(5, 12)], ['Window', p(14, 12)], ['Stairs', p(14, 6)]]) {
+  let last = await lifted();
+  for (const [tool, point] of [['Door', p(5, 18)], ['Window', p(14, 18)], ['Stairs', p(14, 9)]]) {
     await choose(page, tool);
     await clickPlan(page, point);
-    // Its dark text would count as well.
     assert.equal(await page.locator('.notice').count(), 0, `${tool}: no notice`);
-    const now = await ink();
-    assert.ok(now > last + 100, `${tool}: ${last} to ${now}`);
+    const { floors, stairs } = await getHouse(page);
+    if (tool === 'Stairs') assert.equal(stairs.length, 1);
+    else assert.equal(floors[0].openings.at(-1).type, tool.toLowerCase());
+    const now = await lifted();
+    assert.ok(await differentPixels(page, last, now) > 100, tool);
     last = now;
   }
 });

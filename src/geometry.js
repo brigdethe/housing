@@ -1,0 +1,113 @@
+import clipping from 'polygon-clipping';
+import { SIZES, UPHILL, doorLines, doorSwing, stairFootprint, step } from './house.js';
+import { toRings } from './model/shapes.js';
+import { fittedWalls } from './model/wall-plan.js';
+import { difference, unsupported } from './support.js';
+import { nearestOnLine } from './walls.js';
+
+const pieces = new WeakMap();
+function solids(walls) {
+  if (!pieces.has(walls)) pieces.set(walls, fittedWalls(walls));
+  return pieces.get(walls);
+}
+
+// Clip to the two rays first. The nearest edge in this quadrant must
+// enter the true sweep radius, even between samples of the displayed arc.
+function swingHits(walls, host, door) {
+  const { hinge, latch, open } = doorSwing(host, door);
+  const far = { x: open.x + latch.x - hinge.x, z: open.z + latch.z - hinge.z };
+  const square = toRings([hinge, latch, far, open]);
+  const radius = SIZES.door.width;
+  return solids(walls).flatMap((piece, i) => {
+    if (walls[i] === host || piece[0].every(([x, z]) => x < hinge.x - radius) ||
+        piece[0].every(([x, z]) => x > hinge.x + radius) ||
+        piece[0].every(([x, z]) => z < hinge.z - radius) ||
+        piece[0].every(([x, z]) => z > hinge.z + radius)) return [];
+    return clipping.intersection(square, piece).filter(([ring]) => {
+      const points = ring.map(([x, z]) => ({ x, z }));
+      return points.slice(1).some((b, j) => nearestOnLine(hinge, points[j], b).gap < radius - 1e-6);
+    });
+  });
+}
+
+export function preferFlip(walls, host, door) {
+  return door.type === 'door' && swingHits(walls, host, door).length > 0 &&
+    !swingHits(walls, host, { ...door, flip: true }).length;
+}
+
+const hole = (s) => toRings(stairFootprint(s));
+const hits = (target, obstacles) => obstacles.flatMap((other) => clipping.intersection(target, other));
+
+export function overlap(floor, areas) {
+  return { floor, areas, message: 'Stairs overlap on Floor ' + (floor + 1) + '. Move one flight clear of the other.' };
+}
+
+// Hard conflicts apply at commit time. Track their locations separately
+// so an old plan can be fixed one obstruction at a time.
+export function collisions(house) {
+  const issues = [];
+  for (const [floor, { walls, openings }] of house.floors.entries()) {
+    const flights = house.stairs.filter((s) => s.floor === floor);
+    for (const [i, s] of flights.entries()) {
+      for (const other of flights.slice(i + 1)) {
+        const areas = clipping.intersection(hole(s), hole(other));
+        if (areas.length) issues.push({ ...overlap(floor, areas), key: JSON.stringify([s.id, other.id]) });
+      }
+      for (const at of [floor, floor + 1]) {
+        const areas = hits(hole(s), solids(house.floors[at].walls));
+        if (areas.length) issues.push({
+          floor: at, areas, key: 'stairs-' + s.id,
+          message: 'Wall crosses stairs on Floor ' + (at + 1) + '. Move the wall or the stairs on Floor ' + (floor + 1) + '.',
+        });
+      }
+    }
+    for (const door of openings) {
+      if (door.type !== 'door') continue;
+      const host = walls.find((w) => w.id === door.wallId);
+      const areas = swingHits(walls, host, door);
+      if (areas.length) issues.push({
+        floor, areas, lines: doorLines(host, door), key: JSON.stringify([door.id, doorSwing(host, door)]),
+        message: 'Door swing blocked on Floor ' + (floor + 1) + '. Try Select and Flip, or move the door or wall.',
+      });
+    }
+  }
+  return issues;
+}
+
+export function newCollision(before, after) {
+  return after.find(({ floor, key, areas }) => {
+    const old = before.find((issue) => issue.floor === floor && issue.key === key);
+    return !old || areas.some((area) => difference([area], old.areas).length);
+  });
+}
+
+// A one-foot step beyond the uphill edge, across the full stair width.
+function landing(s) {
+  const [, a, b] = stairFootprint(s);
+  const ahead = (p) => step(p, UPHILL[s.turn], 1, 0);
+  return toRings([a, ahead(a), ahead(b), b]);
+}
+
+// These gaps are normal while drawing. Only require closure for 3D.
+export function incomplete(levels) {
+  for (const level of levels.slice(1)) {
+    const { floor, walls, shape } = level;
+    const lines = unsupported(shape, walls.map(({ a, b }) => [a, b])).lines;
+    if (lines.length) return {
+      floor, lines, message: 'Floor ' + (floor + 1) + ' needs a slab. Close the walls around the red lines before using 3D.',
+    };
+    const incoming = levels[floor - 1].stairs;
+    for (const s of incoming) {
+      const stepOff = landing(s);
+      const areas = [
+        ...difference([hole(s)], shape),
+        ...difference([stepOff], shape),
+        ...hits(stepOff, [...solids(walls), ...incoming.filter((t) => t !== s).map(hole), ...level.stairs.map(hole)]),
+      ];
+      if (areas.length) return {
+        floor, areas: [...areas, stepOff], message: 'Stairs need a landing on Floor ' + (floor + 1) +
+          '. Close walls around the stairs and leave 1 ft clear at the highlighted end before using 3D.',
+      };
+    }
+  }
+}

@@ -71,7 +71,7 @@ for (const [device, { input, options }] of Object.entries(DEVICES)) {
     const at = (across, down) => ({
       x: paper.x + paper.width * (0.5 + across), y: paper.y + paper.height / 2 + paper.width * down,
     });
-    const [left, middle, right, top, bottom] = [-0.3, 0, 0.2, -0.12, 0.12];
+    const [left, middle, right, top, bottom] = [-0.3, 0, 0.2, -0.18, 0.18];
 
     // Two rooms that share a wall.
     await tool('Room');

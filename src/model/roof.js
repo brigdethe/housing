@@ -65,13 +65,32 @@ function fillShapes(shapes) {
   return geometry;
 }
 
+// Separating axes for two rotated rectangles. On each axis their projected
+// radii grow linearly with the eave length. Keep at least one separating gap.
+function clearance(a, b) {
+  const across = ({ x, z }) => ({ x: -z, z: x });
+  const projection = (v, axis) => Math.abs(v.x * axis.x + v.z * axis.z);
+  const delta = { x: a.middle.x - b.middle.x, z: a.middle.z - b.middle.z };
+  return Math.max(...[a.way, across(a.way), b.way, across(b.way)].map((axis) => {
+    let gap = projection(delta, axis);
+    let growth = 0;
+    for (const { way, long, wide } of [a, b]) {
+      const x = projection(way, axis);
+      const z = projection(across(way), axis);
+      gap -= x * (long + THICK / 2) + z * (wide + THICK / 2);
+      growth += x + z;
+    }
+    return (gap - 0.001) / growth;
+  }));
+}
+
 // A gable or hip roof whose underside meets the outer top edges of the walls.
-function addSlopes(group, { middle, way, long, wide }, style, base) {
+function addSlopes(group, { middle, way, long, wide }, style, base, overhang) {
   const isGable = style === 'gable';
   const [wallEnd, wallSide] = [long + THICK / 2, wide + THICK / 2];
-  const [end, side] = [wallEnd + OVERHANG, wallSide + OVERHANG];
+  const [end, side] = [wallEnd + overhang, wallSide + overhang];
   const ridge = isGable ? end : long - wide;
-  const eaves = base - OVERHANG * RISE + ROOF;
+  const eaves = base - overhang * RISE + ROOF;
   const peak = base + wallSide * RISE + ROOF;
   const at = (ahead, height, aside) => {
     const { x, z } = step(middle, way, ahead, aside);
@@ -144,7 +163,16 @@ export function buildRoof(house) {
   const base = level * (WALL + SLAB) + WALL;
   let covered = outerArea(floor.walls);
   if (style === 'flat') addFlat(group, covered, base, wallEdges(floor));
-  else for (const outline of findOutlines(floor.walls)) addSlopes(group, rectangleOf(outline), style, base);
+  else {
+    const roofs = findOutlines(floor.walls).map(rectangleOf);
+    for (const roof of roofs) {
+      let overhang = OVERHANG;
+      for (const other of roofs) {
+        if (other !== roof) overhang = Math.min(overhang, clearance(roof, other));
+      }
+      addSlopes(group, roof, style, base, Math.max(0, overhang));
+    }
+  }
 
   // Each slab covers only the ceiling immediately below it.
   for (let i = level - 1; i >= 0; i--) {

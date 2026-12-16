@@ -143,7 +143,7 @@ appTest('undo and redo go to the floor they change', { house: exampleHouse() }, 
   assert.deepEqual(await chosen(page), ['Floor 2']);
   // Stairs belong to Floor 1.
   await choose(page, 'Floor 1');
-  await commit(page, addStairs(await getHouse(page), p(10, 12)));
+  await commit(page, addStairs(await getHouse(page), p(10, 14)));
   await choose(page, 'Floor 2');
   await page.keyboard.press('Control+z');
   assert.deepEqual(await chosen(page), ['Floor 1']);

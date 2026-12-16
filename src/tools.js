@@ -2,6 +2,7 @@ import {
   addOpening, addRoom, addStairs, addWall, flipDoor, moveOpening, moveStairs, moveWall, moveWallEnd, removePart, roomLines,
   rotateStairs, stairsAt, wallLines,
 } from './edits.js';
+import { preferFlip } from './geometry.js';
 import { LIMITS, SIZES, findOpeningSlot, onGrid, pointOnWall, unit, wallLength } from './house.js';
 import { keepPart, pickPart, pickWhole } from './pick.js';
 import { looseEndsBeside, snapPoint, snapRoom } from './snap.js';
@@ -50,7 +51,7 @@ const ACTIONS = {
 // one can't go where someone put it, and whether there was a wall, which then has no room.
 // `onClickIn3D` runs after a click on the canvas while nothing can be drawn there.
 export function createTools({
-  view, state, commit, showPreview, showSelection, onDragEnd = () => {}, onMiss = () => {}, onClickIn3D = () => {},
+  view, state, commit, showPreview, showSelection, onOverlap = () => {}, onDragEnd = () => {}, onMiss = () => {}, onClickIn3D = () => {},
 }) {
   // The pointer that is dragging, where it was pressed, its tool and what that tool remembers.
   let drag = null;
@@ -129,7 +130,7 @@ export function createTools({
     release(event) {
       const found = find(event);
       if (!found) miss(event);
-      return { house: found ? change(found) : state.house };
+      return { house: found ? change(found) : state.house, autoFlipped: found?.type === 'door' && found.flip };
     },
   });
 
@@ -144,14 +145,22 @@ export function createTools({
   function findSlot(event, type) {
     for (const { wall, along } of wallsNear(pointOf(event), toleranceOf(event))) {
       const offset = findOpeningSlot(state.house.floors[state.floor], wall.id, type, onGrid(along));
-      if (offset !== null) return { type, wall, offset, flip: false };
+      if (offset !== null) {
+        const slot = { type, wall, offset, flip: false };
+        slot.flip = preferFlip(wallsHere(), wall, slot);
+        return slot;
+      }
     }
     return null;
   }
   const openingTool = (type) => spotTool({
     find: (event) => findSlot(event, type),
     show: (opening) => opening && { opening },
-    change: ({ wall, offset }) => addOpening(state.house, state.floor, type, wall.id, offset),
+    change: ({ wall, offset, flip }) => {
+      const house = addOpening(state.house, state.floor, type, wall.id, offset);
+      if (!flip || house === state.house) return house;
+      return flipDoor(house, state.floor, house.floors[state.floor].openings.at(-1).id);
+    },
     // Without any walls, the canvas already says what to do.
     miss: (event) => wallsHere().length > 0 && onMiss(type, wallsNear(pointOf(event), toleranceOf(event)).length > 0),
   });
@@ -281,6 +290,10 @@ export function createTools({
     stairs: spotTool({
       find: (event) => stairsAt(state.house, pointOf(event), state.floor),
       show: (stairs) => stairs && { stairs },
+      miss: (event) => {
+        const { x, z } = pointOf(event);
+        onOverlap({ x: onGrid(x), z: onGrid(z), turn: 0 });
+      },
       change: (stairs) => addStairs(state.house, stairs, state.floor),
     }),
     erase: spotTool({
@@ -378,9 +391,9 @@ export function createTools({
       if (event.pointerId !== drag?.pointerId) return;
       drag.hasMoved ||= !isStill(event);
       const { tool } = drag;
-      const { house, selection } = tool.release(event);
+      const { house, selection, autoFlipped } = tool.release(event);
       drag = null;
-      commit(house);
+      commit(house, autoFlipped);
       // Unless the house became another one.
       if (selection !== undefined && state.house === house) select(selection);
       resting = tool.showsNext ? null : { x: event.clientX, y: event.clientY };

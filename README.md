@@ -26,11 +26,13 @@ If something goes wrong, use **Undo**. To look at a finished house first, choose
 
 - New houses start with Floor 1. **+ Add floor** adds a blank level at the top and takes you to Flat. Use the floor menu to switch levels or **Remove top floor**. Undo restores a removed floor and its connecting stairs.
 - Floor 1 is grounded. Every higher wall, room and stair footprint must fit inside or on closed outlines on every level below it. You can leave levels empty while planning. Close the walls below before building above. A blocked edit shows the unsupported parts in red and leaves the drawing unchanged.
-- Older drawings with unsupported parts still open. Restore missing outlines from the ground up or remove unsupported parts from the top down. Choose **3D** to locate the first problem. 3D becomes available once all floors have support.
-- This is a sketching rule. It checks wall centerlines and enclosed areas, ignores openings and stairwell cuts, and does not model structural loads, columns or overhangs.
+- Older drawings with unsupported parts still open. Restore missing outlines from the ground up or remove unsupported parts from the top down. Choose **3D** to locate the first problem. Repair one problem at a time. A rejected edit leaves undo, redo and autosave untouched.
+- You can sketch upstairs walls one at a time in Flat. Before lifting, enclose them on their own floor so they have a slab beneath them. Open ground-floor walls are fine. These checks use wall centerlines and enclosed areas for support. They do not assess structural loads.
+- Doors automatically swing to the clear side when placed. Keep the curved swing area clear of other walls. Use **Select > Flip** to change sides when space permits.
 - The grey drawing underneath is the floor immediately below. Snap to those walls, **Copy outside walls** from a closed outline, or **Duplicate floor** to include interior walls, doors and windows. Each copy is independent. Place stairs separately.
-- Stairs rise one level. If needed, placing them adds that level in the same undo step. Select and edit the flight where it starts. Its outline on the next floor marks the slab opening.
-- In 3D, choose **All floors** or isolate a nonempty level. Return to Flat to edit the isolated floor. The roof goes on the highest enclosed level and exposed lower sections get flat roofs.
+- Stairs rise one level. If needed, placing them adds that level in the same undo step. Select and edit the flight where it starts. Its outline on the next floor marks the slab opening. Keep walls clear of both the flight and its opening. Flights can stack between levels or touch edges on one level.
+- Before using 3D, enclose the entire stair opening upstairs. Leave a clear strip 1 ft deep across the width at the uphill end, in the direction of the arrow on the floor below.
+- In 3D, choose **All floors** or isolate a nonempty level. Return to Flat to edit the isolated floor. The roof goes on the highest enclosed level and exposed lower sections get flat roofs. Gable and hip roofs shorten their usual 1 ft eaves near neighbouring buildings.
 
 ## Where your house is kept
 

@@ -1,3 +1,6 @@
+import { collisions, incomplete, newCollision, overlap } from './geometry.js';
+import { stairFootprint } from './house.js';
+import { toRings } from './model/shapes.js';
 import { checkSupport, newProblem, previewSupport } from './support.js';
 
 function reason({ floor, below }) {
@@ -16,6 +19,9 @@ export function createSupportFeedback(view, ui, state) {
   path.setAttribute('vector-effect', 'non-scaling-stroke');
   svg.append(path);
   let levels = [];
+  let conflicts = [];
+  let unfinished;
+  let requested = false;
   let rejected;
   let dragging = false;
 
@@ -37,40 +43,62 @@ export function createSupportFeedback(view, ui, state) {
     }
   }
 
-  const first = () => levels.find((level) => level.invalid);
+  const first = () => levels.find((level) => level.invalid) ?? conflicts[0] ?? unfinished;
+  const current = () => {
+    const issue = first();
+    return issue?.floor === state.floor && (requested || issue !== unfinished) ? issue : levels[state.floor];
+  };
+
+  function block(problem, message = problem.message) {
+    dragging = false;
+    rejected = problem;
+    paint(problem);
+    ui.messages.show('support', message);
+    return true;
+  }
 
   function reset() {
     rejected = null;
     dragging = false;
     const here = levels[state.floor];
-    paint(here);
-    const issue = here?.invalid ? here : first();
-    if (issue) ui.messages.show('support', reason(issue) + ' Restore support before using 3D.');
+    paint(current());
+    const issue = first();
+    if (issue?.message && (requested || issue !== unfinished)) ui.messages.show('support', issue.message);
+    else if (issue?.invalid) ui.messages.show('support', reason(issue) + ' Restore support before using 3D.');
     else if (here?.below && !here.below.length && !view.lift) ui.messages.show('support', reason(here));
     else ui.messages.hide('support');
   }
 
   return {
     place, first, reset,
+    explain() {
+      requested = true;
+      reset();
+    },
+    duplicate(stairs) {
+      block(overlap(state.floor, [toRings(stairFootprint(stairs))]));
+    },
     load() {
+      conflicts = collisions(state.house);
       levels = checkSupport(state.house, levels);
+      unfinished = incomplete(levels);
+      requested = false;
       reset();
     },
     reject(house) {
       const problem = newProblem(levels, checkSupport(house, levels));
-      if (!problem) return false;
-      dragging = false;
-      rejected = problem;
-      paint(problem);
+      if (!problem) {
+        const conflict = newCollision(conflicts, collisions(house));
+        return conflict ? block(conflict) : false;
+      }
       const message = state.floor < problem.floor
         ? `This change would leave Floor ${problem.floor + 1} unsupported. Keep the walls below it closed around the red area.`
         : 'Edit blocked. ' + reason(problem);
-      ui.messages.show('support', message);
-      return true;
+      return block(problem, message);
     },
     preview(next, pressed) {
       if (!pressed) {
-        if (dragging) paint(levels[state.floor]);
+        if (dragging) paint(current());
         dragging = false;
         return;
       }

@@ -107,15 +107,19 @@ function splitWall(wall, openings) {
   return starts.map((start, i) => strip(wall, start, stops[i], HALF));
 }
 
+export function fittedWalls(walls) {
+  const around = outlineWalls(walls);
+  const isAround = (wall) => {
+    const middle = pointOnWall(wall, wallLength(wall) / 2);
+    return around.some(({ a, b }) => isStraight(middle, a, b));
+  };
+  return wallPieces(walls, isAround);
+}
+
 // The plan of a floor's walls: `whole` for its lines, and `cut` with the openings taken out.
 export function joinWalls({ walls, openings }) {
   try {
-    const around = outlineWalls(walls);
-    const isAround = (wall) => {
-      const middle = pointOnWall(wall, wallLength(wall) / 2);
-      return around.some(({ a, b }) => isStraight(middle, a, b));
-    };
-    const whole = combine('union', ...wallPieces(walls, isAround));
+    const whole = combine('union', ...fittedWalls(walls));
     if (openings.length === 0) return { whole, cut: whole };
     const gaps = openings.map((o) => strip(walls.find((w) => w.id === o.wallId), ...reach(o), HALF + CUT));
     return { whole, cut: combine('difference', whole, ...gaps) };
