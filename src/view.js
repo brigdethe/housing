@@ -144,7 +144,8 @@ export function framingAt(t, { flat, solid }, box, angles, size) {
 
 function scaleLimits(box, pose, size) {
   const smallest = Math.min(SMALLEST_SCALE, fitFraming(box, pose, size).scale / 3);
-  return [Math.max(smallest, Math.max(size.width, size.height) / (2 * LIMITS.reach)), LARGEST_SCALE];
+  const paperMinimum = pose.heightScale === 0 ? Math.max(size.width, size.height) / (2 * LIMITS.reach) : 0;
+  return [Math.max(smallest, paperMinimum), LARGEST_SCALE];
 }
 
 // How many pixels a framing has to move by to keep some of the house on the canvas.
@@ -213,6 +214,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
   let angles = START;
   let flat = null;
   let solid = null;
+  let solidTracksFit = true;
   let isSolidStale = true;
   let animation = null;
   let request = 0;
@@ -254,7 +256,10 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
   function reframe(change, allow = (before) => before) {
     const before = allowances();
     if (lift < 1) flat = change(flat, liftPose(0, angles));
-    if (lift > 0) solid = change(solid, liftPose(1, angles));
+    if (lift > 0) {
+      solid = change(solid, liftPose(1, angles));
+      solidTracksFit = false;
+    }
     limitFramings(allow(before));
     render();
   }
@@ -273,6 +278,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     if (lift === 0 || lift === 1) angles = { ...angles, azimuth: wrapped(angles.azimuth) };
     if (lift === 0 && isSolidStale) {
       solid = fitted(1);
+      solidTracksFit = true;
       isSolidStale = false;
     }
     lift = to;
@@ -372,7 +378,8 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
 
   // A change of size or screen keeps the scale and the point in the middle.
   function resize() {
-    if (lift === 0) isSolidStale = true;
+    if (solidTracksFit && model?.userData.wallTops.length > 2) solid = fitted(1);
+    else if (lift === 0 && solidTracksFit) isSolidStale = true;
     limitFramings();
     render();
   }
@@ -442,6 +449,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
         bounds = box.isEmpty() ? null : box;
         if (refocus || (lift > 0 && !isSame && needsFit)) {
           solid = fitted(1);
+          solidTracksFit = true;
           isSolidStale = false;
         }
       }
@@ -470,6 +478,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
       if (lift > 0) angles = START;
       flat = fitted(0, box);
       solid = fitted(1, box);
+      solidTracksFit = !box || box === bounds;
       isSolidStale = false;
       limitFramings();
       render();
@@ -515,6 +524,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     // Turns the house as if the pointer were dragging its near side. Does nothing when flat.
     turnBy(dx, dy) {
       if (lift === 0) return;
+      solidTracksFit = false;
       const allowed = allowances();
       angles = {
         azimuth: angles.azimuth - dx * TURN_PER_PIXEL,

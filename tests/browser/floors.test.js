@@ -470,12 +470,12 @@ const tower = (count) => {
 for (const count of [20, 100]) {
   const house = addWall(tower(count), count - 2, p(3, 3), p(3, 9));
   appTest('the floor menu scrolls and the view fits ' + count + ' floors', {
-    house, reducedMotion: true, viewport: { width: 1100, height: 720 },
+    house, reducedMotion: true, viewport: { width: 1180, height: 900 },
   }, async (page) => {
     await lift(page);
     const scale = () => page.evaluate(() => window.houseBuilder.view.pixelsPerFoot);
     const whole = await scale();
-    const canvas = await page.locator('canvas').boundingBox();
+    let canvas = await page.locator('canvas').boundingBox();
     async function onCanvas(point, height, at = 1) {
       const { x, y } = await toScreen(page, point);
       const screenY = y - height * at * Math.sin(at * 55 * Math.PI / 180) * await scale();
@@ -512,6 +512,12 @@ for (const count of [20, 100]) {
     await settle(page);
     assert.equal(await scale(), whole);
     await checkBounds(0, base + 10);
+    for (const width of [1280, 1920]) {
+      await page.setViewportSize({ width, height: 720 });
+      await settle(page);
+      canvas = await page.locator('canvas').boundingBox();
+      await checkBounds(0, base + 10);
+    }
   });
 }
 
