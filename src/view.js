@@ -3,7 +3,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { LIMITS, SIZES } from './house.js';
+import { LIMITS } from './house.js';
 import { disposeModel, isPartShown } from './model/building.js';
 import { disposePlanMarks } from './plan-marks.js';
 
@@ -308,7 +308,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     camera.rotation.set(pose.polar - Math.PI / 2, pose.azimuth, 0);
     camera.position.set(framing.x + back.x * reach, framing.y + back.y * reach, framing.z + back.z * reach);
     stage.scale.y = pose.heightScale;
-    const drawingY = floor * (SIZES.wallHeight + SIZES.slab) * pose.heightScale;
+    const drawingY = (model?.userData.levels[floor] ?? 0) * pose.heightScale;
     if (marks) marks.position.y = drawingY;
     if (preview) preview.position.y = drawingY;
   }

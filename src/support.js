@@ -78,11 +78,11 @@ export function previewSupport(below, { walls = [], stairs }, room) {
 // Once a valid outline is reached again, floors above can reuse their checks.
 export function checkSupport(house, previous = []) {
   const levels = [];
-  for (const [floor, { walls }] of house.floors.entries()) {
+  for (const [floor, { walls, wallThickness }] of house.floors.entries()) {
     const below = levels[floor - 1]?.base;
     const stairs = house.stairs.filter((s) => s.floor === floor);
     const old = previous[floor];
-    if (old && old.walls === walls && old.below === below &&
+    if (old && old.walls === walls && old.wallThickness === wallThickness && old.below === below &&
         old.stairs.length === stairs.length && stairs.every((s, i) => s === old.stairs[i])) {
       levels.push(old);
       continue;
@@ -93,7 +93,7 @@ export function checkSupport(house, previous = []) {
       difference([polygon(stairFootprint(s))], below).map((area) => ({ id: s.id, area }))) : [];
     const base = areas.length ? (below.length ? clipping.intersection(shape, below) : []) : shape;
     const invalid = Boolean(lines.length || areas.length || flights.length);
-    levels.push({ floor, walls, below, stairs, shape, base, lines, areas, flights, invalid });
+    levels.push({ floor, walls, wallThickness, below, stairs, shape, base, lines, areas, flights, invalid });
   }
   return levels;
 }

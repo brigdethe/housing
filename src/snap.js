@@ -1,16 +1,15 @@
 import { SIZES, distance, onGrid, pointOnWall } from './house.js';
 import { isSamePoint, isStraight, nearestOnLine } from './walls.js';
 
-// Decides where points land while drawing. A wall is drawn half a foot thick, so ends that
+// Decides where points land while drawing. Walls have thickness, so ends that
 // miss each other by a little look joined when they aren't, and the house stays open for a
 // reason nobody can see. So an end that would land that close to a wall joins it instead.
 
 const DIGITS = 1e6;
 const EPS = 1e-9;
 const STRAIGHTEN_DEGREES = 6;
-const THICK = SIZES.wallThickness;
 // Walls can touch, corner to corner, with their ends this far apart.
-const HIDING = THICK * Math.SQRT2 + 1e-6;
+const hiddenGap = (thickness) => thickness * Math.SQRT2 + 1e-6;
 // A wall that starts on another one leaves it within this length, so there is no gap to hide.
 const SHORT = 1;
 
@@ -115,13 +114,13 @@ function nearestCrossing(raw, from, dir, walls, tolerance) {
 
 // Where `point` joins one of `walls` within `reach`, or null: a wall end, else where the
 // straightened line crosses a wall, else the nearest wall.
-function joinNear(point, walls, reach, { from, dir, starts }) {
+function joinNear(point, walls, reach, { from, dir, starts, thickness }) {
   const end = nearestEnd(point, walls, reach, starts);
   if (end) return result(end.x, end.z, 'end');
   const at = (dir && nearestCrossing(point, from, dir, walls, reach)) ?? nearestWallPoint(point, walls, reach);
   if (!at) return null;
   // A step of less than a wall's thickness beside its end can't be seen either.
-  const corner = nearestEnd(at, [at.wall], THICK + EPS, starts);
+  const corner = nearestEnd(at, [at.wall], thickness + EPS, starts);
   return corner && distance(corner, at) > EPS ? result(corner.x, corner.z, 'end') : result(at.x, at.z, 'wall');
 }
 
@@ -138,22 +137,24 @@ const leaving = (walls, point, starts) => walls.filter(({ a, b }) =>
 //   from       where the line starts. Within 6 degrees of a 45-degree step it is straightened
 //   starts     every point that a wall to this one starts from, by default `from`
 //   guides     walls of the floor below, which it joins unless that leaves a gap to `walls`
-export function snapPoint(raw, walls, { tolerance, from = null, starts = from ? [from] : [], guides = [] }) {
+export function snapPoint(raw, walls, { tolerance, from = null, starts = from ? [from] : [], guides = [], thickness = SIZES.wallThickness }) {
+  const gap = hiddenGap(thickness);
   const straight = from ? straighten(raw, from) : null;
-  const line = { from, dir: straight?.dir, starts };
+  const line = { from, dir: straight?.dir, starts, thickness };
   const all = guides.length > 0 ? [...walls, ...guides] : walls;
   const grid = straight?.point ?? { x: onGrid(raw.x), z: onGrid(raw.z) };
   const at = joinNear(raw, all, tolerance, line)
-    ?? joinNear(raw, leaving(all, raw, starts), HIDING, line)
-    ?? joinNear(grid, leaving(all, grid, starts), HIDING, line)
+    ?? joinNear(raw, leaving(all, raw, starts), gap, line)
+    ?? joinNear(grid, leaving(all, grid, starts), gap, line)
     ?? result(grid.x, grid.z, 'grid');
   if (guides.length === 0 || isOn(at, walls)) return at;
-  return joinNear(at, leaving(walls, at, starts), HIDING, line) ?? at;
+  return joinNear(at, leaving(walls, at, starts), gap, line) ?? at;
 }
 
 // The corners of a room drawn from one point to another, moved so that all four join the
 // walls they would otherwise only seem to touch.
-export function snapRoom(start, end, walls, guides = []) {
+export function snapRoom(start, end, walls, guides = [], thickness = SIZES.wallThickness) {
+  const gap = hiddenGap(thickness);
   const [xs, zs] = [[end.x, start.x], [end.z, start.z]];
   // The corner under the pointer comes first and the one it started from last. Moving one
   // also moves its neighbours, so this goes round again. A few rounds settle all but odd plans.
@@ -162,8 +163,8 @@ export function snapRoom(start, end, walls, guides = []) {
     for (const [i, j] of [[0, 0], [0, 1], [1, 0], [1, 1]]) {
       const corner = { x: xs[i], z: zs[j] };
       if (isOn(corner, walls)) continue;
-      const line = { starts: [] };
-      const at = joinNear(corner, walls, HIDING, line) ?? (isOn(corner, guides) ? null : joinNear(corner, guides, HIDING, line));
+      const line = { starts: [], thickness };
+      const at = joinNear(corner, walls, gap, line) ?? (isOn(corner, guides) ? null : joinNear(corner, guides, gap, line));
       if (!at) continue;
       [xs[i], zs[j], isSettled] = [at.x, at.z, false];
     }
@@ -174,7 +175,8 @@ export function snapRoom(start, end, walls, guides = []) {
 
 // The loose ends of `walls` that new `lines` would pass or end beside with a gap that can't be
 // seen. Each has the point `to` which it has to move to join the line, and the wall's `far` end.
-export function looseEndsBeside(lines, walls) {
+export function looseEndsBeside(lines, walls, thickness = SIZES.wallThickness) {
+  const gap = hiddenGap(thickness);
   const found = [];
   const isEnd = (point, [a, b]) => isSamePoint(point, a) || isSamePoint(point, b);
   for (const wall of walls) {
@@ -182,19 +184,19 @@ export function looseEndsBeside(lines, walls) {
     // Other than the wall itself, when it is one of the lines.
     const others = lines.filter((line) => !(isEnd(a, line) && isEnd(b, line)));
     for (const [from, other] of [[a, b], [b, a]]) {
-      const line = others.find((ends) => nearestOnLine(from, ...ends).gap <= HIDING);
+      const line = others.find((ends) => nearestOnLine(from, ...ends).gap <= gap);
       if (!line || others.some((ends) => isStraight(from, ...ends))) continue;
       if (walls.some((next) => next !== wall && isEnd(from, [next.a, next.b]))) continue;
       const far = found.find((end) => end.from === other)?.to ?? other;
       // A short wall that stands on the line is joined to it already.
       if (distance(far, from) < SHORT - EPS && isStraight(far, ...line)) continue;
       const ahead = crossWall(far, { x: from.x - far.x, z: from.z - far.z }, { a: line[0], b: line[1] });
-      const isAhead = ahead && distance(ahead, from) <= HIDING;
+      const isAhead = ahead && distance(ahead, from) <= gap;
       // Turning a wall that the line starts or ends on would part them.
       if (!isAhead && line.some((end) => isStraight(end, a, b) && !isSamePoint(end, far))) continue;
       const to = isAhead ? ahead : pointOnWall({ a: line[0], b: line[1] }, nearestOnLine(from, ...line).along);
       // A wall that would get too short stays as it is.
-      if (distance(far, to) >= THICK - EPS) found.push({ from, to: { x: round(to.x), z: round(to.z) }, far });
+      if (distance(far, to) >= thickness - EPS) found.push({ from, to: { x: round(to.x), z: round(to.z) }, far });
     }
   }
   return found;

@@ -43,6 +43,7 @@ const ui = createUI(document.querySelector('#app'), {
   onUndo: () => step('undo'),
   onRedo: () => step('redo'),
   onFloor: chooseFloor,
+  onSettings: () => dimensions.settings(),
   onRoof: chooseRoof,
   onFile: (name) => fileActions[name](),
   onExample: openExample,
@@ -122,6 +123,7 @@ function showFloors() {
   const empty = new Set(house.floors.flatMap((_, i) => isFloorEmpty(house, i) ? [String(i + 1)] : []));
   // Never a blank canvas.
   if (empty.has(state.shown) || Number(state.shown) > house.floors.length) state.shown = 'both';
+  preview.configure(house.floors[floor]);
   view.setModel(model, { floor, show: state.shown });
   showPlan(house);
   view.canvas.setAttribute('aria-label', isLifted ? '3D view of the house' : `House drawing, Floor ${floor + 1}`);
@@ -385,7 +387,8 @@ async function openFile(reading) {
 async function startNew() {
   const isNews = catchUp();
   if (isEmpty(state.house)) {
-    if (state.house.floors.length > 1) commit(createHouse());
+    const [first] = state.house.floors;
+    if (state.house.floors.length > 1 || first.wallHeight || first.wallThickness) commit(createHouse());
     drawFloor(0);
     showOnly('both');
     view.fit();

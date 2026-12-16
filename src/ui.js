@@ -58,7 +58,7 @@ export function describeRoof(house, shown) {
 
 // Builds the page round the canvas.
 export function createUI(app, {
-  onTool, onAction, onUndo, onRedo, onFloor, onRoof, onFile, onExample, onCopyWalls, onDuplicate, onAdd, onRemove, onLift, onAnimate, onZoom, onFit,
+  onTool, onAction, onUndo, onRedo, onSettings, onFloor, onRoof, onFile, onExample, onCopyWalls, onDuplicate, onAdd, onRemove, onLift, onAnimate, onZoom, onFit,
 }) {
   const toolbar = add(app, 'header', 'toolbar');
   add(toolbar, 'h1', 'app-name', { textContent: 'House builder' });
@@ -71,7 +71,7 @@ export function createUI(app, {
   const choosing = addGroup(toolbar, 'floors', 'Floors');
   const floors = createMenu(choosing, {
     label: 'Floors', items: [], isChoice: true,
-    onChoose: (name) => name === 'remove' ? onRemove() : onFloor(name),
+    onChoose: (name) => name === 'remove' ? onRemove() : name === 'settings' ? onSettings() : onFloor(name),
   });
   let floorCount = 0;
   let lifted = false;
@@ -210,6 +210,7 @@ export function createUI(app, {
         lifted = isLifted;
         const options = Array.from({ length: count }, (_, i) => ({ name: String(i + 1), label: `Floor ${i + 1}` }));
         if (isLifted) options.unshift({ name: 'both', label: 'All floors' });
+        else options.push({ name: 'settings', label: 'Floor settings', action: true });
         if (count > 1) options.push({ name: 'remove', label: 'Remove top floor', action: true });
         floors.populate(options);
       }

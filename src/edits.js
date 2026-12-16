@@ -1,4 +1,4 @@
-import { LIMITS, distance, findOpeningSlot, onGrid, pointOnWall, wallLength } from './house.js';
+import { FLOOR_LIMITS, validSize, SIZES, LIMITS, distance, findOpeningSlot, onGrid, pointOnWall, wallLength } from './house.js';
 import { inside, reconcileNames, spaceById, spaces } from './spaces.js';
 import { findOutlines } from './rooms.js';
 import { connectFloor, isSamePlace, isSamePoint, isStraight, nearestOnLine, runsBackwards, seatInTurn } from './walls.js';
@@ -254,6 +254,22 @@ function canFill(house, floor) {
   return floor > 0 && house.floors[floor] && isFloorEmpty(house, floor) && house.floors[floor - 1].walls.length;
 }
 
+export function setConstruction(house, floor, settings) {
+  const data = house.floors[floor];
+  if (!data) return house;
+  const next = { ...data };
+  for (const key of Object.keys(FLOOR_LIMITS)) {
+    const value = settings[key] === undefined ? data[key] ?? SIZES[key] : settings[key];
+    if (!validSize(key, value)) return house;
+    if (value === SIZES[key]) delete next[key];
+    else next[key] = value;
+  }
+  if (sameData(data, next)) return house;
+  const floors = house.floors.slice();
+  floors[floor] = next;
+  return { ...house, floors };
+}
+
 export function duplicateFloor(house, floor) {
   if (!canFill(house, floor)) return house;
   const source = house.floors[floor - 1];
@@ -262,7 +278,7 @@ export function duplicateFloor(house, floor) {
   const walls = source.walls.map(({ id, a, b }) => ({ id: ids.get(id), a: { ...a }, b: { ...b } }));
   const openings = source.openings.map((o) => ({ ...o, id: `o${nextId++}`, wallId: ids.get(o.wallId) }));
   const floors = house.floors.slice();
-  floors[floor] = { walls, openings };
+  floors[floor] = { ...source, walls, openings };
   if (source.roomNames) floors[floor].roomNames = source.roomNames.map(({ name, wallIds }) =>
     ({ name, wallIds: wallIds.map((id) => ids.get(id)) }));
   return { ...house, floors, nextId };
@@ -270,7 +286,9 @@ export function duplicateFloor(house, floor) {
 
 export function copyOutsideWalls(house, floor = 1) {
   if (!canFill(house, floor)) return house;
-  return addLines(house, floor, findOutlines(house.floors[floor - 1].walls).flatMap(loopLines));
+  const source = house.floors[floor - 1];
+  const next = addLines(house, floor, findOutlines(source.walls).flatMap(loopLines));
+  return next === house ? house : setConstruction(next, floor, { ...SIZES, ...source });
 }
 
 export function setRoof(house, roof) {

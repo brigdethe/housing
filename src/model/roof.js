@@ -1,11 +1,10 @@
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh } from 'three';
-import { SIZES, step, unit } from '../house.js';
+import { SIZES, elevations, step, unit } from '../house.js';
 import { findOutlines } from '../rooms.js';
 import { outlined, white } from './ink.js';
 import { combine, cutHoles, edgesOf, fromRings, planLines, raise, strip } from './shapes.js';
 import { joinWalls, outerArea } from './wall-plan.js';
 
-const { wallHeight: WALL, wallThickness: THICK, slab: SLAB } = SIZES;
 // Measured straight up, on flat and sloped roofs alike.
 const ROOF = 0.5;
 const RISE = 0.5;
@@ -67,7 +66,7 @@ function fillShapes(shapes) {
 
 // Separating axes for two rotated rectangles. On each axis their projected
 // radii grow linearly with the eave length. Keep at least one separating gap.
-function clearance(a, b) {
+function clearance(a, b, THICK) {
   const across = ({ x, z }) => ({ x: -z, z: x });
   const projection = (v, axis) => Math.abs(v.x * axis.x + v.z * axis.z);
   const delta = { x: a.middle.x - b.middle.x, z: a.middle.z - b.middle.z };
@@ -85,7 +84,7 @@ function clearance(a, b) {
 }
 
 // A gable or hip roof whose underside meets the outer top edges of the walls.
-function addSlopes(group, { middle, way, long, wide }, style, base, overhang) {
+function addSlopes(group, { middle, way, long, wide }, style, base, overhang, THICK) {
   const isGable = style === 'gable';
   const [wallEnd, wallSide] = [long + THICK / 2, wide + THICK / 2];
   const [end, side] = [wallEnd + overhang, wallSide + overhang];
@@ -119,7 +118,7 @@ function addSlopes(group, { middle, way, long, wide }, style, base, overhang) {
 }
 
 // Takes out the parts of an area that are narrower than a wall.
-function withoutSlivers(area) {
+function withoutSlivers(area, THICK) {
   // A little less than half a wall, so parts exactly as wide as a wall stay.
   const half = THICK / 2 - 0.001;
   const alongEdges = (polygons) => edgesOf(polygons).map(([a, b]) =>
@@ -150,7 +149,7 @@ function addFlat(group, area, base, drawn, posts) {
   group.add(planLines(area, base + ROOF, base, { drawn, posts }));
 }
 
-const wallEdges = ({ walls }) => edgesOf(joinWalls({ walls, openings: [] }).whole);
+const wallEdges = ({ walls, wallThickness }) => edgesOf(joinWalls({ walls, wallThickness, openings: [] }).whole);
 
 export function buildRoof(house) {
   const style = effectiveRoof(house);
@@ -160,17 +159,19 @@ export function buildRoof(house) {
 
   const level = roofLevel(house);
   const floor = house.floors[level];
-  const base = level * (WALL + SLAB) + WALL;
-  let covered = outerArea(floor.walls);
+  const levels = elevations(house);
+  const base = levels[level + 1] - SIZES.slab;
+  const thickness = floor.wallThickness ?? SIZES.wallThickness;
+  let covered = outerArea(floor.walls, thickness);
   if (style === 'flat') addFlat(group, covered, base, wallEdges(floor));
   else {
     const roofs = findOutlines(floor.walls).map(rectangleOf);
     for (const roof of roofs) {
       let overhang = OVERHANG;
       for (const other of roofs) {
-        if (other !== roof) overhang = Math.min(overhang, clearance(roof, other));
+        if (other !== roof) overhang = Math.min(overhang, clearance(roof, other, thickness));
       }
-      addSlopes(group, roof, style, base, Math.max(0, overhang));
+      addSlopes(group, roof, style, base, Math.max(0, overhang), thickness);
     }
   }
 
@@ -178,9 +179,9 @@ export function buildRoof(house) {
   for (let i = level - 1; i >= 0; i--) {
     const below = house.floors[i];
     const upper = edgesOf(covered);
-    const area = outerArea(below.walls);
-    const low = withoutSlivers(cutHoles(area, covered));
-    if (low.length) addFlat(group, low, i * (WALL + SLAB) + WALL, [...wallEdges(below), ...upper], upper.map(([corner]) => corner));
+    const area = outerArea(below.walls, below.wallThickness);
+    const low = withoutSlivers(cutHoles(area, covered), below.wallThickness ?? SIZES.wallThickness);
+    if (low.length) addFlat(group, low, levels[i + 1] - SIZES.slab, [...wallEdges(below), ...upper], upper.map(([corner]) => corner));
     covered = area;
   }
   return group;

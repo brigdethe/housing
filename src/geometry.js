@@ -1,3 +1,4 @@
+import { stairContact } from './stairs.js';
 import clipping from 'polygon-clipping';
 import { SIZES, UPHILL, doorLines, doorSwing, stairFootprint, step } from './house.js';
 import { toRings } from './model/shapes.js';
@@ -6,19 +7,22 @@ import { difference, unsupported } from './support.js';
 import { nearestOnLine } from './walls.js';
 
 const pieces = new WeakMap();
-function solids(walls) {
-  if (!pieces.has(walls)) pieces.set(walls, fittedWalls(walls));
-  return pieces.get(walls);
+function solids(walls, thickness) {
+  const old = pieces.get(walls);
+  if (old && old.thickness === thickness) return old.polygons;
+  const polygons = fittedWalls(walls, thickness);
+  pieces.set(walls, { thickness, polygons });
+  return polygons;
 }
 
 // Clip to the two rays first. The nearest edge in this quadrant must
 // enter the true sweep radius, even between samples of the displayed arc.
-function swingHits(walls, host, door) {
+function swingHits(walls, host, door, thickness) {
   const { hinge, latch, open } = doorSwing(host, door);
   const far = { x: open.x + latch.x - hinge.x, z: open.z + latch.z - hinge.z };
   const square = toRings([hinge, latch, far, open]);
   const radius = SIZES.door.width;
-  return solids(walls).flatMap((piece, i) => {
+  return solids(walls, thickness).flatMap((piece, i) => {
     if (walls[i] === host || piece[0].every(([x, z]) => x < hinge.x - radius) ||
         piece[0].every(([x, z]) => x > hinge.x + radius) ||
         piece[0].every(([x, z]) => z < hinge.z - radius) ||
@@ -30,9 +34,9 @@ function swingHits(walls, host, door) {
   });
 }
 
-export function preferFlip(walls, host, door) {
-  return door.type === 'door' && swingHits(walls, host, door).length > 0 &&
-    !swingHits(walls, host, { ...door, flip: true }).length;
+export function preferFlip(walls, host, door, thickness) {
+  return door.type === 'door' && swingHits(walls, host, door, thickness).length > 0 &&
+    !swingHits(walls, host, { ...door, flip: true }, thickness).length;
 }
 
 const hole = (s) => toRings(stairFootprint(s));
@@ -46,15 +50,22 @@ export function overlap(floor, areas) {
 // so an old plan can be fixed one obstruction at a time.
 export function collisions(house) {
   const issues = [];
-  for (const [floor, { walls, openings }] of house.floors.entries()) {
+  for (const [floor, { walls, openings, wallThickness: thickness }] of house.floors.entries()) {
     const flights = house.stairs.filter((s) => s.floor === floor);
     for (const [i, s] of flights.entries()) {
       for (const other of flights.slice(i + 1)) {
         const areas = clipping.intersection(hole(s), hole(other));
         if (areas.length) issues.push({ ...overlap(floor, areas), key: JSON.stringify([s.id, other.id]) });
       }
+      for (const upper of house.stairs.filter((t) => t.floor === floor + 1)) {
+        const areas = stairContact(house.floors, s, upper);
+        if (areas.length) issues.push({
+          floor, areas, key: JSON.stringify([s.id, upper.id]),
+          message: 'Stairs on Floor ' + (floor + 1) + ' meet the flight above. Move or rotate one flight.',
+        });
+      }
       for (const at of [floor, floor + 1]) {
-        const areas = hits(hole(s), solids(house.floors[at].walls));
+        const areas = hits(hole(s), solids(house.floors[at].walls, house.floors[at].wallThickness));
         if (areas.length) issues.push({
           floor: at, areas, key: 'stairs-' + s.id,
           message: 'Wall crosses stairs on Floor ' + (at + 1) + '. Move the wall or the stairs on Floor ' + (floor + 1) + '.',
@@ -64,7 +75,7 @@ export function collisions(house) {
     for (const door of openings) {
       if (door.type !== 'door') continue;
       const host = walls.find((w) => w.id === door.wallId);
-      const areas = swingHits(walls, host, door);
+      const areas = swingHits(walls, host, door, thickness);
       if (areas.length) issues.push({
         floor, areas, lines: doorLines(host, door), key: JSON.stringify([door.id, doorSwing(host, door)]),
         message: 'Door swing blocked on Floor ' + (floor + 1) + '. Try Select and Flip, or move the door or wall.',
@@ -102,7 +113,7 @@ export function incomplete(levels) {
       const areas = [
         ...difference([hole(s)], shape),
         ...difference([stepOff], shape),
-        ...hits(stepOff, [...solids(walls), ...incoming.filter((t) => t !== s).map(hole), ...level.stairs.map(hole)]),
+        ...hits(stepOff, [...solids(walls, level.wallThickness), ...incoming.filter((t) => t !== s).map(hole), ...level.stairs.map(hole)]),
       ];
       if (areas.length) return {
         floor, areas: [...areas, stepOff], message: 'Stairs need a landing on Floor ' + (floor + 1) +

@@ -2,10 +2,8 @@ import { BoxGeometry, ExtrudeGeometry, Group, Mesh, Path, PlaneGeometry, Shape, 
 import { SIZES, pointOnWall, unit } from '../house.js';
 import { glass, outlined, white } from './ink.js';
 
-const { wallHeight: WALL } = SIZES;
-
 // Door and window parts. Nothing reaches further than 0.15 ft from the wall.
-const FRAME = { width: 0.2, depth: 0.6 };
+const FRAME = { width: 0.2 };
 const BAR = { width: 0.12, depth: 0.2 };
 const LEAF = 0.15;
 const HANDLE = { size: 0.15, depth: 0.7, height: 3, inset: 0.3 };
@@ -20,7 +18,7 @@ const thicken = (shape, depth) => new ExtrudeGeometry(shape, { depth, bevelEnabl
 // Doors and windows are built along x with their middle at 0, standing on the floor.
 // A door's hinges are on its -x side, the end nearer the wall's start, and show on the
 // +z face, the side it opens towards. Flipping turns the whole door half round.
-function buildDoor() {
+function buildDoor(depth) {
   const door = new Group();
   const side = SIZES.door.width / 2;
   const { height } = SIZES.door;
@@ -29,7 +27,7 @@ function buildDoor() {
     [-side, 0], [-inside, 0], [-inside, height - FRAME.width], [inside, height - FRAME.width], [inside, 0],
     [side, 0], [side, height], [-side, height],
   ].map(([x, y]) => new Vector2(x, y)));
-  outlined(door, thicken(frame, FRAME.depth));
+  outlined(door, thicken(frame, depth));
 
   const leafHeight = height - FRAME.width;
   outlined(door, new BoxGeometry(2 * inside, leafHeight, LEAF), [0, leafHeight / 2, 0]);
@@ -41,7 +39,7 @@ function buildDoor() {
   return door;
 }
 
-function buildWindow() {
+function buildWindow(depth) {
   const window = new Group();
   const { width, height, sill } = SIZES.window;
   const [x, y] = [width / 2, height / 2];
@@ -51,7 +49,7 @@ function buildWindow() {
 
   const frame = new Shape(rectangle(-x, -y, x, y));
   frame.holes = [new Path(rectangle(-insideX, -insideY, insideX, insideY))];
-  outlined(window, thicken(frame, FRAME.depth), middle);
+  outlined(window, thicken(frame, depth), middle);
 
   // One cross, so no lines show where the bars meet.
   const cross = new Shape([
@@ -63,7 +61,8 @@ function buildWindow() {
   return window;
 }
 
-export function addOpeningParts(group, wall, opening, base, { wallTop, fillers }) {
+export function addOpeningParts(group, wall, opening, base, { wallTop, fillers, wallHeight: WALL, wallThickness }) {
+  const depth = wallThickness + 0.1;
   const { x, z } = pointOnWall(wall, opening.offset);
   const along = unit(wall.a, wall.b);
   const turn = Math.atan2(-along.z, along.x);
@@ -74,14 +73,14 @@ export function addOpeningParts(group, wall, opening, base, { wallTop, fillers }
   };
 
   const isDoor = opening.type === 'door';
-  const part = isDoor ? buildDoor() : buildWindow();
+  const part = isDoor ? buildDoor(depth) : buildWindow(depth);
   part.name = isDoor ? 'Door' : 'Window';
   place(part, base, opening.flip ? Math.PI : 0);
 
   const { width, height, sill } = SIZES[opening.type];
   // Fillers have no lines, so they read as part of the wall around them.
   const fill = (from, to) => {
-    const geometry = new BoxGeometry(width, to - from, SIZES.wallThickness);
+    const geometry = new BoxGeometry(width, to - from, wallThickness);
     // A box's third side is its top.
     const material = to === WALL ? [white, white, wallTop, white, white, white] : white;
     const filler = new Mesh(geometry, material);

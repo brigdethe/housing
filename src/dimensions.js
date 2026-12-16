@@ -1,6 +1,7 @@
-import { resizeRoom, resizeWall } from './edits.js';
+import { resizeRoom, resizeWall, setConstruction } from './edits.js';
 import { contains } from './rooms.js';
-import { stairFootprint, wallLength } from './house.js';
+import { stairMetrics } from './stairs.js';
+import { FLOOR_LIMITS, SIZES, validSize, stairFootprint, wallLength } from './house.js';
 import { inside, renameRoom, spaceById, spaces } from './spaces.js';
 import { nearestOnLine } from './walls.js';
 
@@ -54,6 +55,9 @@ export function createDimensions(ui, view, state, commit) {
       <label>Width (ft)<input type="number" step="any" inputmode="decimal" name="width"></label>
       <label>Depth (ft)<input type="number" step="any" inputmode="decimal" name="depth"></label>
     </div>
+    <label hidden>Wall thickness (ft)<input type="number" step="any" inputmode="decimal" name="wallThickness"></label>
+    <label hidden>Ceiling height (ft)<input type="number" step="any" inputmode="decimal" name="wallHeight"></label>
+    <button type="button" class="answer defaults" hidden>Restore defaults</button>
     <p role="alert"></p>
     <div class="answers"><button type="button" class="answer">Cancel</button>
     <button type="submit" class="answer is-main">Apply</button></div>
@@ -62,7 +66,48 @@ export function createDimensions(ui, view, state, commit) {
   const form = dialog.querySelector('form');
   const field = (key) => form.elements.namedItem(key);
   const error = dialog.querySelector('[role=alert]');
-  dialog.querySelector('button').onclick = () => dialog.close();
+  const defaults = dialog.querySelector('.defaults');
+  const cancel = dialog.querySelector('.answers button');
+  const apply = dialog.querySelector('[type=submit]');
+  cancel.onclick = () => dialog.close();
+  function prepare(title, note, keys) {
+    dialog.querySelector('h2').textContent = title;
+    dialog.querySelector('p').textContent = note;
+    error.textContent = '';
+    defaults.hidden = !keys.includes('wallHeight');
+    cancel.textContent = keys.length ? 'Cancel' : 'Close';
+    apply.hidden = !keys.length;
+    for (const input of form.querySelectorAll('input')) {
+      input.parentElement.hidden = !keys.includes(input.name);
+    }
+  }
+
+  function settings() {
+    const { house, floor } = state;
+    const keys = Object.keys(FLOOR_LIMITS);
+    prepare('Floor ' + (floor + 1) + ' settings', 'Changes apply to this floor only.', keys);
+    for (const key of keys) {
+      const [min, max] = FLOOR_LIMITS[key];
+      Object.assign(field(key), { min, max, value: house.floors[floor][key] ?? SIZES[key] });
+      field(key).parentElement.firstChild.textContent =
+        (key === 'wallHeight' ? 'Ceiling height' : 'Wall thickness') + ' (' + min + '-' + max + ' ft)';
+    }
+    defaults.onclick = () => keys.forEach((key) => { field(key).value = SIZES[key]; });
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const sizes = Object.fromEntries(keys.map((key) => [key, field(key).valueAsNumber]));
+      const invalid = keys.find((key) => !validSize(key, sizes[key]));
+      if (invalid) {
+        error.textContent = 'Enter a value between ' + FLOOR_LIMITS[invalid].join(' and ') + ' ft.';
+        field(invalid).focus();
+        return;
+      }
+      dialog.close();
+      commit(setConstruction(house, floor, sizes));
+    };
+    dialog.showModal();
+    field(keys[0]).select();
+  }
   dialog.onkeydown = (event) => event.stopPropagation();
   let data;
   let flightsFor;
@@ -91,6 +136,28 @@ export function createDimensions(ui, view, state, commit) {
     }
     const room = selection?.kind === 'room' && spaceById(current, selection.id);
     const wall = selection?.kind === 'wall' && current.walls.find((w) => w.id === selection.id);
+    button.classList.remove('low');
+    if (selection?.kind === 'stairs') {
+      const stairs = house.stairs.find((s) => s.id === selection.id);
+      const { rise, run, count, riser, tread, low, headroom } = stairMetrics(house, stairs);
+      const fmt = (v) => Number(v.toFixed(2));
+      const clearance = headroom === Infinity ? 'Unobstructed' : fmt(Math.max(0, headroom)) + ' ft';
+      button.hidden = false;
+      button.classList.toggle('low', low);
+      button.textContent = 'Stair details · ' + (low ? 'Low headroom' : count + ' steps');
+      button.onclick = () => {
+        prepare('Stair details', [
+          'Total rise ' + fmt(rise) + ' ft / Run ' + run + ' ft',
+          count + ' steps / ' + fmt(riser * 12) + ' in rise per step',
+          'Tread depth ' + fmt(tread * 12) + ' in',
+          (low ? 'Low headroom' : 'Headroom') + ' · ' + clearance,
+          'Sketch estimate to slabs, flights and roofs. Flags clearance below 6 ft 8 in.',
+        ].join('\n'), []);
+        form.onsubmit = (event) => event.preventDefault();
+        dialog.showModal();
+      };
+      return;
+    }
     button.hidden = !(room || wall || tool === 'room' || tool === 'wall');
     button.textContent = room ? 'Edit room · ' + areaText(room) : wall ? 'Edit length · ' + number(wallLength(wall)) + ' ft'
       : exact ? 'Draw ' + (exact.length ?? exact.width + ' × ' + exact.depth) + ' ft · Cancel' : 'Exact size';
@@ -103,13 +170,12 @@ export function createDimensions(ui, view, state, commit) {
       }
       const isWall = Boolean(wall || tool === 'wall');
       const keys = isWall ? ['length'] : room && !room.box ? [] : ['width', 'depth'];
-      dialog.querySelector('h2').textContent = room ? 'Edit room · ' + areaText(room) : wall ? 'Edit wall' : 'Exact size';
-      dialog.querySelector('p').textContent = !selection ? 'Apply, then drag to set the direction.'
-        : wall ? 'The first end stays fixed.' : room.box ? 'The top corner stays fixed.' : 'Select a wall to edit an individual side.';
-      error.textContent = '';
+      prepare(room ? 'Edit room · ' + areaText(room) : wall ? 'Edit wall' : 'Exact size',
+        !selection ? 'Apply, then drag to set the direction.'
+          : wall ? 'The first end stays fixed.' : room.box ? 'The top corner stays fixed.' : 'Select a wall to edit an individual side.',
+        room ? ['title', ...keys] : keys);
       for (const key of ['title', 'length', 'width', 'depth']) {
         const input = field(key);
-        input.parentElement.hidden = key === 'title' ? !room : !keys.includes(key);
         input.value = key === 'title' ? room?.name ?? '' : wall && key === 'length' ? number(wallLength(wall))
           : room?.box?.[key] ? number(room.box[key]) : '';
       }
@@ -150,11 +216,12 @@ export function createDimensions(ui, view, state, commit) {
     for (const { tag, p, radius, width, depth } of labels) {
       const { x, y } = view.planToScreen(p);
       const scale = view.pixelsPerFoot;
-      const fits = width ? (width - 0.5) * scale > tag.offsetWidth && (depth - 0.5) * scale > tag.offsetHeight
-        : (radius - 0.25) * scale > Math.hypot(tag.offsetWidth, tag.offsetHeight) / 2;
+      const thickness = data.wallThickness ?? SIZES.wallThickness;
+      const fits = width ? (width - thickness) * scale > tag.offsetWidth && (depth - thickness) * scale > tag.offsetHeight
+        : (radius - thickness / 2) * scale > Math.hypot(tag.offsetWidth, tag.offsetHeight) / 2;
       tag.style.visibility = fits ? 'visible' : 'hidden';
       tag.style.transform = `translate(${Math.round(x - left)}px, ${Math.round(y - top)}px) translate(-50%, -50%)`;
     }
   }
-  return { update, place, reset() { dialog.close(); state.exact = null; update(); } };
+  return { update, settings, place, reset() { dialog.close(); state.exact = null; update(); } };
 }

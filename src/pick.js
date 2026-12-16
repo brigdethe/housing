@@ -6,12 +6,12 @@ import { isSamePoint, nearestOnLine } from './walls.js';
 // A part is { kind, id, floor }, where kind is 'opening', 'stairs' or 'wall'.
 
 const EPS = 1e-9;
-const HALF_WALL = SIZES.wallThickness / 2;
+
 
 // How far a point is from an opening: the space it takes in the wall or, for a door, the
 // lines of its swing. Within `lineWidth` of those counts as on them, because they are thin,
 // but not on the wall beside the door.
-function gapToOpening(point, wall, opening, lineWidth) {
+function gapToOpening(point, wall, opening, lineWidth, HALF_WALL) {
   const centre = pointOnWall(wall, opening.offset);
   const along = unit(wall.a, wall.b);
   const [x, z] = [point.x - centre.x, point.z - centre.z];
@@ -45,7 +45,8 @@ function nearestPart(parts, gapOf, tolerance) {
 // Finds parts at a point: call it with a kind and how far from the point the part may be.
 // With 0, the part has to be right under it.
 function pickerAt(house, floor, point, tolerance) {
-  const { walls, openings } = house.floors[floor];
+  const { walls, openings, wallThickness = SIZES.wallThickness } = house.floors[floor];
+  const HALF_WALL = wallThickness / 2;
   const wallOf = (opening) => walls.find(({ id }) => id === opening.wallId);
   const pick = (kind, parts, gapOf, reach) => {
     const part = nearestPart(parts, gapOf, reach);
@@ -57,7 +58,7 @@ function pickerAt(house, floor, point, tolerance) {
       const end = nearestPart(walls.flatMap(({ a, b }) => [a, b]), (at) => distance(at, point), Math.max(reach, HALF_WALL));
       return end && { kind: 'end', point: { x: end.x, z: end.z }, floor };
     },
-    opening: (reach) => pick('opening', openings, (opening) => gapToOpening(point, wallOf(opening), opening, tolerance / 4), reach),
+    opening: (reach) => pick('opening', openings, (opening) => gapToOpening(point, wallOf(opening), opening, tolerance / 4, HALF_WALL), reach),
     stairs: (reach) => pick('stairs', house.stairs.filter((s) => s.floor === floor), (stairs) => gapToStairs(point, stairs), reach),
     wall: (reach) => pick('wall', walls, ({ a, b }) => nearestOnLine(point, a, b).gap, Math.max(reach, HALF_WALL)),
   };

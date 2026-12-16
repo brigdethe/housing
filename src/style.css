@@ -847,3 +847,6 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
 }
 .room-label span { display: block; font: 12px var(--mono); color: var(--muted); }
 .length::before { content: attr(data-dimension) ' '; color: var(--muted); font: 500 12px var(--sans); }
+
+.dimension-button.low { color: #a33224; }
+.sizes p { white-space: pre-line; }

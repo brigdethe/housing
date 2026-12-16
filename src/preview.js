@@ -3,6 +3,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { spaceById } from './spaces.js';
+import { stairProfile } from './stairs.js';
 import { SIZES, doorLines, doorSwing, pointOnWall, stairFootprint, step, unit, wallLength } from './house.js';
 import { fromRings, raise, strip, toRings } from './model/shapes.js';
 import { ORDER, stairArrow, stairLines, windowLines } from './plan-marks.js';
@@ -12,7 +13,7 @@ const selected = new MeshBasicMaterial({ color: 0xb3d6f2, depthTest: false, dept
 const markLine = new LineMaterial({ color: 0x171717, linewidth: 2.5, depthTest: false, depthWrite: false });
 // For lines so close together that heavier ones would hide the blue on a small screen.
 const thinLine = new LineMaterial({ color: 0x171717, linewidth: 1, depthTest: false, depthWrite: false });
-const HALF_WALL = SIZES.wallThickness / 2;
+
 
 // The most walls and lengths one drag shows: a room and loose ends that join it.
 const PREVIEW_WALLS = 8;
@@ -63,6 +64,7 @@ export function labelPlace(from, to, half, label, canvas) {
 // each on the plan. A wall comes in the pieces between its openings, and they are marked too,
 // because they go wherever it goes.
 export function partShapes(house, { kind, id, floor }) {
+  const HALF_WALL = (house.floors[floor].wallThickness ?? SIZES.wallThickness) / 2;
   const find = (parts) => parts.filter((part) => part.id === id);
   if (kind === 'stairs') return find(house.stairs).map(stairShape);
   const { walls, openings } = house.floors[floor];
@@ -99,6 +101,7 @@ const stairShape = ({ x, z, turn }) => ({ type: 'stairs', x, z, angle: (turn * M
 // The space a part takes on the plan, as a thick line from one point to another. Null when
 // the part is gone.
 export function stripOf(house, { kind, id, floor }) {
+  const HALF_WALL = (house.floors[floor].wallThickness ?? SIZES.wallThickness) / 2;
   if (kind === 'room') {
     const [from, to] = spaceById(house.floors[floor], id).points;
     return { from, to, half: HALF_WALL };
@@ -119,7 +122,7 @@ export function stripOf(house, { kind, id, floor }) {
   if (!opening) return { from: step(wall.a, along, -HALF_WALL, 0), to: step(wall.b, along, HALF_WALL, 0), half: HALF_WALL };
   const reach = SIZES[opening.type].width / 2;
   const [from, to] = [-reach, reach].map((ahead) => pointOnWall(wall, opening.offset + ahead));
-  if (opening.type === 'window') return { from, to, half: SIZES.wallThickness };
+  if (opening.type === 'window') return { from, to, half: 2 * HALF_WALL };
   // From the wall's far face to the edge of the open door.
   const { hinge, open } = doorSwing(wall, opening);
   const swing = unit(hinge, open);
@@ -172,7 +175,8 @@ export function barPlace({ from, to, half }, size, canvas, controls) {
 
 // The shapes a part can be marked with, around the origin and along x. Placing and turning
 // them is all it takes to show a part anywhere, so a drag prepares nothing for the graphics card.
-function buildTemplates() {
+function buildTemplates(wallThickness, count) {
+  const HALF_WALL = wallThickness / 2;
   const fill = (...areas) => raise(fromRings(areas), 0, 0);
   const lines = (pairs) => {
     const geometry = new LineSegmentsGeometry();
@@ -185,7 +189,7 @@ function buildTemplates() {
     const corners = [{ x: -x, z: -z }, { x, z: -z }, { x, z }, { x: -x, z }];
     return corners.map((corner, i) => [corner, corners[(i + 1) % 4]]);
   };
-  const { door, window: glazed, wallThickness } = SIZES;
+  const { door, window: glazed } = SIZES;
   const swing = doorLines(wallOf(door.width), { offset: door.width / 2, flip: false });
   const hinge = swing[0][0];
   const upright = { x: 0, z: 0, turn: 0 };
@@ -200,19 +204,19 @@ function buildTemplates() {
       // Twice as thick as the wall. Within it, the lines would leave too little blue to see.
       fill: fill(strip(wallOf(glazed.width), 0, glazed.width, wallThickness)),
       lines: lines(outline(glazed.width, 2 * wallThickness)),
-      thin: lines(windowLines(wallOf(glazed.width), { offset: glazed.width / 2 })),
+      thin: lines(windowLines(wallOf(glazed.width), { offset: glazed.width / 2 }, wallThickness)),
     },
     stairs: {
       fill: fill(toRings(stairFootprint(upright))),
       lines: lines([...stairLines(upright, false), ...stairArrow(upright)]),
-      thin: lines(stairLines(upright, true)),
+      thin: lines(stairLines(upright, true, count)),
     },
   };
 }
 
 // Marks any number of shapes in light blue with dark lines. Returns a function that shows a
 // list of them instead of the ones before.
-function createMarks(group, templates) {
+function createMarks(group, templates, wallThickness) {
   const pools = Object.fromEntries(Object.entries(templates).map(([type, { fill, lines, thin }]) => {
     const add = () => {
       const mark = new Group();
@@ -240,7 +244,7 @@ function createMarks(group, templates) {
         if (!shape) return;
         mark.position.set(shape.x, 0, shape.z);
         mark.rotation.y = -shape.angle;
-        mark.scale.set(shape.length ?? 1, 1, type === 'wall' ? SIZES.wallThickness : 1);
+        mark.scale.set(shape.length ?? 1, 1, type === 'wall' ? wallThickness : 1);
       });
     }
   };
@@ -252,9 +256,25 @@ function createMarks(group, templates) {
 export function createPreview(view, { overlay, bar, controls }) {
   const group = new Group();
   group.name = 'Preview';
-  const templates = buildTemplates();
+  let templates, wallThickness, count, markSelection, markPart;
+  const marks = new Group();
+  group.add(marks);
+  function configure(data) {
+    const thickness = data.wallThickness ?? SIZES.wallThickness;
+    const profile = stairProfile(data);
+    if (wallThickness === thickness && count === profile.count) return;
+    wallThickness = thickness;
+    count = profile.count;
+    marks.clear();
+    if (templates) Object.values(templates).forEach((parts) =>
+      Object.values(parts).forEach((geometry) => geometry.dispose()));
+    templates = buildTemplates(thickness, count);
+    markSelection = createMarks(marks, templates, thickness);
+    markPart = createMarks(marks, templates, thickness);
+  }
+  configure({});
   const walls = Array.from({ length: PREVIEW_WALLS }, () => {
-    const wall = new Mesh(templates.wall.fill, selected);
+    const wall = new Mesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), selected);
     wall.renderOrder = ORDER.preview;
     // As in createMarks.
     wall.scale.set(0, 1, 0);
@@ -262,8 +282,7 @@ export function createPreview(view, { overlay, bar, controls }) {
     group.add(wall);
     return wall;
   });
-  const markSelection = createMarks(group, templates);
-  const markPart = createMarks(group, templates);
+
   const addMark = (className) => {
     const mark = document.createElement('div');
     mark.className = className;
@@ -292,6 +311,7 @@ export function createPreview(view, { overlay, bar, controls }) {
 
   return {
     // `preview` comes from the tools, or is null for nothing. `house` is the current one.
+    configure,
     show(preview, house) {
       view.canvas.style.cursor = preview?.cursor ?? '';
       if (!preview && !shown) return;
@@ -302,7 +322,7 @@ export function createPreview(view, { overlay, bar, controls }) {
         if (!line) return;
         const [a, b] = line;
         // Like real walls, it runs on by half its thickness at both ends.
-        wall.scale.set(wallLength({ a, b }) + SIZES.wallThickness, 1, SIZES.wallThickness);
+        wall.scale.set(wallLength({ a, b }) + wallThickness, 1, wallThickness);
         wall.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
         wall.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
       });
@@ -346,7 +366,7 @@ export function createPreview(view, { overlay, bar, controls }) {
       if (shown?.at) move(landing, onCanvas(shown.at));
       let first;
       shown?.lengths?.forEach(({ from, to }, i) => {
-        const at = labelPlace(onCanvas(from), onCanvas(to), HALF_WALL * scale, sizes[i], { width, height });
+        const at = labelPlace(onCanvas(from), onCanvas(to), wallThickness / 2 * scale, sizes[i], { width, height });
         if (!i) first = at;
         else if (Math.abs(at.x - first.x) < (sizes[0].width + sizes[i].width) / 2 &&
           Math.abs(at.y - first.y) < (sizes[0].height + sizes[i].height) / 2) {

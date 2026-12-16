@@ -3,7 +3,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { SIZES, UPHILL, doorLines, pointOnWall, stairFootprint, step, unit } from './house.js';
-import { STEPS } from './model/building.js';
+import { stairProfile } from './stairs.js';
 import { fromRings, raise, strip } from './model/shapes.js';
 import { joinWalls } from './model/wall-plan.js';
 
@@ -72,10 +72,10 @@ function buildWalls(floorData, name, material, order) {
 }
 
 // Paper in the doors and windows, so a wall of the guide floor doesn't show through them.
-function buildGaps({ walls, openings }) {
+function buildGaps({ walls, openings, wallThickness = SIZES.wallThickness }) {
   const gaps = new Mesh(raise(fromRings(openings.map(({ wallId, type, offset }) => {
     const half = SIZES[type].width / 2;
-    return strip(walls.find(({ id }) => id === wallId), offset - half, offset + half, SIZES.wallThickness / 2);
+    return strip(walls.find(({ id }) => id === wallId), offset - half, offset + half, wallThickness / 2);
   })), 0, 0), paper);
   gaps.name = 'Gaps';
   gaps.renderOrder = ORDER.gaps;
@@ -94,20 +94,20 @@ function addLines(group, name, lines) {
 }
 
 // The two faces of the wall, with the glass between them.
-export function windowLines(wall, { offset }) {
+export function windowLines(wall, { offset }, wallThickness = SIZES.wallThickness) {
   const along = unit(wall.a, wall.b);
   const middle = pointOnWall(wall, offset);
-  const [half, face] = [SIZES.window.width / 2, SIZES.wallThickness / 2];
+  const [half, face] = [SIZES.window.width / 2, wallThickness / 2];
   return [-face, 0, face].map((aside) => [step(middle, along, -half, aside), step(middle, along, half, aside)]);
 }
 
-export function stairLines(stairs, hasTreads) {
+export function stairLines(stairs, hasTreads, count = stairProfile({}).count) {
   const corners = stairFootprint(stairs);
   const [a, b, c, d] = corners;
   const outline = corners.map((corner, i) => [corner, corners[(i + 1) % corners.length]]);
   if (!hasTreads) return outline;
   const between = (p, q, t) => ({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t });
-  const treads = Array.from({ length: STEPS - 1 }, (_, i) => (i + 1) / STEPS).map((t) => [between(a, b, t), between(d, c, t)]);
+  const treads = Array.from({ length: count - 1 }, (_, i) => (i + 1) / count).map((t) => [between(a, b, t), between(d, c, t)]);
   return [...outline, ...treads];
 }
 
@@ -135,11 +135,12 @@ export function buildPlanMarks({ house, floor, hasWalls = false }) {
   const { walls, openings } = house.floors[floor];
   const linesFor = (type, draw) => openings
     .filter((opening) => opening.type === type)
-    .flatMap((opening) => draw(walls.find((wall) => wall.id === opening.wallId), opening));
+    .flatMap((opening) => draw(walls.find((wall) => wall.id === opening.wallId), opening, house.floors[floor].wallThickness));
   addLines(group, 'Door swings', linesFor('door', doorLines));
   addLines(group, 'Window lines', linesFor('window', windowLines));
+  const { count } = stairProfile(house.floors[floor]);
   const flights = house.stairs.filter((s) => s.floor === floor || s.floor + 1 === floor);
-  addLines(group, 'Stairs', flights.flatMap((s) => stairLines(s, s.floor === floor)));
+  addLines(group, 'Stairs', flights.flatMap((s) => stairLines(s, s.floor === floor, count)));
   addLines(group, 'Stair arrows', flights.filter((s) => s.floor === floor).flatMap(stairArrow));
   return group;
 }

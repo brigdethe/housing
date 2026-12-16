@@ -13,6 +13,18 @@ export const SIZES = {
 // openings on a floor, and stairs. Edits stop there too, so every house can be opened again.
 export const LIMITS = { reach: 1000, walls: 2000, openings: 2000, stairs: 200 };
 
+export const FLOOR_LIMITS = { wallThickness: [0.25, 1], wallHeight: [8, 16] };
+export const validSize = (key, value) => Number.isFinite(value) &&
+  value >= FLOOR_LIMITS[key][0] && value <= FLOOR_LIMITS[key][1];
+
+export function elevations(house) {
+  const levels = [0];
+  for (const { wallHeight = SIZES.wallHeight } of house.floors) {
+    levels.push(levels.at(-1) + wallHeight + SIZES.slab);
+  }
+  return levels;
+}
+
 const EPS = 1e-9;
 
 // Adding 0 turns -0 into 0.

@@ -5,7 +5,6 @@ import { combine, strip, toRings } from './shapes.js';
 
 // Joins a floor's walls into plan areas, as polygon-clipping data described in shapes.js.
 
-const HALF = SIZES.wallThickness / 2;
 // Corners reaching further than this many half thicknesses are cut off square.
 const LONGEST_POINT = 4;
 // Openings are cut this much wider than the wall, so no sliver is left on its faces.
@@ -30,7 +29,7 @@ function findJunctions(walls) {
 // from the wall's face to a point both walls share, so neighbouring walls fit together
 // exactly. At a right angle this is the same as running both walls on by half a thickness.
 // At other angles that would leave a notch or a stub, so the faces are run on until they meet.
-function shapeCorner(end, next) {
+function shapeCorner(end, next, HALF) {
   const { point } = end;
   const face = step({ x: 0, z: 0 }, end.way, 0, 1);
   const nextFace = step({ x: 0, z: 0 }, next.way, 0, -1);
@@ -60,7 +59,7 @@ function shapeCorner(end, next) {
 // One polygon for each wall, fitted to its neighbours. Loose ends run on by half a thickness.
 // Where walls that form the outline meet, they are fitted to each other alone and any other
 // wall just starts at the junction, so the outside matches the slab and the other floor.
-function wallPieces(walls, isAround = () => true) {
+function wallPieces(walls, HALF, isAround = () => true) {
   const endsOf = new Map(walls.map((wall) => [wall, []]));
   for (const ends of findJunctions(walls)) {
     const around = ends.filter((end) => isAround(end.wall));
@@ -70,7 +69,7 @@ function wallPieces(walls, isAround = () => true) {
       end.right = [step(end.point, end.way, ahead, HALF)];
       end.left = [step(end.point, end.way, ahead, -HALF)];
     }
-    if (fitted.length > 1) fitted.forEach((end, i) => shapeCorner(end, fitted[(i + 1) % fitted.length]));
+    if (fitted.length > 1) fitted.forEach((end, i) => shapeCorner(end, fitted[(i + 1) % fitted.length], HALF));
     for (const end of ends) {
       const middle = ends.length === 1 ? [] : [end.point];
       endsOf.get(end.wall).push([...end.right, ...middle, ...end.left.toReversed()]);
@@ -84,11 +83,11 @@ const outlineWalls = (walls) =>
   findOutlines(walls).flatMap((points) => points.map((a, i) => ({ a, b: points[(i + 1) % points.length] })));
 
 // The area a floor's slab covers, out to the outer wall faces, as polygon-clipping data.
-export function outerArea(walls) {
+export function outerArea(walls, thickness = SIZES.wallThickness) {
   const around = outlineWalls(walls);
   if (around.length === 0) return [];
   try {
-    return combine('union', ...wallPieces(around)).map(([outside]) => [outside]);
+    return combine('union', ...wallPieces(around, thickness / 2)).map(([outside]) => [outside]);
   } catch {
     return findOutlines(walls).map(toRings);
   }
@@ -100,26 +99,27 @@ const reach = (opening) => {
 };
 
 // A wall's rectangle, run on past both ends, in the parts its openings leave.
-function splitWall(wall, openings) {
+function splitWall(wall, openings, HALF) {
   const cuts = openings.filter((o) => o.wallId === wall.id).map(reach).sort(([p], [q]) => p - q);
   const starts = [-HALF, ...cuts.map(([, to]) => to)];
   const stops = [...cuts.map(([from]) => from), wallLength(wall) + HALF];
   return starts.map((start, i) => strip(wall, start, stops[i], HALF));
 }
 
-export function fittedWalls(walls) {
+export function fittedWalls(walls, thickness = SIZES.wallThickness) {
   const around = outlineWalls(walls);
   const isAround = (wall) => {
     const middle = pointOnWall(wall, wallLength(wall) / 2);
     return around.some(({ a, b }) => isStraight(middle, a, b));
   };
-  return wallPieces(walls, isAround);
+  return wallPieces(walls, thickness / 2, isAround);
 }
 
 // The plan of a floor's walls: `whole` for its lines, and `cut` with the openings taken out.
-export function joinWalls({ walls, openings }) {
+export function joinWalls({ walls, openings, wallThickness = SIZES.wallThickness }) {
+  const HALF = wallThickness / 2;
   try {
-    const whole = combine('union', ...fittedWalls(walls));
+    const whole = combine('union', ...fittedWalls(walls, wallThickness));
     if (openings.length === 0) return { whole, cut: whole };
     const gaps = openings.map((o) => strip(walls.find((w) => w.id === o.wallId), ...reach(o), HALF + CUT));
     return { whole, cut: combine('difference', whole, ...gaps) };
@@ -127,7 +127,7 @@ export function joinWalls({ walls, openings }) {
     // The joining library can fail on awkward input. Separate walls still make a house.
     return {
       whole: walls.map((wall) => strip(wall, -HALF, wallLength(wall) + HALF, HALF)),
-      cut: walls.flatMap((wall) => splitWall(wall, openings)),
+      cut: walls.flatMap((wall) => splitWall(wall, openings, HALF)),
     };
   }
 }

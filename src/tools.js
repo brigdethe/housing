@@ -30,7 +30,7 @@ const STILL = { touch: 8, other: 4 };
 const MAIN_BUTTON = 0;
 const LENGTHS_SHOWN = 2;
 const EPS = 1e-9;
-const HALF_WALL = SIZES.wallThickness / 2;
+
 
 export function formatFeet(feet) {
   const inches = Math.round(feet * 12);
@@ -70,6 +70,7 @@ export function createTools({
   // there would do stays hidden, so it isn't taken for what the last one did.
   let resting = null;
 
+  const thickness = () => state.house.floors[state.floor].wallThickness ?? SIZES.wallThickness;
   const wallsHere = () => state.house.floors[state.floor].walls;
   // Each upper floor also snaps to the one below, which shows underneath.
   const guidesHere = () => (state.floor > 0 ? state.house.floors[state.floor - 1].walls : []);
@@ -82,11 +83,11 @@ export function createTools({
   // Where a point, by default the event's own, lands on the plan.
   function land(event, { from = null, starts, raw = pointOf(event), without = [] } = {}) {
     const walls = wallsHere().filter((wall) => !without.includes(wall));
-    return snapPoint(raw, walls, { tolerance: toleranceOf(event), from, starts, guides: guidesHere() });
+    return snapPoint(raw, walls, { tolerance: toleranceOf(event), from, starts, guides: guidesHere(), thickness: thickness() });
   }
 
   // Moves the loose ends that `lines` would only seem to touch, so that they join them.
-  const joinEnds = (house, lines, walls) => looseEndsBeside(lines, walls)
+  const joinEnds = (house, lines, walls) => looseEndsBeside(lines, walls, thickness())
     .reduce((next, { from, to }) => moveWallEnd(next, state.floor, from, to), house);
 
   // The house after an `edit` that takes walls to `lines`, with loose ends beside them joined.
@@ -124,7 +125,7 @@ export function createTools({
       press: (event) => ({ start: land(event) }),
       move(event) {
         const { at, walls } = place(event);
-        const stretched = state.exact ? [] : looseEndsBeside(walls, wallsHere()).map(({ far, to }) => [far, to]);
+        const stretched = state.exact ? [] : looseEndsBeside(walls, wallsHere(), thickness()).map(({ far, to }) => [far, to]);
         return { at, walls: [...walls, ...stretched], lengths: walls.slice(0, LENGTHS_SHOWN).map((line, i) =>
           ({ ...lengthOf(line), label: straightens ? 'Length' : ['Width', 'Depth'][i] })) };
       },
@@ -166,7 +167,7 @@ export function createTools({
   function wallsNear(point, tolerance) {
     return wallsHere()
       .map((wall) => ({ wall, ...nearestOnLine(point, wall.a, wall.b) }))
-      .filter(({ gap }) => gap <= Math.max(tolerance, HALF_WALL) + EPS)
+      .filter(({ gap }) => gap <= Math.max(tolerance, thickness() / 2) + EPS)
       .sort((p, q) => p.gap - q.gap);
   }
 
@@ -175,7 +176,7 @@ export function createTools({
       const offset = findOpeningSlot(state.house.floors[state.floor], wall.id, type, onGrid(along));
       if (offset !== null) {
         const slot = { type, wall, offset, flip: false };
-        slot.flip = preferFlip(wallsHere(), wall, slot);
+        slot.flip = preferFlip(wallsHere(), wall, slot, thickness());
         return slot;
       }
     }
@@ -346,7 +347,7 @@ export function createTools({
   const tools = {
     wall: drawingTool({ add: addWall, lines: wallLines, straightens: true }),
     room: drawingTool({
-      add: addRoom, lines: roomLines, straightens: false, settle: (start, at) => snapRoom(start, at, wallsHere(), guidesHere()),
+      add: addRoom, lines: roomLines, straightens: false, settle: (start, at) => snapRoom(start, at, wallsHere(), guidesHere(), thickness()),
     }),
     door: openingTool('door'),
     window: openingTool('window'),

@@ -37,7 +37,10 @@ If something goes wrong, use **Undo**. To look at a finished house first, choose
 - You can sketch upstairs walls one at a time in Flat. Before lifting, enclose them on their own floor so they have a slab beneath them. Open ground-floor walls are fine. These checks use wall centerlines and enclosed areas for support. They do not assess structural loads.
 - Doors automatically swing to the clear side when placed. Keep the curved swing area clear of other walls. Use **Select > Flip** to change sides when space permits.
 - The grey drawing underneath is the floor immediately below. Snap to those walls, **Copy outside walls** from a closed outline, or **Duplicate floor** to include interior walls, doors and windows. Each copy is independent. Place stairs separately.
+- In Flat, open the floor menu and choose **Floor settings**. Set wall thickness (0.25 to 1 ft) and ceiling height (8 to 16 ft). **Restore defaults** fills in 0.5 ft and 9 ft. Choose **Apply** to save both values in one undo step. Both floor copy actions carry the settings over.
 - Stairs rise one level. If needed, placing them adds that level in the same undo step. Select and edit the flight where it starts. Its outline on the next floor marks the slab opening. Keep walls clear of both the flight and its opening. Flights can stack between levels or touch edges on one level.
+- Select a flight and choose **Stair details**. Rise includes the starting ceiling height and a 1 ft slab. Each 12.5 ft run has enough equal steps to keep rise per step at or below 7.5 in. The underside follows the pitch 0.35 ft below the tread edges and levels out at the base.
+- Headroom measures the smallest vertical gap over any tread to a slab, flight or roof, accounting for stair openings. **Low headroom** flags less than 6 ft 8 in. A flight touching the last tread from above blocks the edit. These are sketch conventions and give no assurance of code compliance or structural safety.
 - Before using 3D, enclose the entire stair opening upstairs. Leave a clear strip 1 ft deep across the width at the uphill end, in the direction of the arrow on the floor below.
 - In 3D, choose **All floors** or isolate a nonempty level. Return to Flat to edit the isolated floor. The roof goes on the highest enclosed level and exposed lower sections get flat roofs. Gable and hip roofs shorten their usual 1 ft eaves near neighbouring buildings.
 
@@ -60,7 +63,7 @@ The browser keeps one house at a time, so save a copy before you start another o
 ## Limits
 
 - There is no fixed floor count. Files can be up to 5 MiB. Each floor can have 2,000 walls and 2,000 openings. Each house can have 200 flights of stairs. Large houses depend on available browser storage and graphics memory.
-- Sizes are fixed: walls are 9 ft high and 6 in thick, doors are 3 ft wide, windows are 4 ft wide and stairs are 12 ft 6 in long.
+- Doors are 3 ft wide, windows are 4 ft wide and stairs are 12 ft 6 in long.
 - Walls are straight. There are no curved walls.
 - Gable and hip roofs need a rectangular house. Other shapes can have a flat roof.
 - It is for trying out ideas. It doesn't check whether a house could stand up or meets building rules, so don't use it for real construction plans.

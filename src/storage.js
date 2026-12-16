@@ -1,4 +1,4 @@
-import { LIMITS, findOpeningSlot } from './house.js';
+import { FLOOR_LIMITS, validSize, LIMITS, findOpeningSlot } from './house.js';
 import { roomKey, spaces } from './spaces.js';
 import { isConnected } from './walls.js';
 
@@ -97,6 +97,12 @@ export function parseHouse(text) {
     });
     checkOpeningPlaces(wallsById, openings);
     const floor = { walls, openings };
+    if (version === 2) for (const key of Object.keys(FLOOR_LIMITS)) {
+      const value = field(floorData, key);
+      if (value === undefined) continue;
+      check(validSize(key, value));
+      floor[key] = value;
+    }
     const names = field(floorData, 'roomNames');
     if (version === 2 && names !== undefined) {
       const available = new Set(spaces(floor).map(({ id }) => id));

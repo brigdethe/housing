@@ -1,5 +1,6 @@
 import { ExtrudeGeometry, Group, Matrix4, Mesh, Shape, Vector2, Vector3 } from 'three';
-import { SIZES, UPHILL, stairFootprint } from '../house.js';
+import { stairProfile } from '../stairs.js';
+import { SIZES, elevations, UPHILL, stairFootprint } from '../house.js';
 import { isShared, outlined, surface, white } from './ink.js';
 import { addOpeningParts } from './openings.js';
 import { buildRoof } from './roof.js';
@@ -11,10 +12,9 @@ export { fromRings, raise, toRings };
 // Turns house data into shapes. Plan x is world x, plan z is world z and height is y.
 // Plan areas are polygon-clipping data, as described in shapes.js.
 
-const { wallHeight: WALL, slab: SLAB, stairs: STAIRS } = SIZES;
+const { slab: SLAB, stairs: STAIRS } = SIZES;
 const GROUND = 0.5;
-const UPPER = WALL + SLAB;
-export const STEPS = 16;
+export const STEPS = stairProfile({}).count;
 
 function addSlab(group, area, holes, from, to) {
   const slab = cutHoles(area, holes);
@@ -24,15 +24,15 @@ function addSlab(group, area, holes, from, to) {
   group.add(planLines(slab, from, to, { drawn: edgesOf(area) }));
 }
 
-function buildFloor(data, level, stairs, { wallTops, fillers }) {
+function buildFloor(data, level, stairs, base, { wallTops, fillers }) {
   const group = new Group();
   group.name = `Floor ${level + 1}`;
   if (data.walls.length === 0) return group;
 
-  const base = level * UPPER;
+  const { wallHeight: WALL = SIZES.wallHeight, wallThickness = SIZES.wallThickness } = data;
   const wallTop = wallTops[level];
   const holes = level === 0 ? [] : stairs.map((s) => toRings(stairFootprint(s)));
-  addSlab(group, outerArea(data.walls), holes, base - (level === 0 ? GROUND : SLAB), base);
+  addSlab(group, outerArea(data.walls, wallThickness), holes, base - (level === 0 ? GROUND : SLAB), base);
 
   const { whole, cut } = joinWalls(data);
   const walls = new Mesh(raise(fromRings(cut), base, base + WALL), [wallTop, white]);
@@ -40,25 +40,25 @@ function buildFloor(data, level, stairs, { wallTops, fillers }) {
   group.add(walls);
   group.add(planLines(whole, base, base + WALL));
   for (const opening of data.openings) {
-    addOpeningParts(group, data.walls.find((w) => w.id === opening.wallId), opening, base, { wallTop, fillers });
+    addOpeningParts(group, data.walls.find((w) => w.id === opening.wallId), opening, base, { wallTop, fillers, wallHeight: WALL, wallThickness });
   }
   return group;
 }
 
-// One solid flight: its side view, drawn uphill, given the width of the stairs.
-function stairGeometry(stairs) {
+// One flight: its side view, drawn uphill, given the width of the stairs.
+function stairGeometry(stairs, base, { rise, count, heel, soffit }) {
   const points = [new Vector2(0, 0)];
-  for (let i = 0; i < STEPS; i += 1) {
-    const height = ((i + 1) * UPPER) / STEPS;
-    points.push(new Vector2((i * STAIRS.length) / STEPS, height), new Vector2(((i + 1) * STAIRS.length) / STEPS, height));
+  for (let i = 0; i < count; i += 1) {
+    const height = ((i + 1) * rise) / count;
+    points.push(new Vector2((i * STAIRS.length) / count, height), new Vector2(((i + 1) * STAIRS.length) / count, height));
   }
-  points.push(new Vector2(STAIRS.length, 0));
+  points.push(new Vector2(STAIRS.length, soffit(STAIRS.length)), new Vector2(heel, 0));
 
   const { x, z } = UPHILL[stairs.turn];
   const [start] = stairFootprint(stairs);
   const placed = new Matrix4()
     .makeBasis(new Vector3(x, 0, z), new Vector3(0, 1, 0), new Vector3(-z, 0, x))
-    .setPosition(start.x, stairs.floor * UPPER, start.z);
+    .setPosition(start.x, base, start.z);
   return new ExtrudeGeometry(new Shape(points), { depth: STAIRS.width, bevelEnabled: false }).applyMatrix4(placed);
 }
 
@@ -75,22 +75,24 @@ export function buildHouse(house, { show = 'both', previous } = {}) {
   const old = new Map(previous?.children.map((part) => [part.name, part]));
   const wallTops = [];
   const fillers = [];
-  model.userData = { wallTops, fillers };
+  const levels = elevations(house);
+  model.userData = { wallTops, fillers, levels };
   const flights = house.floors.map(() => []);
   for (const s of house.stairs) flights[s.floor].push(s);
   house.floors.forEach((data, level) => {
     const name = `Floor ${level + 1}`;
     if (!isPartShown(name, show)) return;
+    const base = levels[level];
     const holes = flights[level - 1] ?? [];
     let group = old.get(name);
-    if (group?.userData.data === data && unchanged(group.userData.holes, holes)) {
+    if (group?.userData.data === data && group.userData.base === base && unchanged(group.userData.holes, holes)) {
       wallTops[level] = previous.userData.wallTops[level];
       delete previous.userData.wallTops[level];
     } else {
       wallTops[level] = surface(0xffffff);
       const local = [];
-      group = buildFloor(data, level, holes, { wallTops, fillers: local });
-      group.userData = { data, holes, fillers: local };
+      group = buildFloor(data, level, holes, base, { wallTops, fillers: local });
+      group.userData = { data, holes, base, fillers: local };
     }
     fillers.push(...group.userData.fillers);
     model.add(group);
@@ -99,11 +101,13 @@ export function buildHouse(house, { show = 'both', previous } = {}) {
     const name = stairName(level);
     if ((!stairs.length && level !== 0) || !isPartShown(name, show)) return;
     let group = old.get(name);
-    if (!unchanged(group?.userData.stairs, stairs)) {
+    const profile = stairProfile(house.floors[level]);
+    const base = levels[level];
+    if (!unchanged(group?.userData.stairs, stairs) || group.userData.base !== base || group.userData.rise !== profile.rise) {
       group = new Group();
       group.name = name;
-      group.userData.stairs = stairs;
-      for (const flight of stairs) outlined(group, stairGeometry(flight));
+      group.userData = { stairs, base, rise: profile.rise };
+      for (const flight of stairs) outlined(group, stairGeometry(flight, base, profile));
     }
     model.add(group);
   });
