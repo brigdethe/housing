@@ -98,6 +98,24 @@ test('balconies need an attachment and full support, add no rooms and never exte
   disposeModel(model);
 });
 
+test('fitted walls must clear the rail in both placement orders, including thick walls', () => {
+  const pair = upper(marked);
+  const deck = (house) => addBalcony(house, 1, p(2, 10), p(8, 13));
+  for (const thickness of [0.5, 1]) {
+    const base = setConstruction(pair, 1, { wallThickness: thickness });
+    for (const offset of [0, thickness / 2 - 0.05, thickness / 2, thickness / 2 + 0.05]) {
+      const wall = (house) => addWall(house, 1, p(2, 13 + offset), p(8, 13 + offset));
+      for (const both of [wall(deck(base)), deck(wall(base))]) {
+        assert.equal(Boolean(collisions(both).length), offset < thickness / 2);
+      }
+    }
+  }
+  const divided = addWall(pair, 1, p(5, 0), p(5, 10));
+  assert.ok(valid(deck(divided)), 'a host split by a divider stays accessible');
+  assert.ok(valid(addBalcony(divided, 1, p(0, 10), p(12, 13))), 'host corners may join the deck');
+  assert.ok(collisions(addWall(deck(pair), 1, p(2, 10), p(2, 13))).length, 'a side rail is protected');
+});
+
 test('legacy data needs no migration and malformed optional fields fail parsing', () => {
   assert.deepEqual(read(box), box);
   const bad = (data) => ({ ...box, floors: [{ ...box.floors[0], ...data }] });

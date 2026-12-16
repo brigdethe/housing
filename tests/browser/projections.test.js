@@ -60,6 +60,35 @@ appTest('a balcony needs its bearing span, stays open and moves as one undo step
   assert.equal((await getHouse(page)).floors[0].walls.filter((w) => w.bearing).length, 1);
 });
 
+appTest('a wall overlapping the balcony rail is blocked in either order without a history step', {
+  house: ground,
+}, async (page) => {
+  await choose(page, 'Zoom out');
+  await choose(page, 'Zoom out');
+  await choose(page, 'Select');
+  await click(page, p(6, 10));
+  await choose(page, 'Load-bearing');
+  await upstairs(page);
+  const empty = await getHouse(page);
+  const wall = () => dragPlan(page, p(2, 13), p(8, 13));
+  const deck = () => dragPlan(page, p(2, 10), p(8, 13));
+  for (const [first, draw, second, reject] of [['Balcony', deck, 'Wall', wall], ['Wall', wall, 'Balcony', deck]]) {
+    await choose(page, first);
+    await draw();
+    const before = await getHouse(page);
+    assert.notDeepEqual(before, empty);
+    await choose(page, second);
+    await blocked(page, reject);
+    assert.match(await page.getByRole('status').textContent(), /Keep the balcony clear/);
+    assert.deepEqual(await getHouse(page), before);
+    await choose(page, 'Undo');
+    assert.deepEqual(await getHouse(page), empty);
+    await choose(page, 'Redo');
+    assert.deepEqual(await getHouse(page), before);
+    await choose(page, 'Undo');
+  }
+});
+
 appTest('column placement, collision, moves, removal and protection under a projection', {
   house: ground,
 }, async (page) => {

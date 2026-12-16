@@ -115,7 +115,8 @@ export function balconyEdges(walls, item) {
   const boundary = edges(footprint(walls));
   const sides = edges([polygon(accessoryCorners('balcony', item))]);
   const rails = sides.filter((line) => outside(line, boundary, true).length);
-  return { rails, attached: rails.length < sides.length };
+  const hosts = sides.filter((line) => !rails.includes(line));
+  return { rails, hosts, attached: hosts.length > 0 };
 }
 
 // Only the part of a floor supported all the way to ground can carry the next.

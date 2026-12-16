@@ -1,7 +1,7 @@
 import { stairContact } from './stairs.js';
 import clipping from 'polygon-clipping';
-import { SIZES, UPHILL, accessoryCorners, doorLines, doorSwing, stairFootprint, step } from './house.js';
-import { toRings } from './model/shapes.js';
+import { SIZES, UPHILL, accessoryCorners, doorLines, doorSwing, stairFootprint, step, wallLength } from './house.js';
+import { strip, toRings } from './model/shapes.js';
 import { fittedWalls } from './model/wall-plan.js';
 import { balconyEdges, difference, unsupported } from './support.js';
 import { findOutlines } from './rooms.js';
@@ -64,31 +64,16 @@ function accessoryConflicts(issues, house, floor, posts) {
   const obstacles = [...holes, ...posts, ...findOutlines(walls).map(toRings)];
   for (const item of balconies) {
     const deck = toRings(accessoryCorners('balcony', item));
-    if (!floor || !balconyEdges(walls, item).attached) {
+    const { hosts } = balconyEdges(walls, item);
+    if (!floor || !hosts.length) {
       report(item.id, [deck], 'Attach a full balcony side to a horizontal or vertical outside wall upstairs.');
     } else {
-      // Ignore the host wall and the ends of perpendicular walls where
-      // the deck joins the building. Keep loose wall runs off the deck.
-      const { a, b } = item;
-      const inset = 1e-5;
-      const interior = toRings(accessoryCorners('balcony', {
-        a: { x: a.x + inset, z: a.z + inset }, b: { x: b.x - inset, z: b.z - inset },
-      }));
-      const crosses = walls.some((wall) => {
-        const { x, z } = wall.a;
-        const dx = wall.b.x - x;
-        const dz = wall.b.z - z;
-        let lo = 0, hi = 1;
-        for (const [at, delta, min, max] of [[x, dx, a.x + inset, b.x - inset], [z, dz, a.z + inset, b.z - inset]]) {
-          if (!delta && (at < min || at > max)) return false;
-          if (!delta) continue;
-          const u = (min - at) / delta, v = (max - at) / delta;
-          lo = Math.max(lo, Math.min(u, v));
-          hi = Math.min(hi, Math.max(u, v));
-        }
-        return lo <= hi;
-      });
-      report(item.id, crosses ? [interior] : hits(deck, obstacles),
+      // Deck corners are drawn on centrelines. Only the part embedded
+      // in the host wall (including joined ends) may overlap solid walls.
+      const half = (wallThickness ?? SIZES.wallThickness) / 2;
+      const joints = hosts.map(([a, b]) => strip({ a, b }, 0, wallLength({ a, b }), half));
+      const exposed = difference([deck], joints);
+      report(item.id, [...hits(exposed, pieces), ...hits(deck, obstacles)],
         'Keep the balcony clear of rooms, walls, columns, stairs and other balconies.');
     }
     obstacles.push(deck);
