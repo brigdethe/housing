@@ -76,6 +76,16 @@ export function createSupportFeedback(view, ui, state) {
     else ui.messages.hide('support');
   }
 
+  // A gesture may revisit a snapped position repeatedly. Results depend
+  // on both the immutable proposal and the committed baseline.
+  let checked = new WeakMap();
+  function check(house) {
+    if (!checked.has(house)) {
+      checked.set(house, newProblem(levels, checkSupport(house, levels)) ?? newCollision(conflicts, collisions(house)));
+    }
+    return checked.get(house);
+  }
+
   return {
     place, first, reset,
     explain() {
@@ -86,6 +96,7 @@ export function createSupportFeedback(view, ui, state) {
       block(overlap(state.floor, [toRings(stairFootprint(stairs))]));
     },
     load() {
+      checked = new WeakMap();
       conflicts = collisions(state.house);
       levels = checkSupport(state.house, levels);
       unfinished = incomplete(levels);
@@ -93,11 +104,9 @@ export function createSupportFeedback(view, ui, state) {
       reset();
     },
     reject(house) {
-      const problem = newProblem(levels, checkSupport(house, levels));
-      if (!problem) {
-        const conflict = newCollision(conflicts, collisions(house));
-        return conflict ? block(conflict) : false;
-      }
+      const problem = check(house);
+      if (!problem) return false;
+      if (problem.message) return block(problem);
       const message = state.floor < problem.floor
         ? `This change would leave Floor ${problem.floor + 1} unsupported. Keep the walls or columns supporting the red area.`
         : 'Edit blocked. ' + reason(problem);
@@ -112,7 +121,9 @@ export function createSupportFeedback(view, ui, state) {
       if (rejected) reset();
       dragging = true;
       const here = levels[state.floor];
-      if (next?.house) paint(newProblem(levels, checkSupport(next.house, levels)) ?? newCollision(conflicts, collisions(next.house)) ?? here);
+      const proposal = next?.proposal ?? next?.house;
+      if (next?.invalid) paint(next.invalid);
+      else if (proposal) paint(check(proposal) ?? here);
       else if (here?.below && (next?.walls?.length || next?.stairs)) {
         paint(previewSupport(here.below, next, state.tool === 'room'));
       } else paint(here);

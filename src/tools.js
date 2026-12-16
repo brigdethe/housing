@@ -3,10 +3,12 @@ import {
   moveRoom, addOpening, addRoom, addStairs, addWall, flipDoor, moveOpening, moveStairs, moveWall, moveWallEnd, removePart, roomLines,
   isStairSpotTaken, rotateStairs, stairsAt, wallLines,
 } from './edits.js';
-import { members, toggleMember, transform } from './transforms.js';
+import { align, alignment } from './alignment.js';
+import { toRings } from './model/shapes.js';
+import { centreOf, contents, members, toggleMember, transform } from './transforms.js';
 import { spaces, inside } from './spaces.js';
 import { preferFlip } from './geometry.js';
-import { accessoryList, LIMITS, SIZES, distance, findOpeningSlot, onGrid, pointOnWall, unit, wallLength } from './house.js';
+import { accessoryCorners, stairFootprint, accessoryList, LIMITS, SIZES, distance, findOpeningSlot, onGrid, pointOnWall, unit, wallLength } from './house.js';
 import { keepPart, pickPart, pickWhole } from './pick.js';
 import { looseEndsBeside, snapPoint, snapRoom } from './snap.js';
 import { isSamePoint, nearestOnLine } from './walls.js';
@@ -84,10 +86,30 @@ export function createTools({
     return { x: limited(x), z: limited(z) };
   }
 
+  const grid = ({ x, z }) => ({ x: onGrid(x), z: onGrid(z) });
+  const origin = { x: 0, z: 0 };
+  function match(event, raw, base = grid(raw), axes, moving = [], translate = false) {
+    if (state.exact || axes?.length === 0) return base;
+    const context = drag?.context ?? alignment(state.house, state.floor, drag?.grip, moving);
+    if (drag) drag.context = context;
+    const reach = Math.min(0.36, toleranceOf(event) * 0.45);
+    const { result, guides, intervals } = align(translate ? context : { ...context, anchors: [origin] }, raw, base, reach, axes);
+    if (drag) {
+      for (const interval of intervals) interval.text = lengthOf(interval.points).text;
+      drag.feedback = { guides, intervals };
+    }
+    return result;
+  }
+
   // Where a point, by default the event's own, lands on the plan.
   function land(event, { from = null, starts, raw = pointOf(event), without = [] } = {}) {
     const walls = wallsHere().filter((wall) => !without.includes(wall));
-    return snapPoint(raw, walls, { tolerance: toleranceOf(event), from, starts, guides: guidesHere(), thickness: thickness() });
+    const at = snapPoint(raw, walls, { tolerance: toleranceOf(event), from, starts, guides: guidesHere(), thickness: thickness() });
+    if (at.kind !== 'grid' || state.exact) return at;
+    // Preserve constrained axes, including both coordinates on a diagonal.
+    const axes = ['x', 'z'].filter((axis) => !from || Math.abs(at[axis] - from[axis]) > EPS);
+    if (from && Math.abs(Math.abs(at.x - from.x) - Math.abs(at.z - from.z)) < EPS) return at;
+    return { ...match(event, raw, at, axes, without), kind: at.kind };
   }
 
   // Moves the loose ends that `lines` would only seem to touch, so that they join them.
@@ -122,44 +144,69 @@ export function createTools({
       }
       const ends = settle(drag.start, landed);
       const isMoved = !isSamePoint(ends[1], landed);
+      if (isMoved) drag.feedback = null;
       return { at: { ...ends[1], kind: isMoved ? 'wall' : landed.kind }, ends, walls: lines(...ends) };
     }
     return {
       hover: (event) => ({ at: land(event), walls: [], lengths: [] }),
       press: (event) => ({ start: land(event) }),
       move(event) {
-        const { at, walls } = place(event);
+        const { at, walls, ends } = place(event);
+        const { house: proposal, error } = attempt(ends, walls);
         const stretched = state.exact ? [] : looseEndsBeside(walls, wallsHere(), thickness()).map(({ far, to }) => [far, to]);
-        return { at, walls: [...walls, ...stretched], lengths: walls.slice(0, LENGTHS_SHOWN).map((line, i) =>
+        return { at, proposal, invalid: error && (walls.length ? { lines: walls } : box(at)), walls: [...walls, ...stretched], lengths: walls.slice(0, LENGTHS_SHOWN).map((line, i) =>
           ({ ...lengthOf(line), label: straightens ? 'Length' : ['Width', 'Depth'][i] })) };
       },
       release(event) {
         const { ends, walls } = place(event);
-        if (state.exact && drag.hasMoved) {
-          const house = add(state.house, state.floor, ...ends);
-          const data = house.floors[state.floor];
-          const matches = straightens
-            ? data.walls.some((wall) => distance(wall.a, ends[0]) < 1e-6 && distance(wall.b, ends[1]) < 1e-6)
-            : spaces(data).some(({ corners }) => corners.length === 4 &&
-              walls.every(([a]) => corners.some((p) => distance(a, p) < 1e-6)));
-          if (house === state.house || !walls.length || !matches || data.openings.length < state.house.floors[state.floor].openings.length) {
-            onInvalid('That size won’t fit here. Try a clear spot or another size.');
-            return { house: state.house };
-          }
-          return { house };
-        }
-        return { house: editWithEnds(walls, (house) => add(house, state.floor, ...ends)) };
+        const result = attempt(ends, walls);
+        if (result.error) onInvalid(result.error);
+        return result;
       },
       showsNext: true,
     };
+
+    function attempt(ends, walls) {
+      if (!drag.hasMoved) return { house: state.house };
+      const key = ends.map((p) => [p.x, p.z]).join(',');
+      if (drag.key !== key) {
+        drag.key = key;
+        drag.attempt = draw(ends, walls);
+      }
+      return drag.attempt;
+    }
+
+    function draw(ends, walls) {
+      if (!walls.length) return { house: state.house, error: straightens ?
+        'Draw a wall at least half a foot long.' : 'Draw a room at least 1 ft each way.' };
+      if (state.exact) {
+        const house = add(state.house, state.floor, ...ends);
+        const data = house.floors[state.floor];
+        const matches = straightens
+          ? data.walls.some((wall) => distance(wall.a, ends[0]) < 1e-6 && distance(wall.b, ends[1]) < 1e-6)
+          : spaces(data).some(({ corners }) => corners.length === 4 &&
+            walls.every(([a]) => corners.some((p) => distance(a, p) < 1e-6)));
+        if (house === state.house || !walls.length || !matches || data.openings.length < state.house.floors[state.floor].openings.length) {
+          return { house: state.house, error: 'That size won’t fit here. Try a clear spot or another size.' };
+        }
+        return { house };
+      }
+      const house = editWithEnds(walls, (before) => add(before, state.floor, ...ends));
+      return { house, error: house === state.house ? 'No change. Check for overlapping walls or drawing limits.' : null };
+    }
   }
 
   // Acts on one spot: wherever the pointer is let go. `find` gives what is there, or null,
   // and then `miss` runs.
-  const spotTool = ({ find, show, change, miss = () => {} }) => ({
+  const spotTool = ({ find, show, change, miss = () => {}, invalid }) => ({
     hover: (event) => show(find(event)),
     press: () => ({}),
-    move: (event) => show(find(event)),
+    move(event) {
+      const found = find(event);
+      if (!found) return invalid?.(event) ?? null;
+      const proposal = change(found);
+      return { ...show(found), proposal, invalid: proposal === state.house ? invalid?.(event)?.invalid : null };
+    },
     release(event) {
       const found = find(event);
       if (!found) miss(event);
@@ -175,9 +222,24 @@ export function createTools({
       .sort((p, q) => p.gap - q.gap);
   }
 
+  const box = (point, size = 1) => {
+    const { x, z } = point, r = size / 2;
+    return { areas: [toRings(accessoryCorners('balcony', { a: { x: x - r, z: z - r }, b: { x: x + r, z: z + r } }))] };
+  };
+  function slotAt(event, wall, along, type, id, base = onGrid(along)) {
+    const axis = wall.a.x === wall.b.x ? 'z' : wall.a.z === wall.b.z ? 'x' : null;
+    if (axis) {
+      const at = match(event, pointOnWall(wall, along), pointOnWall(wall, base), [axis]);
+      base = nearestOnLine(at, wall.a, wall.b).along;
+    }
+    const slot = findOpeningSlot(state.house.floors[state.floor], wall.id, type, base, id);
+    if (drag && (slot === null || Math.abs(base - slot) > EPS)) drag.feedback = null;
+    return slot;
+  }
+
   function findSlot(event, type) {
     for (const { wall, along } of wallsNear(pointOf(event), toleranceOf(event))) {
-      const offset = findOpeningSlot(state.house.floors[state.floor], wall.id, type, onGrid(along));
+      const offset = slotAt(event, wall, along, type);
       if (offset !== null) {
         const slot = { type, wall, offset, flip: false };
         slot.flip = preferFlip(wallsHere(), wall, slot, thickness(), state.house.floors[state.floor].columns);
@@ -188,6 +250,7 @@ export function createTools({
   }
   const openingTool = (type) => spotTool({
     find: (event) => findSlot(event, type),
+    invalid: (event) => ({ invalid: box(pointOf(event)) }),
     show: (opening) => opening && { opening },
     change: ({ wall, offset, flip }) => {
       const house = addOpening(state.house, state.floor, type, wall.id, offset);
@@ -203,25 +266,24 @@ export function createTools({
   // there, and what to show: the moved wall's `ends`, the point `at` which an end lands and
   // the `lines` that show their length.
   function moveBox(part, by) {
-    const dx = onGrid(by.x), dz = onGrid(by.z);
+    const { x: dx, z: dz } = by;
     return { key: [dx, dz].join(','), edit: () => moveAccessory(state.house, part, dx, dz) };
   }
   const moves = {
     column: moveBox,
     balcony: moveBox,
     group(part, by) {
-      const dx = onGrid(by.x), dz = onGrid(by.z);
+      const { x: dx, z: dz } = by;
       return { key: [dx, dz].join(','), edit: () => transform(state.house, part, 'move', { dx, dz }) };
     },
     room({ id }, by) {
-      const dx = onGrid(by.x);
-      const dz = onGrid(by.z);
+      const { x: dx, z: dz } = by;
       return { key: [dx, dz].join(','), edit: () => moveRoom(state.house, state.floor, id, dx, dz) };
     },
-    stairs({ id }, by) {
+    stairs({ id }, by, event) {
       const from = state.house.stairs.find((stairs) => stairs.id === id);
-      const to = { x: onGrid(from.x + by.x), z: onGrid(from.z + by.z) };
-      return { key: `${to.x},${to.z}`, edit: () => moveStairs(state.house, id, to), stairs: { ...from, ...to } };
+      const to = match(event, { x: from.x + by.x, z: from.z + by.z });
+      return { key: `${to.x},${to.z}`, edit: () => moveStairs(state.house, id, to, true), stairs: { ...from, ...to } };
     },
 
     // An opening slides along its wall, or goes to another wall the pointer is over.
@@ -236,16 +298,23 @@ export function createTools({
       const other = near.find(({ wall, gap, along: there }) => gap < ownGap - EPS
         && findOpeningSlot(data, wall.id, opening.type, onGrid(there), id) !== null);
       // Counted from where it is, so an opening that is off the grid doesn't jump.
-      const offset = other ? onGrid(other.along) : opening.offset + onGrid(along - opening.offset);
+      const offset = slotAt(event, other?.wall ?? own, other?.along ?? along, opening.type, id,
+        other ? onGrid(other.along) : opening.offset + onGrid(along - opening.offset));
       const wallId = (other?.wall ?? own).id;
       return { key: `${wallId},${offset}`, edit: () => moveOpening(state.house, state.floor, id, wallId, offset) };
     },
 
     // A wall only goes sideways, so the walls joined to it stay in line.
-    wall({ id }, by) {
+    wall({ id }, by, event) {
       const { a, b } = wallsHere().find((wall) => wall.id === id);
       const along = unit(a, b);
-      const aside = onGrid(by.z * along.x - by.x * along.z);
+      const axis = !along.z ? 'z' : !along.x ? 'x' : null;
+      if (axis) {
+        const delta = { x: 0, z: 0, [axis]: by[axis] };
+        by = match(event, delta, grid(delta), [axis], [], true);
+      }
+      const amount = by.z * along.x - by.x * along.z;
+      const aside = axis ? amount : onGrid(amount);
       const [dx, dz] = [-along.z * aside, along.x * aside];
       const ends = [a, b].map(({ x, z }) => ({ x: x + dx, z: z + dz }));
       return { key: aside, edit: () => moveWall(state.house, state.floor, id, dx, dz), ends };
@@ -270,23 +339,53 @@ export function createTools({
     },
   };
 
+  function movedShapes(house, part, by) {
+    const group = contents(house, part);
+    const shift = ({ x, z }) => ({ x: x + by.x, z: z + by.z });
+    const lines = group.walls.map(({ a, b }) => [shift(a), shift(b)]);
+    const data = house.floors[part.floor];
+    for (const opening of group.loose) {
+      const host = data.walls.find((wall) => wall.id === opening.wallId);
+      const half = SIZES[opening.type].width / 2;
+      lines.push([-half, half].map((offset) => shift(pointOnWall(host, opening.offset + offset))));
+    }
+    const shapes = [...group.columns.map((p) => accessoryCorners('column', p)),
+      ...group.balconies.map((p) => accessoryCorners('balcony', p)), ...group.stairs.map(stairFootprint)];
+    return { lines, areas: shapes.map((s) => toRings(s.map(shift))) };
+  }
+
   // The house as the drag would leave it, and what to show with it.
   function moveDragged(event) {
     const now = pointOf(event);
     const grip = drag.grip;
-    let target = moves[grip.kind](grip, { x: now.x - drag.from.x, z: now.z - drag.from.z }, event);
+    const raw = { x: now.x - drag.from.x, z: now.z - drag.from.z };
+    const rigid = ['room', 'column', 'group', 'balcony'].includes(grip.kind);
+    const by = rigid ? match(event, raw, grid(raw), undefined, [], true) : raw;
+    let target = moves[grip.kind](grip, by, event);
+    let invalid;
     const { stairs } = target;
     // Only a new place needs another edit.
-    if (target.key !== drag.key) Object.assign(drag, { key: target.key, house: target.edit() });
+    if (target.key !== drag.key) {
+      drag.positions ??= new Map();
+      drag.key = target.key;
+      drag.house = drag.positions.get(target.key) ?? target.edit();
+      drag.positions.set(target.key, drag.house);
+      if (drag.positions.size > 24) drag.positions.delete(drag.positions.keys().next().value);
+    }
     // Refused or without effect: the part is back where it was.
     if (drag.house === state.house) {
       const [far] = target.ends ?? [];
+      if (rigid && target.key !== '0,0') invalid = movedShapes(state.house, grip, by);
+      if (stairs && isStairSpotTaken(state.house, stairs)) invalid = { areas: [toRings(stairFootprint(stairs))] };
+      if (target.ends && (grip.kind === 'end' ? !isSamePoint(target.at, grip.point) : target.key !== 0)) {
+        invalid = { lines: target.lines ?? [target.ends] };
+      }
       target = grip.kind === 'end'
         ? { at: { ...grip.point, kind: 'end' }, lines: target.lines.map(([from]) => [from, grip.point]), ends: [far, grip.point] }
         : {};
     }
     const part = keepPart(state.house, drag.house, drag.part, target.ends);
-    return { house: drag.house, part, target, stairs };
+    return { house: drag.house, part, target, stairs, invalid };
   }
 
   const selectTool = {
@@ -315,8 +414,8 @@ export function createTools({
 
     move(event) {
       if (!drag.hasMoved || !drag.part) return { cursor: drag.part ? 'move' : 'default' };
-      const { house, part, target } = moveDragged(event);
-      const preview = { house, part, cursor: 'move' };
+      const { house, part, target, invalid } = moveDragged(event);
+      const preview = { house, part, invalid, cursor: 'move' };
       if (target.at) Object.assign(preview, { at: target.at, lengths: target.lines.map(lengthOf) });
       if (drag.grip.kind === 'wall' && target.ends) {
         const room = spaces(house.floors[state.floor]).find((r) => r.box && r.wallIds.includes(drag.grip.id));
@@ -341,7 +440,8 @@ export function createTools({
     release(event) {
       if (!drag.hasMoved) return { house: state.house, selection: drag.clicked };
       if (!drag.part) return { house: state.house };
-      const { house, part, stairs } = moveDragged(event);
+      const { house, part, stairs, invalid } = moveDragged(event);
+      if (invalid && ['wall', 'end'].includes(drag.grip.kind)) onInvalid('That position would collapse a wall. Try another spot.');
       if (['room', 'column', 'balcony', 'group'].includes(drag.grip.kind) && house === state.house && drag.key !== '0,0') {
         onInvalid('Moving here would break a connection or lose a part. Try another spot.');
       }
@@ -369,7 +469,7 @@ export function createTools({
   function accessoryTool(kind, propose) {
     function place(event) {
       const { house, ...preview } = propose(event);
-      if (house === state.house) return preview;
+      if (house === state.house) return { ...preview, invalid: kind === 'column' || drag?.hasMoved ? box(pointOf(event)) : null };
       const part = { kind, floor: state.floor, id: house.floors[state.floor][accessoryList[kind]].at(-1).id };
       return { ...preview, house, part };
     }
@@ -389,21 +489,26 @@ export function createTools({
     const at = pointOf(event);
     const wall = wallsNear(at, toleranceOf(event))[0];
     const single = clipboard.part.kind === 'opening';
-    if (single && !wall) return null;
+    const centre = clipboard.centre;
+    const delta = grid({ x: at.x - centre.x, z: at.z - centre.z });
+    const target = single ? at : match(event, at, { x: centre.x + delta.x, z: centre.z + delta.z });
+    const by = { x: target.x - centre.x, z: target.z - centre.z };
+    const refused = () => ({ cursor: 'not-allowed', invalid: movedShapes(clipboard.house, clipboard.part, by) });
+    if (single && !wall) return refused();
     let part;
     const house = transform(state.house, clipboard.part, 'paste', {
-      at, source: clipboard.house, floor: state.floor, wallId: single ? wall.wall.id : null,
+      at, by, source: clipboard.house, floor: state.floor, wallId: single ? wall.wall.id : null,
       onPlaced: (placed) => { part = placed; },
     });
-    return house === state.house ? null : { house, part, cursor: 'copy' };
+    return house === state.house ? refused() : { house, part, cursor: 'copy' };
   }
   const placement = {
-    hover: (event) => pasteAt(event) ?? { cursor: 'not-allowed' },
+    hover: pasteAt,
     press: () => ({}),
-    move: (event) => pasteAt(event) ?? { cursor: 'not-allowed' },
+    move: pasteAt,
     release(event) {
       const result = pasteAt(event);
-      if (!result) {
+      if (!result.house) {
         onInvalid(clipboard.part.kind === 'opening' ? 'Pick a clear spot on a wall.' :
           'Paste needs clear space. Check wall joins, openings and floor limits.');
         return { house: state.house };
@@ -414,7 +519,7 @@ export function createTools({
     },
   };
   const tools = {
-    column: accessoryTool('column', (event) => ({ house: addColumn(state.house, state.floor, pointOf(event)) })),
+    column: accessoryTool('column', (event) => ({ house: addColumn(state.house, state.floor, match(event, pointOf(event)), true) })),
     balcony: accessoryTool('balcony', (event) => {
       const at = land(event);
       const lines = roomLines(drag.start, at);
@@ -430,13 +535,13 @@ export function createTools({
     door: openingTool('door'),
     window: openingTool('window'),
     stairs: spotTool({
-      find: (event) => stairsAt(state.house, pointOf(event), state.floor),
+      find: (event) => stairsAt(state.house, match(event, pointOf(event)), state.floor, true),
+      invalid: (event) => ({ invalid: { areas: [toRings(stairFootprint({ ...match(event, pointOf(event)), turn: 0 }))] } }),
       show: (stairs) => stairs && { stairs },
       miss: (event) => {
-        const { x, z } = pointOf(event);
-        onOverlap({ x: onGrid(x), z: onGrid(z), turn: 0 });
+        onOverlap({ ...match(event, pointOf(event)), turn: 0 });
       },
-      change: (stairs) => addStairs(state.house, stairs, state.floor),
+      change: (stairs) => addStairs(state.house, stairs, state.floor, true),
     }),
     erase: spotTool({
       find: (event) => pickWhole(state.house, state.floor, pointOf(event), toleranceOf(event)),
@@ -466,6 +571,13 @@ export function createTools({
     resting = null;
     const isHovering = event.pointerType !== 'touch' && event.buttons === 0 && view.lift === 0;
     showPreview((isHovering && active()?.hover(event)) || null);
+  }
+
+  function showDrag(event) {
+    drag.feedback = null;
+    const preview = drag.tool.move(event);
+    if (preview && drag.feedback) Object.assign(preview, drag.feedback);
+    showPreview(preview, true);
   }
 
   function select(part) {
@@ -531,7 +643,8 @@ export function createTools({
       }
       if (!part) return false;
       if (name === 'copy') {
-        clipboard = { house: state.house, part };
+        const centre = centreOf(contents(state.house, part), state.house.floors[part.floor]);
+        clipboard = { house: state.house, part, centre };
         state.canPaste = true;
         showSelection();
         return true;
@@ -561,7 +674,7 @@ export function createTools({
       pressedIn3D = isClick ? { x: event.clientX, y: event.clientY, pointerId: event.pointerId } : null;
       if (!tool || !isFirst || event.button !== MAIN_BUTTON || view.lift > 0) return;
       drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, tool, hasMoved: false, ...tool.press(event) };
-      showPreview(tool.move(event), true);
+      showDrag(event);
     },
 
     pointerMove(event) {
@@ -570,7 +683,7 @@ export function createTools({
       if (!drag) showHover(event);
       else if (event.pointerId === drag.pointerId) {
         drag.hasMoved ||= !isStill(event);
-        showPreview(drag.tool.move(event), true);
+        showDrag(event);
       }
     },
 

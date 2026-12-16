@@ -46,7 +46,7 @@ export function contents(house, selection, deleting = false) {
   return { rooms, walls, openings, columns, stairs, balconies, loose, marks, hosts };
 }
 
-function centreOf(group, data) {
+export function centreOf(group, data) {
   const points = [...group.columns, ...group.stairs,
     ...[...group.walls, ...group.balconies].flatMap(({ a, b }) => [a, b]),
     ...group.loose.map((o) => pointOnWall(data.walls.find((w) => w.id === o.wallId), o.offset))];
@@ -85,8 +85,8 @@ export function transform(house, selection, action, options = {}) {
   const centre = centreOf(group, data);
   const mirror = action === 'mirror';
   const rotate = action === 'rotate';
-  const dx = paste ? onGrid(options.at.x - centre.x) : options.dx ?? 0;
-  const dz = paste ? onGrid(options.at.z - centre.z) : options.dz ?? 0;
+  const dx = paste ? options.by?.x ?? onGrid(options.at.x - centre.x) : options.dx ?? 0;
+  const dz = paste ? options.by?.z ?? onGrid(options.at.z - centre.z) : options.dz ?? 0;
   const map = ({ x, z }) => {
     if (mirror) return { x: 2 * centre.x - x, z };
     if (rotate) return { x: centre.x - (z - centre.z), z: centre.z + (x - centre.x) };

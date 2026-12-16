@@ -24,6 +24,9 @@ If something goes wrong, use **Undo**. To look at a finished house first, choose
 
 ## Draw and edit to size
 
+- Fine dashed lines show matching edges and centres as you drag. To space features evenly, drag a third column or opening into line with two others. Pause near the midpoint or just beyond the pair until the two measurements match. Move away to release the snap. Exact sizes and wall joins take priority.
+- Red marks show conflicts before you let go. Move clear to continue, or press **Escape** to cancel. Releasing over a conflict explains why the change was blocked.
+
 - Drag as usual to see live measurements. For decimal feet, choose **Wall** or **Room**, then **Exact size**. Enter a length (at least 0.5 ft) or width and depth (at least 1 ft each). Press **Enter** or **Apply**, then drag from the starting point in the desired direction. **Escape** cancels.
 - In Flat, choose **Select** and tap inside a room. **Edit room** shows its area and lets you name it. For rectangles, change width and depth from the top corner (top left on a level edge). For other shapes, select a side and choose **Edit length**. Its first end stays fixed.
 - Drag inside a room to move its walls, openings, columns and stairs together. Neighbouring walls follow shared corners. Drag a wall sideways or pull an end to adjust the outline. **Undo** reverses one drag.

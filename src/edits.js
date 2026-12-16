@@ -107,14 +107,14 @@ export const isStairSpotTaken = (house, { id, x, z, turn, floor }) =>
   house.stairs.some((other) => other.floor === floor && other.id !== id && other.x === x && other.z === z && other.turn === turn);
 
 // The flight that would be placed at a point, or null when the same one already stands there.
-export function stairsAt(house, point, floor = 0) {
+export function stairsAt(house, point, floor = 0, snapped = false) {
   if (!Number.isInteger(floor) || !house.floors[floor]) return null;
-  const stairs = { floor, x: onGrid(point.x), z: onGrid(point.z), turn: 0 };
+  const stairs = { floor, x: snapped ? point.x : onGrid(point.x), z: snapped ? point.z : onGrid(point.z), turn: 0 };
   return isStairSpotTaken(house, stairs) ? null : stairs;
 }
 
-export function addStairs(house, point, floor = 0) {
-  const spot = stairsAt(house, point, floor);
+export function addStairs(house, point, floor = 0, snapped = false) {
+  const spot = stairsAt(house, point, floor, snapped);
   if (!spot || house.stairs.length >= LIMITS.stairs || !isInReach(spot)) return house;
   const stairs = { id: `s${house.nextId}`, ...spot };
   const connected = house.floors[floor + 1] ? house : addFloor(house);
@@ -128,8 +128,8 @@ function changeStairs(house, id, changes) {
   return { ...house, stairs: house.stairs.map((s) => (s === old ? stairs : s)) };
 }
 
-export function moveStairs(house, id, point) {
-  return changeStairs(house, id, { x: onGrid(point.x), z: onGrid(point.z) });
+export function moveStairs(house, id, point, snapped = false) {
+  return changeStairs(house, id, { x: snapped ? point.x : onGrid(point.x), z: snapped ? point.z : onGrid(point.z) });
 }
 
 // Turns a flight to the next turn that no other one at its place has.
@@ -142,7 +142,7 @@ export function rotateStairs(house, id) {
 
 // The walls in line with `wall` and joined to it end to end, itself included.
 // Junctions split a straight wall into pieces; this gathers them again.
-function straightRun(walls, wall) {
+export function straightRun(walls, wall) {
   const run = new Set([wall]);
   // A set also visits the walls added to it along the way.
   for (const piece of run) {
@@ -239,8 +239,8 @@ function setAccessories(house, floor, key, items, nextId = house.nextId) {
   return { ...house, floors, nextId };
 }
 
-export function addColumn(house, floor, { x, z }) {
-  const column = { id: `c${house.nextId}`, x: onGrid(x), z: onGrid(z) };
+export function addColumn(house, floor, { x, z }, snapped = false) {
+  const column = { id: `c${house.nextId}`, x: snapped ? x : onGrid(x), z: snapped ? z : onGrid(z) };
   if (!isInReach(column)) return house;
   return setAccessories(house, floor, 'columns', [...(house.floors[floor].columns ?? []), column], house.nextId + 1);
 }

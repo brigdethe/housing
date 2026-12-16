@@ -115,6 +115,27 @@ export function fittedWalls(walls, thickness = SIZES.wallThickness) {
   return wallPieces(walls, thickness / 2, isAround);
 }
 
+// In a flat orthogonal drawing, opaque rectangles overlap at joints with
+// exactly the same silhouette as mitres. If a cut extends into another
+// strip (including an unconnected close neighbour), use the full boolean.
+export function planStrips(data) {
+  const { walls, openings, wallThickness = SIZES.wallThickness } = data;
+  const half = wallThickness / 2;
+  if (walls.some(({ a, b }) => a.x !== b.x && a.z !== b.z)) return null;
+  for (const opening of openings) {
+    const host = walls.find((w) => w.id === opening.wallId);
+    const [start, end] = reach(opening).map((offset) => pointOnWall(host, offset));
+    const x = start.x === end.x ? half + CUT : 0;
+    const z = start.z === end.z ? half + CUT : 0;
+    if (walls.some(({ id, a, b }) => id !== host.id &&
+      Math.max(a.x, b.x) + half > Math.min(start.x, end.x) - x &&
+      Math.min(a.x, b.x) - half < Math.max(start.x, end.x) + x &&
+      Math.max(a.z, b.z) + half > Math.min(start.z, end.z) - z &&
+      Math.min(a.z, b.z) - half < Math.max(start.z, end.z) + z)) return null;
+  }
+  return walls.flatMap((wall) => splitWall(wall, openings, half));
+}
+
 // The plan of a floor's walls: `whole` for its lines, and `cut` with the openings taken out.
 export function joinWalls({ walls, openings, wallThickness = SIZES.wallThickness }) {
   const HALF = wallThickness / 2;

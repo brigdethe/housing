@@ -1,4 +1,4 @@
-import { Group, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, Vector2 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, Vector2 } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -6,7 +6,7 @@ import { balconyEdges } from './support.js';
 import { accessoryCorners, SIZES, UPHILL, doorLines, pointOnWall, stairFootprint, step, unit } from './house.js';
 import { stairProfile } from './stairs.js';
 import { fromRings, raise, strip, toRings } from './model/shapes.js';
-import { joinWalls } from './model/wall-plan.js';
+import { joinWalls, planStrips } from './model/wall-plan.js';
 
 // What the flat drawing shows besides its walls. Marks lie on the ground and ignore depth:
 // the grid is drawn first, then the guide floor with the gaps in it, then the model's walls,
@@ -68,7 +68,17 @@ function buildGrid() {
 }
 
 function buildWalls(floorData, name, material, order) {
-  const walls = new Mesh(raise(fromRings(joinWalls(floorData).cut), 0, 0), material);
+  const strips = planStrips(floorData);
+  let geometry;
+  if (strips) {
+    const positions = [];
+    for (const [ring] of strips) {
+      for (const i of [0, 2, 1, 0, 3, 2]) positions.push(ring[i][0], 0, ring[i][1]);
+    }
+    geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  } else geometry = raise(fromRings(joinWalls(floorData).cut), 0, 0);
+  const walls = new Mesh(geometry, material);
   walls.name = name;
   walls.renderOrder = order;
   return walls;

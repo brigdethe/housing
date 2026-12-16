@@ -320,6 +320,8 @@ export function createPreview(view, { overlay, bar, controls }) {
     overlay.append(mark);
     return mark;
   };
+  const guides = Array.from({ length: 3 }, () => addMark('snap-guide'));
+  const spacing = [addMark('snap-spacing'), addMark('snap-spacing')];
   const handles = [addMark('handle'), addMark('handle')];
   const landing = addMark('landing');
   const labels = Array.from({ length: PREVIEW_LENGTHS }, () => addMark('length'));
@@ -346,6 +348,12 @@ export function createPreview(view, { overlay, bar, controls }) {
       view.canvas.style.cursor = preview?.cursor ?? '';
       if (!preview && !shown) return;
       shown = preview;
+      const interval = shown?.intervals?.[0];
+      spacing.forEach((label) => {
+        label.hidden = !interval;
+        if (interval) label.textContent = interval.text;
+      });
+      guides.forEach((line) => { line.hidden = true; });
       walls.forEach((wall, i) => {
         const line = preview?.walls?.[i];
         wall.visible = Boolean(line);
@@ -404,6 +412,32 @@ export function createPreview(view, { overlay, bar, controls }) {
           at.y = first.y + (first.y < height / 2 ? gap : -gap);
         }
         move(labels[i], at);
+      });
+      const interval = shown?.intervals?.[0];
+      const segments = [...(shown?.guides ?? [])];
+      if (interval) {
+        const [a, b, c] = interval.points.map(onCanvas);
+        const horizontal = interval.axis === 'x';
+        segments.push([interval.points[0], interval.points[2]]);
+        spacing.forEach((label, i) => {
+          const mid = (axis) => ((i ? b : a)[axis] + (i ? c : b)[axis]) / 2;
+          const stagger = horizontal && Math.abs(a.x - b.x) < label.offsetWidth + 4 ? i * 22 : 0;
+          move(label, {
+            x: within(mid('x') - (horizontal ? 0 : label.offsetWidth / 2 + 12), label.offsetWidth, width),
+            y: within(mid('y') + (horizontal ? 22 + stagger : 0), label.offsetHeight, height),
+          });
+        });
+      }
+      segments.forEach(([from, to], i) => {
+        const line = guides[i];
+        const a = onCanvas(from), b = onCanvas(to);
+        const vertical = Math.abs(a.x - b.x) < 0.01;
+        const span = Math.hypot(a.x - b.x, a.y - b.y);
+        line.hidden = span < 5;
+        line.style.width = (span + 16) + 'px';
+        line.style.transform = vertical
+          ? `translate(${a.x}px,${Math.min(a.y, b.y) - 8}px) rotate(90deg)`
+          : `translate(${Math.min(a.x, b.x) - 8}px,${a.y}px)`;
       });
       if (!selection) return;
       selection.ends.forEach((end, i) => move(handles[i], onCanvas(end)));

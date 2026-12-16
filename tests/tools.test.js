@@ -757,3 +757,61 @@ test('a door or window that cannot be placed says whether a wall was there', () 
   }
   assert.deepEqual(seen.misses, []);
 });
+
+test('dragging a column aligns off-grid centres and repeats or halves the gap', () => {
+  const house = createHouse();
+  house.floors[0].columns = [{ id: 'c1', ...p(1.2, 2.1) }, { id: 'c2', ...p(8.7, 2.1) }];
+  house.nextId = 3;
+  const { down, move, up, seen, state, tools } = setUp({ house, tool: 'column' });
+  down(4, 8);
+  move(16.1, 2.2);
+  assert.equal(seen.preview.intervals[0].text, `7' 6"`);
+  assert.deepEqual(plain(seen.preview.house.floors[0].columns.at(-1)), p(16.2, 2.1));
+  move(4.85, 2.2);
+  assert.equal(seen.preview.intervals[0].text, `3' 9"`);
+  tools.cancel();
+  assert.equal(seen.preview, null);
+  up(4.85, 2.2);
+  assert.equal(state.house, house);
+  down(4.85, 2.2);
+  up(4.85, 2.2);
+  assert.ok(Math.abs(state.house.floors[0].columns.at(-1).x - 4.95) < 1e-8);
+});
+
+test('a new wall aligns with an opening centre within a few pixels, exact input wins', () => {
+  let house = addWall(createHouse(), 0, p(0, 0), p(18, 0));
+  house = addOpening(house, 0, 'door', house.floors[0].walls[0].id, 6.35);
+  for (const scale of [12, 50]) {
+    const { state, seen, move, down, up } = setUp({ house, scale });
+    down(2, 5);
+    move(6.35 + 3 / scale, 12);
+    assert.equal(seen.preview.at.x, 6.35);
+    assert.equal(seen.preview.guides[0][1].z, 0);
+    move(6.35 + 6 / scale, 12);
+    assert.notEqual(seen.preview.at.x, 6.35);
+    up(6.35 + 3 / scale, 12);
+    assert.equal(state.house.floors[0].walls.at(-1).b.x, 6.35);
+  }
+  const { state, seen, down, move } = setUp({ house });
+  state.exact = { length: 4.2 };
+  down(2, 5);
+  move(6.4, 5);
+  assert.equal(seen.preview.at.x, 6.2);
+  assert.equal(seen.preview.guides, undefined);
+});
+
+test('refused paste of a wall marks the proposed line until moved clear', () => {
+  const house = addWall(createHouse(), 0, p(0, 0), p(10, 0));
+  const { tools, state, down, move, up, seen } = setUp({ house, tool: 'select' });
+  down(5, 0);
+  up(5, 0);
+  tools.act('copy');
+  tools.act('paste');
+  down(5, 0);
+  assert.deepEqual(seen.preview.invalid.lines, [[p(0, 0), p(10, 0)]]);
+  move(5, 8);
+  assert.equal(seen.preview.invalid, undefined);
+  assert.equal(state.house, house);
+  up(5, 8);
+  assert.equal(state.house.floors[0].walls.length, 2);
+});

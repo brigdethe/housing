@@ -904,3 +904,23 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
 
 .dimension-button.low { color: #a33224; }
 .sizes p { white-space: pre-line; }
+
+.snap-guide, .snap-spacing {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: #076b71;
+}
+
+.snap-guide {
+  border-top: 1px dashed #118289;
+  transform-origin: left top;
+}
+
+.snap-spacing {
+  background: #e4f6f4;
+  border-radius: 4px;
+  padding: 1px 5px;
+  white-space: nowrap;
+  font: 500 12px/18px var(--mono);
+}
