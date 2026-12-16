@@ -3,6 +3,7 @@ import {
   moveRoom, addOpening, addRoom, addStairs, addWall, flipDoor, moveOpening, moveStairs, moveWall, moveWallEnd, removePart, roomLines,
   isStairSpotTaken, rotateStairs, stairsAt, wallLines,
 } from './edits.js';
+import { members, toggleMember, transform } from './transforms.js';
 import { spaces, inside } from './spaces.js';
 import { preferFlip } from './geometry.js';
 import { accessoryList, LIMITS, SIZES, distance, findOpeningSlot, onGrid, pointOnWall, unit, wallLength } from './house.js';
@@ -62,6 +63,7 @@ export function createTools({
 }) {
   // The pointer that is dragging, where it was pressed, its tool and what that tool remembers.
   let drag = null;
+  let clipboard = null;
   // The pen or mouse that is pressed, even after its drag was cancelled.
   let held = null;
 
@@ -207,6 +209,10 @@ export function createTools({
   const moves = {
     column: moveBox,
     balcony: moveBox,
+    group(part, by) {
+      const dx = onGrid(by.x), dz = onGrid(by.z);
+      return { key: [dx, dz].join(','), edit: () => transform(state.house, part, 'move', { dx, dz }) };
+    },
     room({ id }, by) {
       const dx = onGrid(by.x);
       const dz = onGrid(by.z);
@@ -289,6 +295,13 @@ export function createTools({
     press(event) {
       const point = pointOf(event);
       const picked = pickAt(event);
+      const clicked = picked?.kind === 'room' ? picked : pickWhole(state.house, state.floor, point, toleranceOf(event));
+      const toggle = state.multi || event.shiftKey;
+      const group = state.selection;
+      if (group?.kind === 'group' && clicked && members(group).some((p) => p.kind === clicked.kind && p.id === clicked.id)) {
+        return { from: point, part: group, grip: group, clicked: toggle ? toggleMember(group, clicked) : group };
+      }
+      if (toggle) return { clicked: toggleMember(group, clicked) };
       if (picked?.kind === 'room') return { from: point, part: picked, grip: picked, clicked: picked };
       const part = picked && pickWhole(state.house, state.floor, point, toleranceOf(event));
       if (picked?.kind !== 'end') return { from: point, part, grip: picked, clicked: part };
@@ -329,7 +342,7 @@ export function createTools({
       if (!drag.hasMoved) return { house: state.house, selection: drag.clicked };
       if (!drag.part) return { house: state.house };
       const { house, part, stairs } = moveDragged(event);
-      if (['room', 'column', 'balcony'].includes(drag.grip.kind) && house === state.house && drag.key !== '0,0') {
+      if (['room', 'column', 'balcony', 'group'].includes(drag.grip.kind) && house === state.house && drag.key !== '0,0') {
         onInvalid('Moving here would break a connection or lose a part. Try another spot.');
       }
       if (stairs && house === state.house && isStairSpotTaken(house, stairs)) onOverlap(stairs);
@@ -372,6 +385,34 @@ export function createTools({
       },
     };
   }
+  function pasteAt(event) {
+    const at = pointOf(event);
+    const wall = wallsNear(at, toleranceOf(event))[0];
+    const single = clipboard.part.kind === 'opening';
+    if (single && !wall) return null;
+    let part;
+    const house = transform(state.house, clipboard.part, 'paste', {
+      at, source: clipboard.house, floor: state.floor, wallId: single ? wall.wall.id : null,
+      onPlaced: (placed) => { part = placed; },
+    });
+    return house === state.house ? null : { house, part, cursor: 'copy' };
+  }
+  const placement = {
+    hover: (event) => pasteAt(event) ?? { cursor: 'not-allowed' },
+    press: () => ({}),
+    move: (event) => pasteAt(event) ?? { cursor: 'not-allowed' },
+    release(event) {
+      const result = pasteAt(event);
+      if (!result) {
+        onInvalid(clipboard.part.kind === 'opening' ? 'Pick a clear spot on a wall.' :
+          'Paste needs clear space. Check wall joins, openings and floor limits.');
+        return { house: state.house };
+      }
+      state.pasting = false;
+      showSelection();
+      return { house: result.house, selection: result.part };
+    },
+  };
   const tools = {
     column: accessoryTool('column', (event) => ({ house: addColumn(state.house, state.floor, pointOf(event)) })),
     balcony: accessoryTool('balcony', (event) => {
@@ -405,6 +446,7 @@ export function createTools({
     select: selectTool,
   };
 
+  const active = () => state.pasting ? placement : tools[state.tool];
   const isNear = (event, { x, y }) => Math.hypot(event.clientX - x, event.clientY - y) < reachOf(STILL, event);
   const isStill = (event) => isNear(event, drag);
 
@@ -423,7 +465,7 @@ export function createTools({
     }
     resting = null;
     const isHovering = event.pointerType !== 'touch' && event.buttons === 0 && view.lift === 0;
-    showPreview((isHovering && tools[state.tool]?.hover(event)) || null);
+    showPreview((isHovering && active()?.hover(event)) || null);
   }
 
   function select(part) {
@@ -435,6 +477,10 @@ export function createTools({
   function cancel() {
     const wasDragging = drag !== null;
     drag = null;
+    if (state.pasting) {
+      state.pasting = false;
+      showSelection();
+    }
     showPreview(null);
     if (wasDragging) onDragEnd();
     return wasDragging;
@@ -443,19 +489,58 @@ export function createTools({
   return {
     setTool(name) {
       cancel();
-      if (name !== state.tool) select(null);
+      const changed = name !== state.tool;
       state.tool = name;
+      if (changed) {
+        state.multi = false;
+        select(null);
+      }
       if (name in tools) view.animateLift(0);
     },
     cancel,
     get isDragging() { return drag !== null; },
-    clearSelection: () => select(null),
+    clearSelection() {
+      state.multi = false;
+      select(null);
+    },
+    resetClipboard() {
+      clipboard = null;
+      state.canPaste = false;
+    },
 
     // Changes the selection as one of its buttons says. Returns whether it could be used.
     act(name) {
       const part = state.selection;
-      if (!part || drag || view.lift > 0) return false;
-      commit(ACTIONS[name](state.house, part));
+      if (drag || view.lift > 0) return false;
+      if (name === 'paste') {
+        if (!clipboard || state.tool !== 'select') return false;
+        cancel();
+        state.pasting = true;
+        state.multi = false;
+        select(null);
+        return true;
+      }
+      if (name === 'cancel' && state.pasting) {
+        cancel();
+        return true;
+      }
+      if (name === 'multi') {
+        state.multi = !state.multi;
+        showSelection();
+        return true;
+      }
+      if (!part) return false;
+      if (name === 'copy') {
+        clipboard = { house: state.house, part };
+        state.canPaste = true;
+        showSelection();
+        return true;
+      }
+      const batch = name === 'mirror' || (name === 'rotate' && !['opening', 'stairs'].includes(part.kind)) ||
+        (name === 'delete' && ['room', 'group'].includes(part.kind));
+      const next = batch ? transform(state.house, part, name) : ACTIONS[name](state.house, part);
+      if (batch && next === state.house) onInvalid('No change. Check the selection, wall joins and opening positions.');
+      commit(next);
       return true;
     },
 
@@ -466,7 +551,7 @@ export function createTools({
       watchHeld(event);
       // A second finger means a pinch, and a pen takes over from a resting hand.
       if (drag) cancel();
-      const tool = tools[state.tool];
+      const tool = active();
       const isFirst = !isTouch || event.isPrimary;
       const isClick = isFirst && event.button === MAIN_BUTTON && view.lift > 0;
       pressedIn3D = isClick ? { x: event.clientX, y: event.clientY, pointerId: event.pointerId } : null;

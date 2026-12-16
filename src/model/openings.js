@@ -75,6 +75,7 @@ export function addOpeningParts(group, wall, opening, base, { wallTop, fillers, 
   const isDoor = opening.type === 'door';
   const part = isDoor ? buildDoor(depth) : buildWindow(depth);
   part.name = isDoor ? 'Door' : 'Window';
+  if (opening.mirrored) part.scale.z = -1;
   place(part, base, opening.flip ? Math.PI : 0);
 
   const { width, height, sill } = SIZES[opening.type];

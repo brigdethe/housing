@@ -2,6 +2,7 @@ import { Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { contents } from './transforms.js';
 import { spaceById } from './spaces.js';
 import { stairProfile } from './stairs.js';
 import { accessoryList, accessoryCorners, SIZES, doorLines, doorSwing, pointOnWall, stairFootprint, step, unit, wallLength } from './house.js';
@@ -63,7 +64,10 @@ export function labelPlace(from, to, half, label, canvas) {
 // What to mark for a part of a house: shapes of one `type`, with the middle and the angle of
 // each on the plan. A wall comes in the pieces between its openings, and they are marked too,
 // because they go wherever it goes.
-export function partShapes(house, { kind, id, floor }) {
+export function partShapes(house, { kind, id, floor, parts }) {
+  if (kind === 'group' || kind === 'room') {
+    return contents(house, { kind, id, floor, parts }).marks.flatMap((part) => partShapes(house, part));
+  }
   const HALF_WALL = (house.floors[floor].wallThickness ?? SIZES.wallThickness) / 2;
   const find = (parts) => parts.filter((part) => part.id === id);
   if (accessoryList[kind]) {
@@ -74,10 +78,6 @@ export function partShapes(house, { kind, id, floor }) {
   }
   if (kind === 'stairs') return find(house.stairs).map(stairShape);
   const { walls, openings } = house.floors[floor];
-  if (kind === 'room') {
-    return spaceById(house.floors[floor], id).wallIds.flatMap((wallId) =>
-      partShapes(house, { kind: 'wall', floor, id: wallId }));
-  }
   if (kind === 'opening') {
     return find(openings).map((opening) => openingShape({ ...opening, wall: walls.find((wall) => wall.id === opening.wallId) }));
   }
@@ -98,15 +98,16 @@ const placeOnWall = (wall, offset) => ({
   ...pointOnWall(wall, offset), angle: Math.atan2(wall.b.z - wall.a.z, wall.b.x - wall.a.x),
 });
 // A flipped door hinges at the other end and opens to the other side, which is half a turn.
-function openingShape({ type, wall, offset, flip }) {
+function openingShape({ type, wall, offset, flip, mirrored }) {
   const { x, z, angle } = placeOnWall(wall, offset);
-  return { type, x, z, angle: angle + (flip ? Math.PI : 0) };
+  return { type, x, z, angle: angle + (flip ? Math.PI : 0), ...(mirrored && { mirrored }) };
 }
 const stairShape = ({ x, z, turn }) => ({ type: 'stairs', x, z, angle: (turn * Math.PI) / 2 });
 
 // The space a part takes on the plan, as a thick line from one point to another. Null when
 // the part is gone.
-export function stripOf(house, { kind, id, floor }) {
+export function stripOf(house, { kind, id, floor, parts }) {
+  if (kind === 'group') return stripOf(house, parts[0]);
   const HALF_WALL = (house.floors[floor].wallThickness ?? SIZES.wallThickness) / 2;
   if (kind === 'room') {
     const [from, to] = spaceById(house.floors[floor], id).points;
@@ -189,6 +190,13 @@ export function barPlace({ from, to, half }, size, canvas, controls) {
     places.push(inside({ x: box.x + (box.width + size.width) / 2 + EDGE, y: 0 }));
     places.push(inside({ x: box.x - (box.width + size.width) / 2 - EDGE, y: 0 }));
   }
+  // On short phones, only the strip between the edit row and the slider may fit.
+  for (const box of controls) {
+    for (const side of [-1, 1]) {
+      const y = box.y + side * ((box.height + size.height) / 2 + EDGE);
+      for (const x of [canvas.width / 2, 0, canvas.width]) places.push(inside({ x, y }));
+    }
+  }
   const isFree = (place) => !overlaps(boxCorners(place, size), part, [...square, along, up]);
   const free = places.filter(isFree);
   const isClear = (place) => !controls.some((box) => overlaps(boxCorners(place, size), boxCorners(box, box), square));
@@ -266,7 +274,7 @@ function createMarks(group, templates, wallThickness) {
         if (!shape) return;
         mark.position.set(shape.x, 0, shape.z);
         mark.rotation.y = -shape.angle;
-        mark.scale.set(shape.length ?? 1, 1, type === 'wall' ? shape.depth ?? wallThickness : 1);
+        mark.scale.set(shape.length ?? 1, 1, type === 'wall' ? shape.depth ?? wallThickness : shape.mirrored ? -1 : 1);
       });
     }
   };

@@ -95,6 +95,7 @@ export function keepPart(before, after, part, ends) {
   const { kind, id, floor } = part;
   const find = (parts) => parts.find((other) => other.id === id);
   if (!after.floors[floor]) return null;
+  if (kind === 'group') return part.parts.every((item) => keepPart(before, after, item)) ? part : null;
   if (accessoryList[kind]) return find(after.floors[floor][accessoryList[kind]] ?? []) ? part : null;
   if (kind === 'room') return spaceById(after.floors[floor], id) ? part : null;
   if (kind === 'stairs') return find(after.stairs)?.floor === floor ? part : null;

@@ -82,7 +82,7 @@ appTest('Tab reaches the buttons of a selected part and a notice', { viewport: W
   await (await chooser).setFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{') });
   await button(page, 'Close message').waitFor();
   assert.deepEqual(await tabThrough(page),
-    [...TOOLS, 'Floor 1', '+ Add floor', 'File', 'Close message', ...LIFT, ...ZOOM, 'Flip', 'Delete']);
+    [...TOOLS, 'Floor 1', '+ Add floor', 'File', 'Close message', ...LIFT, ...ZOOM, 'Multi', 'Copy', 'Mirror', 'Flip', 'Delete']);
 });
 
 appTest('with a menu open, keys stay in it, each entry shows its ring, and Tab moves on', {

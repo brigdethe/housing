@@ -72,12 +72,12 @@ export const step = (p, direction, ahead, aside) => ({
 // Where a door turns, where it closes, and where its edge is when it stands open. It matches
 // the 3D door: the hinge is nearer the wall's start and the door opens towards (-dz, dx),
 // or the other end and the other side when flipped.
-export function doorSwing(wall, { offset, flip }) {
+export function doorSwing(wall, { offset, flip, mirrored }) {
   const along = unit(wall.a, wall.b);
   const { width } = SIZES.door;
   const way = flip ? -1 : 1;
   const hinge = pointOnWall(wall, offset - (way * width) / 2);
-  return { hinge, latch: pointOnWall(wall, offset + (way * width) / 2), open: step(hinge, along, 0, way * width) };
+  return { hinge, latch: pointOnWall(wall, offset + (way * width) / 2), open: step(hinge, along, 0, way * width * (mirrored ? -1 : 1)) };
 }
 
 const ARC_STEPS = 24;

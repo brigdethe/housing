@@ -113,7 +113,8 @@ function showSelection() {
   const opening = selection?.kind === 'opening' && house.floors[selection.floor].openings.find(({ id }) => id === selection.id);
   dimensions.update();
   const wall = selection?.kind === 'wall' && house.floors[selection.floor].walls.find(({ id }) => id === selection.id);
-  ui.showActions(selection?.kind === 'room' ? null : opening ? opening.type : selection?.kind ?? null, Boolean(wall?.bearing));
+  ui.showTransforms(state);
+  ui.showActions(['room', 'group'].includes(selection?.kind) ? null : opening ? opening.type : selection?.kind ?? null, Boolean(wall?.bearing));
   preview.showSelection(house, selection);
 }
 
@@ -163,7 +164,10 @@ function requestLift(lift, animate) {
 }
 
 function followLift(lift) {
-  if (lift > 0) tools.cancel();
+  if (lift > 0) {
+    tools.cancel();
+    if (state.selection?.kind === 'group' || state.multi) tools.clearSelection();
+  }
   const [wasLifted, wasFlat, isDown] = [isLifted, lastLift === 0, view.isLowering || lift < lastLift];
   isLifted = lift > 0 && !view.isLowering;
   lastLift = lift;
@@ -210,6 +214,7 @@ const hideHouseNotices = () => HOUSE_NOTICES.forEach(ui.messages.hide);
 // Starts afresh with a house: undo, the floor and the view all start over.
 function startWith(house, nextModel) {
   tools.cancel();
+  tools.resetClipboard();
   tools.clearSelection();
   hideHouseNotices();
   history.reset(house);
@@ -297,7 +302,7 @@ function appendFloor() {
   if (state.house !== next) return;
   view.setLift(0);
   drawFloor(next.floors.length - 1);
-  if (!['wall', 'room'].includes(state.tool)) chooseTool('wall');
+  if (!['wall', 'room'].includes(state.tool) && !(state.tool === 'select' && state.canPaste)) chooseTool('wall');
 }
 
 async function removeFloor() {
@@ -409,7 +414,7 @@ const FIELDS = 'input:not([type="range"]), textarea, select, [contenteditable]:n
 
 function pressKey(event) {
   if (isMenuOpen() || isAsking()) return;
-  if (event.target.closest?.(FIELDS)) return;
+  if (event.target.closest?.(FIELDS) || event.target.isContentEditable) return;
   if (event.key === 'Escape') {
     tools.cancel();
     support.reset();
@@ -420,6 +425,12 @@ function pressKey(event) {
   if (['Delete', 'Backspace'].includes(event.key) && !hasModifier && tools.act('delete')) event.preventDefault();
   if (event.altKey || !(event.ctrlKey || event.metaKey)) return;
   const key = event.key.toLowerCase();
+  if (!event.shiftKey && (key === 'c' || key === 'v')) {
+    if (tools.isDragging) return;
+    if (key === 'v' && state.canPaste && !view.lift && state.tool !== 'select') chooseTool('select');
+    if (tools.act(key === 'c' ? 'copy' : 'paste')) event.preventDefault();
+    return;
+  }
   const isRedo = (key === 'z' && event.shiftKey) || (key === 'y' && event.ctrlKey);
   if (key !== 'z' && !isRedo) return;
   event.preventDefault();

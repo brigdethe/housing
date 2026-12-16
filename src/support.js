@@ -119,6 +119,17 @@ export function balconyEdges(walls, item) {
   return { rails, hosts, attached: hosts.length > 0 };
 }
 
+// A host may span several wall pieces at a junction. A corner alone is not an attachment.
+export function attachedTo(walls, deck, selected) {
+  return balconyEdges(walls, deck).hosts.some(([a, b]) => selected.some((w) => {
+    const left = nearestOnLine(a, w.a, w.b).along;
+    const right = nearestOnLine(b, w.a, w.b).along;
+    const u = unit(w.a, w.b);
+    return Math.abs(left - right) > EPS && [left, right].every((t) =>
+      nearestOnLine(step(w.a, u, t, 0), a, b).gap < EPS);
+  }));
+}
+
 // Only the part of a floor supported all the way to ground can carry the next.
 // Once a valid outline is reached again, floors above can reuse their checks.
 export function checkSupport(house, previous = []) {

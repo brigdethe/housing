@@ -154,6 +154,12 @@ export function createUI(app, {
   }
   showLift(0);
 
+  const editRow = add(paper, 'div', 'edit-row');
+  const panel = addGroup(editRow, 'transforms', 'Selection tools');
+  const buttons = ['Multi', 'Copy', 'Paste', 'Mirror', 'Rotate', 'Delete', 'Cancel'].map((textContent) =>
+    addButton(panel, '', () => onAction(textContent.toLowerCase()), { textContent }));
+  const [multi, copy, paste, mirror, rotate, remove, cancel] = buttons;
+  multi.title = 'Tap parts to add or remove them';
   const bar = addGroup(paper, 'actions', 'Selected part');
   bar.hidden = true;
   const actions = Object.entries(ACTIONS).map(([name, label]) =>
@@ -169,10 +175,27 @@ export function createUI(app, {
     mount,
     overlay,
     bar,
-    controls: [lifting, zooming, messages.list],
+    editRow,
+    controls: [lifting, zooming, messages.list, panel],
+    showTransforms({ tool, selection, canPaste, pasting, multi: enabled, house }) {
+      const kind = selection?.kind;
+      const opening = kind === 'opening' && house.floors[selection.floor].openings.find((o) => o.id === selection.id);
+      panel.hidden = tool !== 'select';
+      paper.classList.toggle('pasting', Boolean(pasting));
+      cancel.hidden = !pasting;
+      multi.hidden = Boolean(pasting);
+      multi.setAttribute('aria-pressed', Boolean(enabled));
+      copy.hidden = !kind;
+      paste.hidden = !canPaste || Boolean(pasting);
+      mirror.hidden = !kind || opening?.type === 'window' || kind === 'column';
+      rotate.hidden = !kind || ['stairs', 'column', 'opening'].includes(kind);
+      remove.hidden = !['group', 'room'].includes(kind);
+      for (const button of buttons) if (button.hidden) handFocus(button, pasting ? cancel : currentTool);
+    },
     messages,
     showLift,
     showTool(name) {
+      panel.hidden = name !== 'select';
       for (const [tool, button] of tools) button.setAttribute('aria-pressed', tool === name);
       toolHint = TOOLS.find((tool) => tool.name === name).hint;
       showHint();

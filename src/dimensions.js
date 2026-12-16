@@ -42,7 +42,7 @@ function labelSpot(room, walls, flights) {
 export function createDimensions(ui, view, state, commit) {
   const button = document.createElement('button');
   button.className = 'dimension-button';
-  ui.mount.parentElement.append(button);
+  ui.editRow.prepend(button);
   ui.controls.push(button);
   const dialog = document.createElement('dialog');
   dialog.className = 'question sizes';

@@ -98,7 +98,10 @@ export function parseHouse(text) {
       check(OPENING_TYPES.includes(type) && typeof flip === 'boolean');
       check(typeof offset === 'number' && Number.isFinite(offset));
       check(typeof wallId === 'string' && wallsById.has(wallId));
-      return { id: readId(field(opening, 'id')), wallId, type, offset: offset + 0, flip };
+      const mirrored = version === 2 ? field(opening, 'mirrored') : undefined;
+      check(mirrored === undefined || (type === 'door' && typeof mirrored === 'boolean'));
+      return { id: readId(field(opening, 'id')), wallId, type, offset: offset + 0, flip,
+        ...(mirrored !== undefined && { mirrored }) };
     });
     checkOpeningPlaces(wallsById, openings);
     const floor = { walls, openings };

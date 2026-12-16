@@ -1,4 +1,5 @@
 import { accessoryList, FLOOR_LIMITS, validSize, SIZES, LIMITS, distance, findOpeningSlot, onGrid, pointOnWall, wallLength } from './house.js';
+import { attachedTo } from './support.js';
 import { inside, reconcileNames, spaceById, spaces } from './spaces.js';
 import { findOutlines } from './rooms.js';
 import { connectFloor, isSamePlace, isSamePoint, isStraight, nearestOnLine, runsBackwards, seatInTurn } from './walls.js';
@@ -38,7 +39,7 @@ const isInReach = ({ x, z }) => Math.abs(x) <= LIMITS.reach && Math.abs(z) <= LI
 const isFull = ({ walls, openings }) => walls.length > LIMITS.walls || openings.length > LIMITS.openings;
 
 // Puts changed walls and openings on a floor and tidies it.
-function changeFloor(house, floor, changes, nextId = house.nextId) {
+export function changeFloor(house, floor, changes, nextId = house.nextId) {
   const before = house.floors[floor];
   const after = { ...before, ...changes };
   // Checked first because connecting never moves a wall further out, and might never finish
@@ -409,6 +410,11 @@ export function moveRoom(house, floor, id, dx, dz) {
   const columns = house.floors[floor].columns?.map((p) => inside(room, p) ? shift(p) : p);
   if (columns?.some((p) => !isInReach(p))) return house;
   const moved = columns ? setAccessories(next, floor, 'columns', columns) : next;
-  const result = { ...moved, stairs };
+  const data = house.floors[floor];
+  const boundary = data.walls.filter((wall) => room.wallIds.includes(wall.id));
+  const decks = data.balconies?.map((deck) => attachedTo(data.walls, deck, boundary)
+    ? { ...deck, a: shift(deck.a), b: shift(deck.b) } : deck);
+  if (decks?.some((d) => !isInReach(d.a) || !isInReach(d.b))) return house;
+  const result = { ...(decks ? setAccessories(moved, floor, 'balconies', decks) : moved), stairs };
   return stairs.some((s) => !isInReach(s) || isStairSpotTaken(result, s)) ? house : result;
 }

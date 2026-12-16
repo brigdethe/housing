@@ -824,11 +824,40 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
   display: none;
 }
 
-.dimension-button {
+.edit-row {
   position: absolute;
-  top: 9px;
-  left: var(--edge);
+  inset: 6px var(--edge) auto;
+  display: flex;
+  align-items: center;
+  flex-flow: row-reverse wrap;
+  gap: 4px;
+  pointer-events: none;
   z-index: 3;
+}
+.edit-row > * { pointer-events: auto; }
+.edit-row .dimension-button { order: 1; margin-right: auto; }
+.transforms {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 500;
+}
+.transforms button { padding: 0 6px; }
+.transforms [aria-pressed=true] { background: var(--selection); }
+.pasting .transforms::before { content: 'Tap to place'; padding: 0 8px; color: var(--muted); }
+.is-lifted .transforms, .is-drawing .transforms, .pasting .start { display: none; }
+.paper:has(.transforms:not([hidden])) .notices:has(.notice) { margin-top: 54px; }
+@media (max-width: 380px) {
+  .transforms { font-size: 12px; }
+  .transforms button { padding: 0 3px; }
+}
+
+.dimension-button {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 0 14px;
