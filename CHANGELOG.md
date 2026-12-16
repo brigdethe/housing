@@ -4,6 +4,17 @@
 
 These milestones follow repository history, newest first. They describe changes to the editor and do not imply a public deployment.
 
+## Wall cutouts
+
+- Added arches, circles and rectangles cut through walls. Place, drag and resize them in 3D, or type exact sizes.
+- Plan shows the gaps, and Walk goes through holes that a person fits.
+
+## Wall heights
+
+- Added wall heights, pulled directly in 3D for one wall or a whole room, with quick choices, exact numbers, arrow keys and touch.
+- Plan draws walls below the ceiling lighter and shows heights that differ from it.
+- Unfinished stairs no longer keep 3D closed. A notice says what the landing needs.
+
 ## Compact editor and mobile controls
 
 - Added a folding tool palette, selection highlights and actions for the selected part. Select a wall or room to edit its measurements.

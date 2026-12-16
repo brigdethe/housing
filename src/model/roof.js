@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh } from 'three';
 import { accessoryCorners, SIZES, elevations, step, unit } from '../house.js';
+import { ceilingOf, wallHeights } from '../heights.js';
 import { contains, findOutlines } from '../rooms.js';
 import { outlined, white } from './ink.js';
 import { combine, cutHoles, edgesOf, fromRings, planLines, raise, strip, toRings } from './shapes.js';
@@ -200,7 +201,13 @@ function addFlat(group, area, base, drawn, posts) {
   group.add(planLines(area, base + ROOF, base, { drawn, posts }));
 }
 
-const wallEdges = ({ walls, wallThickness }) => edgesOf(joinWalls({ walls, wallThickness, openings: [] }).whole);
+// Where walls that reach the roof already draw a line under it.
+function wallEdges(house, level) {
+  const { walls, wallThickness, ...data } = house.floors[level];
+  const heights = wallHeights(house)[level];
+  const full = walls.filter(({ id }) => heights.get(id) >= ceilingOf(data));
+  return edgesOf(joinWalls({ walls: full, wallThickness, openings: [] }).whole);
+}
 
 // The level and exposed boundary identify a section across reordering and
 // interior edits. Polygon clipping emits closed rings in consistent order.
@@ -313,7 +320,7 @@ export function buildRoof(house) {
     if (style === 'none') continue;
     const start = group.children.length;
     if (style === 'flat') {
-      if (!lines.has(level)) lines.set(level, [...wallEdges(house.floors[level]), ...upper]);
+      if (!lines.has(level)) lines.set(level, [...wallEdges(house, level), ...upper]);
       addFlat(group, [polygon], base, lines.get(level), upper.map(([corner]) => corner));
     } else {
       let overhang = OVERHANG;

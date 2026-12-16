@@ -14,7 +14,7 @@ const natural = {
 
 function role(mesh) {
   if (mesh.material === glass) return 'glass';
-  if (mesh.userData.wallId || ['Walls', 'Cutaway', 'Gable wall'].includes(mesh.name)) return 'wall';
+  if (mesh.userData.wallId || mesh.parent.name === 'Cutout' || ['Walls', 'Cutaway', 'Gable wall'].includes(mesh.name)) return 'wall';
   return mesh.parent.name === 'Roof' ? 'roof' : 'trim';
 }
 

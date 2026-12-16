@@ -37,6 +37,8 @@ There is no two-floor cap. File size, geometry limits and the browser's resource
 | Change a door swing | **Select → Flip** | Keep the swing clear. **Mirror** changes handedness. |
 | Transform several items | **Multi** or Shift-click | Move, rotate, mirror, delete, copy or paste the group. |
 | Change a storey | Floor menu → **Floor settings** | Set ceiling height and wall thickness for the selected floor. |
+| Change a wall's height | 3D → tap a wall, or a floor for the whole room | Pull the handle, or choose **Low**, **Half**, **Full** or a number. The panel says why a wall stops. |
+| Cut a hole in a wall | 3D → tap a wall → **Cut out** | Choose **Arch**, **Circle** or **Rectangle**. Drag to move, pull the dots to resize, or type sizes. Tap a hole to change or delete it. |
 | Extend an upper outline | **Load-bearing**, **Column**, **Balcony** | Follow the [projection rules](../README.md#support-an-overhang-or-balcony). A balcony supplies no support to the floor above. |
 | Inspect a flight | **Select → Stair details** | Check rise, step count and headroom. Select on the starting floor. |
 
@@ -48,7 +50,7 @@ Use the floor menu to isolate a level. Tap **3D** for model tools. **Materials**
 | --- | --- | --- |
 | **Cutaway** | Hides the roof and near walls as the camera turns. | No |
 | **Explode** | Separates levels. Adjust **Floor separation** and combine with Cutaway. Isolating one level collapses the stack. | No |
-| **Walk** | Enters at eye height. Move through doorways and approach stairs from either end. Exit to restore orbit. | No |
+| **Walk** | Enters at eye height. Move through doorways and open arches, and approach stairs from either end. Exit to restore orbit. | No |
 | **Sunlight** | Changes lighting and shadows. Adjust direction and elevation. | No |
 | **Materials** | Choose wall, roof and trim finishes and tint each swatch. Trim includes stairs, slabs, frames and doors. | Yes |
 | **Roof** | Select a highlighted footprint. Choose Off, Flat or a compatible slope and edit its pitch. | Yes |

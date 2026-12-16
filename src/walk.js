@@ -1,5 +1,6 @@
 import clipping from 'polygon-clipping';
-import { SIZES, UPHILL, elevations, pointOnWall, step, unit } from './house.js';
+import { walkingWidth } from './cutouts.js';
+import { SIZES, UPHILL, elevations, isCutout, pointOnWall, step, unit } from './house.js';
 import { joinWalls, outerArea } from './model/wall-plan.js';
 import { toRings } from './model/shapes.js';
 import { balconyEdges } from './support.js';
@@ -45,7 +46,10 @@ function area(polygons) {
 function level(data) {
   const { walls, openings, balconies = [], columns = [], wallThickness = SIZES.wallThickness } = data;
   const doors = openings.filter((o) => o.type === 'door');
-  const solids = [...joinWalls({ ...data, openings: doors }).cut];
+  // Holes a person fits through, as wide as they are at that person's head.
+  const passages = openings.filter(isCutout).map((o) => ({ ...o, width: walkingWidth(o, height) }))
+    .filter(({ width }) => width > 2 * radius);
+  const solids = [...joinWalls({ ...data, openings: [...doors, ...passages] }).cut];
   const decks = outerArea(walls, wallThickness);
   const targets = [];
   function box(a, b, pad) {
@@ -61,6 +65,7 @@ function level(data) {
         { x: Math.max(p.x, q.x), z: Math.max(p.z, q.z) }, SIZES.rail / 2);
     }
   }
+  for (const { wallId, offset } of passages) targets.push(pointOnWall(walls.find((w) => w.id === wallId), offset));
   for (const door of doors) {
     const wall = walls.find((w) => w.id === door.wallId);
     const center = pointOnWall(wall, door.offset);

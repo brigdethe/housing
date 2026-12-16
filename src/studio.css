@@ -1316,3 +1316,235 @@ button[aria-expanded='true'] .i-down {
     bottom: calc(var(--base) + 56px);
   }
 }
+
+/* Changing wall heights in 3D: the handle on the wall and the panel with exact numbers. */
+.pull {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pull-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 11px 0 7px;
+  border-radius: 17px;
+  background: var(--blue);
+  color: #fff;
+  font: 500 13px var(--sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px #00255040;
+  cursor: ns-resize;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* A finger may land a little beside it. */
+.pull-handle::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+.pull-handle svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pull-handle:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+.pull.is-held .pull-handle {
+  background: #a3410b;
+}
+.pull-panel {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: calc(var(--base) + var(--dock) + 8px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 4px;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--edge));
+  height: auto;
+  padding: 3px 4px 3px 12px;
+  border-radius: 20px;
+  font: 13px var(--sans);
+}
+.pull-panel[hidden],
+.pull[hidden] {
+  display: none;
+}
+.pull-title {
+  color: var(--muted);
+}
+.pull-entry {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 4px;
+}
+.pull-entry input {
+  width: 52px;
+  height: var(--target);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0 6px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  appearance: textfield;
+}
+.pull-entry input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.pull-choice {
+  min-width: 42px;
+  height: var(--target);
+  padding: 0 9px;
+  border: 0;
+  border-radius: 15px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pull-choice[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--selection);
+}
+.pull-reason {
+  flex: 0 0 calc(100% - 16px);
+  contain: inline-size;
+  margin: 0 8px 4px;
+  color: #a3410b;
+  text-align: center;
+}
+.pull-reason:empty {
+  display: none;
+}
+.paper:has(.walk:not([hidden])) :is(.pull, .pull-panel) {
+  display: none;
+}
+.is-lifted .wall-height,
+.is-drawing .wall-height {
+  display: none;
+}
+.wall-height {
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: nowrap;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--muted);
+  font: 11px/16px var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 650px), (pointer: coarse) {
+  /* iOS zooms in on smaller text fields. */
+  .pull-entry input {
+    font-size: 16px;
+  }
+}
+
+/* Holes in walls: the hole is dragged by its body and resized by the dots. */
+.cut-body {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  color: var(--blue);
+  cursor: move;
+  pointer-events: auto;
+  touch-action: none;
+  border-radius: 10px;
+}
+.cut-body:focus-visible {
+  outline: 2px solid var(--blue);
+}
+.cut-body svg,
+.cut-shape svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.cut-body svg {
+  padding: 3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+}
+.cut-dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  border: 3px solid var(--blue);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px #00255040;
+  pointer-events: auto;
+  touch-action: none;
+}
+.cut-dot::before {
+  content: '';
+  position: absolute;
+  inset: -11px;
+}
+.cut-dot.across {
+  cursor: ew-resize;
+}
+.cut-dot.upright {
+  cursor: ns-resize;
+}
+.cut-dot[hidden] {
+  display: none;
+}
+.cut-row {
+  display: flex;
+  flex: 0 0 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 4px;
+}
+.cut-row[hidden],
+.cut-row [hidden] {
+  display: none;
+}
+.cut-panel {
+  flex-direction: column;
+  padding: 3px 6px 5px;
+}
+.cut-panel .cut-row {
+  flex: none;
+}
+.cut-shape {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}

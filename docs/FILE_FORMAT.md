@@ -41,7 +41,9 @@ Save the JSON below as `room.house.json`. In a fresh browser profile, choose **F
 | `materials` | Optional `wall`, `roof` and `trim` entries. Each has a `finish` from [materials.js](../src/materials.js) and a six-digit hexadecimal `color` such as `#35536a`. |
 | `roofSections` | Optional overrides with a unique current section `key` and `style`. Sloped sections require integer `pitch` from 1 to 12 inches per foot. Omit pitch for flat or off. Generate keys with [roofSections](../src/model/roof.js). |
 
-A wall connects points `a` and `b` and can have a Boolean `bearing` flag. An opening references a wall on its own floor. Its `offset` measures the distance to its centre from endpoint `a` in feet. Each opening requires `flip`. A door may also carry `mirrored`.
+A wall connects points `a` and `b` and can have a Boolean `bearing` flag. Its optional `height`, from 1 to 16 ft, is the height someone chose. Without it the wall is as high as the ceiling. What shows can differ, because [heights.js](../src/heights.js) keeps walls under a floor or roof full and leaves room for openings. An opening references a wall on its own floor. Its `offset` measures the distance to its centre from endpoint `a` in feet. Each opening requires `flip`. A door may also carry `mirrored`.
+
+The opening types `arch`, `circle` and `rectangle` are holes. Each requires its own `width`, `height` and `sill`, the distance from the floor, in feet. Both sizes are at least 1 ft, a circle's are equal, and the top stays 0.5 ft below the ceiling. Doors and windows have fixed sizes and store none.
 
 Optional floor values include `wallThickness`, `wallHeight`, `columns`, `balconies` and `roomNames`. A column stores a point and an ID. A balcony stores ordered opposite corners and an ID. Room labels reference boundary `wallIds` and contain a trimmed `name` of 1–60 characters.
 
@@ -52,5 +54,5 @@ The file omits history, clipboard, selection, active floor, camera, Cutaway, Exp
 - [Files](../src/files.js) rejects uploads larger than 5 MiB. [Storage](../src/storage.js) checks text length, known fields and the encoded size of the normalized result.
 - Coordinates must be finite and within ±1,000 ft. Entity IDs must be unique throughout the house and contain 1–40 characters. See [house limits](../src/house.js) for per-floor and stair caps.
 - Version 1 expects two floors. Loading upgrades flights to start on floor index 0. New saves use version 2. Older readers can discard fields added later, so keep the original copy.
-- A parseable house can still have an unsupported room or incomplete landing. The editor can open it for [repair in Flat](TROUBLESHOOTING.md#3d-will-not-open).
+- A parseable house can still have an unsupported room, which the editor opens for [repair in Flat](TROUBLESHOOTING.md#3d-will-not-open), or an incomplete landing, which only shows a notice.
 - `serializeHouse` writes JSON. `parseHouse` validates it and throws `HouseFileError` on refusal. When extending the format, cover malformed input, old saves and a round trip in [storage tests](../tests/storage.test.js).

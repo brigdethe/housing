@@ -21,7 +21,8 @@ const TOOLS = [
 ];
 // The buttons beside a selected part, by what it is. Their names are ones createTools acts on.
 const ACTIONS = { bearing: 'Load-bearing', flip: 'Flip', rotate: 'Rotate', delete: 'Delete' };
-const PART_ACTIONS = { wall: ['bearing', 'delete'], column: ['delete'], balcony: ['delete'], door: ['flip', 'delete'], window: ['delete'], stairs: ['rotate', 'delete'] };
+const PART_ACTIONS = { wall: ['bearing', 'delete'], column: ['delete'], balcony: ['delete'], door: ['flip', 'delete'], window: ['delete'],
+  arch: ['delete'], circle: ['delete'], rectangle: ['delete'], stairs: ['rotate', 'delete'] };
 const NOTHING_IN_3D = 'Nothing to show in 3D yet. Choose Plan to draw.';
 const ROOFS = [
   { name: 'none', label: 'Off' }, { name: 'flat', label: 'Flat' }, { name: 'gable', label: 'Gable' }, { name: 'hip', label: 'Hip' },
@@ -187,6 +188,7 @@ export function createUI(app, {
       lifting, flat, solid, track, panel, multi, actions, captions: TOOLS,
     },
     mount,
+    paper,
     overlay,
     bar,
     editRow,
@@ -201,7 +203,7 @@ export function createUI(app, {
       multi.setAttribute('aria-pressed', Boolean(enabled));
       copy.hidden = !kind;
       paste.hidden = !canPaste || Boolean(pasting);
-      mirror.hidden = !kind || opening?.type === 'window' || kind === 'column';
+      mirror.hidden = !kind || (opening && opening.type !== 'door') || kind === 'column';
       rotate.hidden = !kind || ['stairs', 'column', 'opening'].includes(kind);
       remove.hidden = !['group', 'room'].includes(kind);
       for (const button of buttons) if (button.hidden) handFocus(button, pasting ? cancel : currentTool);

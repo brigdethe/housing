@@ -8,7 +8,7 @@ import { toRings } from './model/shapes.js';
 import { centreOf, contents, members, toggleMember, transform } from './transforms.js';
 import { spaces, inside } from './spaces.js';
 import { preferFlip } from './geometry.js';
-import { accessoryCorners, stairFootprint, accessoryList, LIMITS, SIZES, distance, findOpeningSlot, onGrid, pointOnWall, unit, wallLength } from './house.js';
+import { accessoryCorners, stairFootprint, accessoryList, LIMITS, SIZES, distance, findOpeningSlot, onGrid, pointOnWall, sizeOf, unit, wallLength } from './house.js';
 import { keepPart, pickPart, pickWhole } from './pick.js';
 import { looseEndsBeside, snapPoint, snapRoom } from './snap.js';
 import { isSamePoint, nearestOnLine } from './walls.js';
@@ -299,9 +299,9 @@ export function createTools({
       const near = wallsNear(pointOf(event), toleranceOf(event));
       const ownGap = near.find(({ wall }) => wall === own)?.gap ?? Infinity;
       const other = near.find(({ wall, gap, along: there }) => gap < ownGap - EPS
-        && findOpeningSlot(data, wall.id, opening.type, onGrid(there), id) !== null);
+        && findOpeningSlot(data, wall.id, opening, onGrid(there), id) !== null);
       // Counted from where it is, so an opening that is off the grid doesn't jump.
-      const offset = slotAt(event, other?.wall ?? own, other?.along ?? along, opening.type, id,
+      const offset = slotAt(event, other?.wall ?? own, other?.along ?? along, opening, id,
         other ? onGrid(other.along) : opening.offset + onGrid(along - opening.offset));
       const wallId = (other?.wall ?? own).id;
       return { key: `${wallId},${offset}`, edit: () => moveOpening(state.house, state.floor, id, wallId, offset) };
@@ -349,7 +349,7 @@ export function createTools({
     const data = house.floors[part.floor];
     for (const opening of group.loose) {
       const host = data.walls.find((wall) => wall.id === opening.wallId);
-      const half = SIZES[opening.type].width / 2;
+      const half = sizeOf(opening).width / 2;
       lines.push([-half, half].map((offset) => shift(pointOnWall(host, opening.offset + offset))));
     }
     const shapes = [...group.columns.map((p) => accessoryCorners('column', p)),
@@ -703,7 +703,7 @@ export function createTools({
 
     pointerUp(event) {
       letGo(event);
-      if (event.pointerId === pressedIn3D?.pointerId && isNear(event, pressedIn3D)) onClickIn3D();
+      if (event.pointerId === pressedIn3D?.pointerId && isNear(event, pressedIn3D)) onClickIn3D(event);
       pressedIn3D = null;
       if (event.pointerId !== drag?.pointerId) return;
       drag.hasMoved ||= !isStill(event);

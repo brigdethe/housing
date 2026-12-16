@@ -1,4 +1,4 @@
-import { collisions, incomplete, newCollision, overlap } from './geometry.js';
+import { collisions, incomplete, newCollision, overlap, unfinishedStairs } from './geometry.js';
 import { stairFootprint } from './house.js';
 import { toRings } from './model/shapes.js';
 import { checkSupport, newProblem, previewSupport } from './support.js';
@@ -28,6 +28,9 @@ export function createSupportFeedback(view, ui, state) {
   let levels = [];
   let conflicts = [];
   let unfinished;
+  // Stairs without a landing. They don't keep the house out of 3D.
+  let stairs;
+  let saidIn3D = false;
   let requested = false;
   let rejected;
   let dragging = false;
@@ -51,9 +54,10 @@ export function createSupportFeedback(view, ui, state) {
   }
 
   const first = () => levels.find((level) => level.invalid) ?? conflicts[0] ?? unfinished;
+  const isDue = (issue) => issue && (requested || (issue !== unfinished && issue !== stairs));
   const current = () => {
-    const issue = first();
-    return issue?.floor === state.floor && (requested || issue !== unfinished) ? issue : levels[state.floor];
+    const issue = first() ?? stairs;
+    return issue?.floor === state.floor && isDue(issue) ? issue : levels[state.floor];
   };
 
   function block(problem, message = problem.message) {
@@ -68,9 +72,17 @@ export function createSupportFeedback(view, ui, state) {
     rejected = null;
     dragging = false;
     const here = levels[state.floor];
+    const issue = first() ?? stairs;
+    if (!view.lift) saidIn3D = false;
+    else if (issue && issue === stairs) {
+      // Once per visit, so that a closed notice stays closed. Plan then marks the place.
+      paint();
+      if (!saidIn3D) ui.messages.show('support', issue.message);
+      saidIn3D = requested = true;
+      return;
+    }
     paint(current());
-    const issue = first();
-    if (issue?.message && (requested || issue !== unfinished)) ui.messages.show('support', issue.message);
+    if (issue?.message && isDue(issue)) ui.messages.show('support', issue.message);
     else if (issue?.invalid) ui.messages.show('support', reason(issue) + ' Restore support before using 3D.');
     else if (here?.below && !here.below.length && !view.lift) ui.messages.show('support', reason(here));
     else ui.messages.hide('support');
@@ -100,6 +112,7 @@ export function createSupportFeedback(view, ui, state) {
       conflicts = collisions(state.house);
       levels = checkSupport(state.house, levels);
       unfinished = incomplete(levels);
+      stairs = unfinishedStairs(levels);
       requested = false;
       reset();
     },

@@ -1,4 +1,4 @@
-import { SIZES, distance, findOpeningSlot, pointOnWall, wallLength } from './house.js';
+import { SIZES, distance, findOpeningSlot, pointOnWall, sizeOf, wallLength } from './house.js';
 
 // Points this close, in feet, count as the same point.
 const JOIN = 0.01;
@@ -72,6 +72,7 @@ function joinEnds(walls) {
       id: wall.id,
       cutFrom: wall.id,
       bearing: Boolean(wall.bearing),
+      height: wall.height,
       sources: [wall.id],
       a: sharedPoint(points, roundPoint(wall.a)),
       b: sharedPoint(points, roundPoint(wall.b)),
@@ -157,6 +158,9 @@ function removeShort(pieces) {
     .filter((piece) => piece.a !== piece.b);
 }
 
+// Pieces that can be one wall: nothing about them differs.
+const isAlike = (p, q) => p.bearing === q.bearing && p.height === q.height;
+
 // Joins the first two pieces that carry on in a straight line with nothing else
 // meeting them. Returns null when there are none.
 function mergeStraight(pieces) {
@@ -167,7 +171,7 @@ function mergeStraight(pieces) {
   for (const [point, group] of meeting) {
     if (group.length !== 2) continue;
     const [p, q] = group;
-    if (p.bearing !== q.bearing || !isStraight(point, otherEnd(p, point), otherEnd(q, point))) continue;
+    if (!isAlike(p, q) || !isStraight(point, otherEnd(p, point), otherEnd(q, point))) continue;
     const kept = lowerId(p, q);
     const gone = kept === p ? q : p;
     const merged = { ...moveEnd(kept, point, otherEnd(gone, point)), sources: combineSources(p, q) };
@@ -204,6 +208,7 @@ export function isConnected(walls) {
     const [a, b] = [shared(wall.a), shared(wall.b)];
     const piece = {
       bearing: Boolean(wall.bearing),
+      height: wall.height,
       a,
       b,
       left: Math.min(a.x, b.x) - JOIN - EPS,
@@ -226,7 +231,7 @@ export function isConnected(walls) {
     // Two walls in a straight line would have been merged.
     if (point.meeting.length === 2) {
       const [p, q] = point.meeting;
-      if (p.bearing === q.bearing && isStraight(point, otherEnd(p, point), otherEnd(q, point))) return false;
+      if (isAlike(p, q) && isStraight(point, otherEnd(p, point), otherEnd(q, point))) return false;
     }
   }
   for (let i = 0; i < pieces.length; i += 1) {
@@ -284,10 +289,10 @@ function seatOpenings(floorData, walls, sources) {
     if (!oldWall) return null;
     const centre = pointOnWall(oldWall, opening.offset);
     for (const { wall, along } of homesFor(opening.wallId, centre, walls, sources)) {
-      const slot = findOpeningSlot({ walls, openings: seated }, wall.id, opening.type, along);
+      const slot = findOpeningSlot({ walls, openings: seated }, wall.id, opening, along);
       if (slot === null || (mustStay && !isSamePlace(slot, along))) continue;
       // Rounding up must not push the opening past the end of the wall.
-      const last = wallLength(wall) - SIZES.openingMargin - SIZES[opening.type].width / 2;
+      const last = wallLength(wall) - SIZES.openingMargin - sizeOf(opening).width / 2;
       const offset = Math.min(round(slot), Math.floor((last + EPS) * DIGITS) / DIGITS);
       // On a reversed wall, flipping keeps the swing on the same side of the plan.
       const flip = runsBackwards(oldWall, wall) ? !opening.flip : opening.flip;
@@ -301,8 +306,8 @@ function seatOpenings(floorData, walls, sources) {
 // meet, merges what is left over and moves the openings to match.
 export function connectFloor(floorData, nextId) {
   const pieces = settle(floorData.walls);
-  const walls = pieces.map(({ id, a, b, bearing }) => ({
-    id: id ?? `w${nextId++}`, a: { ...a }, b: { ...b }, ...(bearing && { bearing }),
+  const walls = pieces.map(({ id, a, b, bearing, height }) => ({
+    id: id ?? `w${nextId++}`, a: { ...a }, b: { ...b }, ...(bearing && { bearing }), ...(height !== undefined && { height }),
   }));
   const openings = seatOpenings(floorData, walls, pieces.map((piece) => piece.sources));
   return { floor: { ...floorData, walls, openings }, nextId };

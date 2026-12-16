@@ -1,4 +1,4 @@
-import { SIZES, pointOnWall, step, unit, wallLength } from '../house.js';
+import { SIZES, pointOnWall, sizeOf, step, unit, wallLength } from '../house.js';
 import { findOutlines } from '../rooms.js';
 import { isStraight } from '../walls.js';
 import { combine, strip, toRings } from './shapes.js';
@@ -94,7 +94,7 @@ export function outerArea(walls, thickness = SIZES.wallThickness) {
 }
 
 const reach = (opening) => {
-  const half = SIZES[opening.type].width / 2;
+  const half = sizeOf(opening).width / 2;
   return [opening.offset - half, opening.offset + half];
 };
 

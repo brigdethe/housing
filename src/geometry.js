@@ -152,6 +152,13 @@ export function incomplete(levels) {
     if (lines.length) return {
       floor, lines, message: 'Floor ' + (floor + 1) + ' needs a slab. Close the walls around the red lines before using 3D.',
     };
+  }
+}
+
+// Stairs that lead nowhere yet. 3D still shows them, with a notice.
+export function unfinishedStairs(levels) {
+  for (const level of levels.slice(1)) {
+    const { floor, walls, shape } = level;
     const incoming = levels[floor - 1].stairs;
     for (const s of incoming) {
       const stepOff = landing(s);
@@ -166,7 +173,7 @@ export function incomplete(levels) {
       ];
       if (areas.length) return {
         floor, areas: [...areas, stepOff], message: 'Stairs need a landing on Floor ' + (floor + 1) +
-          '. Close walls around the stairs and leave 1 ft clear at the highlighted end before using 3D.',
+          '. Open that floor in Plan and close walls around them, with 1 ft clear at the top.',
       };
     }
   }

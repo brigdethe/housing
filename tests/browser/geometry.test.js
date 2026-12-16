@@ -33,7 +33,7 @@ appTest('an upper wall can be sketched but the lift slider waits for a slab', {
   assert.equal(await getLift(page), 1);
 });
 
-appTest('touch refuses duplicate and overlapping stairs, then guides landing repair with the roof retained', {
+appTest('touch refuses duplicate and overlapping stairs, then 3D shows the unfinished flight until it has a landing', {
   house: setRoof(stairs, 'gable'), touch: true, reducedMotion: true,
 }, async (page) => {
   await button(page, 'Stairs').tap();
@@ -46,14 +46,45 @@ appTest('touch refuses duplicate and overlapping stairs, then guides landing rep
     assert.equal(await button(page, 'Undo').isEnabled(), false);
   }
   await button(page, '3D').tap();
-  assert.equal(await getLift(page), 0);
+  assert.equal(await getLift(page), 1);
+  assert.match(await page.getByRole('status').textContent(), /landing on Floor 2/);
+  assert.equal(await page.locator('.unsupported path').getAttribute('d'), null, 'no flat marks over the model');
+  await button(page, 'Plan').tap();
+  await page.evaluate(() => window.houseBuilder.setFloor(1));
   await marked(page, /landing on Floor 2/);
   await button(page, 'Copy outside walls').tap();
   await button(page, '3D').tap();
   assert.equal(await getLift(page), 1);
+  assert.doesNotMatch(await page.getByRole('status').textContent(), /landing/);
   assert.equal((await getHouse(page)).roof, 'gable');
   await choose(page, 'Undo');
-  assert.equal(await getLift(page), 0);
+  assert.equal(await getLift(page), 1);
+});
+
+appTest('closing the landing notice keeps it closed while the house changes in 3D', {
+  house: stairs, reducedMotion: true,
+}, async (page) => {
+  await choose(page, '3D');
+  assert.equal(await getLift(page), 1);
+  const status = page.getByRole('status');
+  await page.locator('.notice', { hasText: 'landing' }).getByRole('button', { name: 'Close message' }).click();
+  await page.evaluate((house) => window.houseBuilder.commit(house), setRoof(stairs, 'flat'));
+  assert.equal(await getLift(page), 1);
+  assert.doesNotMatch(await status.textContent(), /landing/);
+});
+
+appTest('Walk climbs unfinished stairs and stops at the top', { house: stairs, reducedMotion: true }, async (page) => {
+  await choose(page, 'Walk');
+  await page.waitForFunction(() => window.houseBuilder.view.walk);
+  const start = await page.evaluate(() => window.houseBuilder.view.walk);
+  assert.equal(start.floor, 0);
+  await page.keyboard.down('w');
+  await page.waitForFunction((y) => window.houseBuilder.view.walk.y > y + 8, start.y);
+  await page.waitForTimeout(1000);
+  await page.keyboard.up('w');
+  const top = await page.evaluate(() => window.houseBuilder.view.walk);
+  assert.equal(top.floor, 0);
+  assert.notEqual(top.flight, null, 'still on the stairs');
 });
 
 appTest('dragging stairs onto an identical flight marks the destination and keeps the saved house', {

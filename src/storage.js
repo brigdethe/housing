@@ -1,6 +1,6 @@
 import { validMaterial } from './materials.js';
 import { roofSections, validRoofChoice } from './model/roof.js';
-import { FLOOR_LIMITS, validSize, LIMITS, findOpeningSlot } from './house.js';
+import { FLOOR_LIMITS, LINTEL, SIZES, SMALLEST_CUTOUT, WALL_HEIGHTS, isCutout, validSize, LIMITS, findOpeningSlot } from './house.js';
 import { roomKey, spaces } from './spaces.js';
 import { isConnected } from './walls.js';
 
@@ -16,6 +16,8 @@ const MAX_ID_LENGTH = 40;
 const SLOT_TOLERANCE = 1e-6;
 const ROOFS = ['none', 'flat', 'gable', 'hip'];
 const OPENING_TYPES = ['door', 'window'];
+// Sizes are added and halved, so a hole may be off by a rounding.
+const SIZE_SLACK = 1e-6;
 
 export class HouseFileError extends Error {
   constructor() {
@@ -88,6 +90,9 @@ export function parseHouse(text) {
       const bearing = field(floorData.walls[i], 'bearing');
       check(bearing === undefined || typeof bearing === 'boolean');
       if (bearing !== undefined) wall.bearing = bearing;
+      const height = field(floorData.walls[i], 'height');
+      check(height === undefined || (Number.isFinite(height) && height >= WALL_HEIGHTS.min && height <= WALL_HEIGHTS.max));
+      if (height !== undefined) wall.height = height;
     });
     check(isConnected(walls));
     const wallsById = new Map(walls.map((wall) => [wall.id, wall]));
@@ -97,13 +102,14 @@ export function parseHouse(text) {
       const offset = field(opening, 'offset');
       const flip = field(opening, 'flip');
       const wallId = field(opening, 'wallId');
-      check(OPENING_TYPES.includes(type) && typeof flip === 'boolean');
+      const isHole = version === 2 && typeof type === 'string' && isCutout({ type });
+      check((isHole || OPENING_TYPES.includes(type)) && typeof flip === 'boolean');
       check(typeof offset === 'number' && Number.isFinite(offset));
       check(typeof wallId === 'string' && wallsById.has(wallId));
       const mirrored = version === 2 ? field(opening, 'mirrored') : undefined;
       check(mirrored === undefined || (type === 'door' && typeof mirrored === 'boolean'));
       return { id: readId(field(opening, 'id')), wallId, type, offset: offset + 0, flip,
-        ...(mirrored !== undefined && { mirrored }) };
+        ...(isHole && holeSize(type, opening)), ...(mirrored !== undefined && { mirrored }) };
     });
     checkOpeningPlaces(wallsById, openings);
     const floor = { walls, openings };
@@ -113,6 +119,8 @@ export function parseHouse(text) {
       check(validSize(key, value));
       floor[key] = value;
     }
+    const cap = (floor.wallHeight ?? SIZES.wallHeight) - LINTEL + SIZE_SLACK;
+    check(openings.every((opening) => !isCutout(opening) || opening.sill + opening.height <= cap));
     if (version === 2 && field(floorData, 'columns') !== undefined) {
       floor.columns = listOf(floorData.columns, LIMITS.columns).map((p) => ({ id: readId(field(p, 'id')), ...point(p) }));
     }
@@ -179,6 +187,13 @@ export function parseHouse(text) {
   return house;
 }
 
+function holeSize(type, opening) {
+  const [width, height, sill] = ['width', 'height', 'sill'].map((key) => field(opening, key));
+  check([width, height, sill].every(Number.isFinite) && sill >= 0);
+  check(Math.min(width, height) >= SMALLEST_CUTOUT - SIZE_SLACK && (type !== 'circle' || width === height));
+  return { width, height, sill: sill + 0 };
+}
+
 // Every opening must sit where findOpeningSlot would allow it. Openings are
 // grouped by wall and taken in order along it. An opening can only run into
 // the one just before it, so each is judged against that one alone, which
@@ -193,7 +208,7 @@ function checkOpeningPlaces(wallsById, openings) {
     const wall = wallsById.get(wallId);
     group.sort((p, q) => p.offset - q.offset).forEach((opening, i) => {
       const before = i === 0 ? [] : [group[i - 1]];
-      const slot = findOpeningSlot({ walls: [wall], openings: before }, wallId, opening.type, opening.offset);
+      const slot = findOpeningSlot({ walls: [wall], openings: before }, wallId, opening, opening.offset);
       check(slot !== null && Math.abs(slot - opening.offset) <= SLOT_TOLERANCE);
     });
   }

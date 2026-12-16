@@ -1,4 +1,4 @@
-import { accessoryList, accessoryCorners, SIZES, distance, doorLines, pointOnWall, stairFootprint, unit } from './house.js';
+import { accessoryList, accessoryCorners, SIZES, distance, doorLines, pointOnWall, sizeOf, stairFootprint, unit } from './house.js';
 import { spaceById } from './spaces.js';
 import { isSamePoint, nearestOnLine } from './walls.js';
 
@@ -15,7 +15,7 @@ function gapToOpening(point, wall, opening, lineWidth, HALF_WALL) {
   const centre = pointOnWall(wall, opening.offset);
   const along = unit(wall.a, wall.b);
   const [x, z] = [point.x - centre.x, point.z - centre.z];
-  const ahead = Math.abs(x * along.x + z * along.z) - SIZES[opening.type].width / 2;
+  const ahead = Math.abs(x * along.x + z * along.z) - sizeOf(opening).width / 2;
   const aside = Math.abs(z * along.x - x * along.z) - HALF_WALL;
   const gap = Math.hypot(Math.max(ahead, 0), Math.max(aside, 0));
   if (opening.type !== 'door') return gap;

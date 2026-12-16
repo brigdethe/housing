@@ -2,7 +2,8 @@ import { drawIcon } from './elements.js';
 import { resizeRoom, resizeWall, setConstruction } from './edits.js';
 import { contains } from './rooms.js';
 import { stairMetrics } from './stairs.js';
-import { doorLines, accessoryCorners, FLOOR_LIMITS, SIZES, validSize, stairFootprint, wallLength } from './house.js';
+import { doorLines, accessoryCorners, FLOOR_LIMITS, SIZES, pointOnWall, step, unit, validSize, stairFootprint, wallLength } from './house.js';
+import { ceilingOf, wallHeights } from './heights.js';
 import { inside, renameRoom, spaceById, spaces } from './spaces.js';
 import { nearestOnLine } from './walls.js';
 
@@ -126,6 +127,25 @@ export function createDimensions(ui, view, state, commit) {
   let data;
   let flightsFor;
   let labels = [];
+  // The heights beside walls that don't end at the ceiling.
+  let heightTags = [];
+  let heightsKey = '';
+  function showHeights(house, floor) {
+    const data = house.floors[floor];
+    const heights = wallHeights(house)[floor];
+    const walls = data.walls.filter(({ id }) => heights.get(id) !== ceilingOf(data));
+    const key = JSON.stringify(walls.map(({ id, a, b }) => [id, a, b, heights.get(id)]));
+    if (key === heightsKey) return;
+    heightsKey = key;
+    heightTags.forEach(({ tag }) => tag.remove());
+    heightTags = walls.map((wall) => {
+      const tag = document.createElement('div');
+      tag.className = 'wall-height';
+      tag.textContent = number(heights.get(wall.id)) + ' ft';
+      ui.overlay.prepend(tag);
+      return { tag, wall };
+    });
+  }
   function setAction(icon, text) {
     button.title = text;
     button.setAttribute('aria-label', text);
@@ -166,6 +186,7 @@ export function createDimensions(ui, view, state, commit) {
         labels.push({ id: room.id, tag, ...spot });
       }
     }
+    showHeights(house, floor);
     const room = selection?.kind === 'room' && spaceById(current, selection.id);
     const wall = selection?.kind === 'wall' && current.walls.find((w) => w.id === selection.id);
     button.classList.remove('low');
@@ -231,8 +252,19 @@ export function createDimensions(ui, view, state, commit) {
   }
 
   function place() {
-    if (view.lift || !labels.length) return;
+    if (view.lift || !(labels.length || heightTags.length)) return;
     const { left, top } = view.canvas.getBoundingClientRect();
+    for (const { tag, wall } of heightTags) {
+      const scale = view.pixelsPerFoot;
+      const along = unit(wall.a, wall.b);
+      // Above a wall that runs across and right of one that runs up.
+      const side = Math.abs(along.x) > Math.abs(along.z) ? -Math.sign(along.x) : -Math.sign(along.z);
+      const reach = (Math.abs(along.z) * tag.offsetWidth + Math.abs(along.x) * tag.offsetHeight) / 2 + 3;
+      const beside = ((data.wallThickness ?? SIZES.wallThickness) / 2 + reach / scale) * side;
+      const { x, y } = view.planToScreen(step(pointOnWall(wall, wallLength(wall) / 2), along, 0, beside));
+      tag.style.visibility = wallLength(wall) * scale > 24 ? 'visible' : 'hidden';
+      tag.style.transform = `translate(${Math.round(x - left)}px, ${Math.round(y - top)}px) translate(-50%, -50%)`;
+    }
     for (const { tag, p, radius, width, depth } of labels) {
       const { x, y } = view.planToScreen(p);
       const scale = view.pixelsPerFoot;

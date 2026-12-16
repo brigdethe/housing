@@ -1,5 +1,5 @@
 import { reconcileRoof } from './model/roof.js';
-import { accessoryList, FLOOR_LIMITS, validSize, SIZES, LIMITS, distance, findOpeningSlot, onGrid, pointOnWall, wallLength } from './house.js';
+import { accessoryList, FLOOR_LIMITS, validSize, SIZES, LIMITS, LINTEL, distance, findOpeningSlot, fitUnder, isCutout, onGrid, pointOnWall, wallLength } from './house.js';
 import { attachedTo } from './support.js';
 import { inside, reconcileNames, spaceById, spaces } from './spaces.js';
 import { findOutlines } from './rooms.js';
@@ -93,7 +93,7 @@ export function moveOpening(house, floor, id, wallId, offset) {
   const data = house.floors[floor];
   const opening = data.openings.find((o) => o.id === id);
   if (!opening) return house;
-  const slot = findOpeningSlot(data, wallId, opening.type, offset, id);
+  const slot = findOpeningSlot(data, wallId, opening, offset, id);
   if (slot === null) return house;
   const [from, to] = [opening.wallId, wallId].map((wall) => data.walls.find((w) => w.id === wall));
   // On a wall drawn the other way, flipping keeps the swing on the same side of the plan.
@@ -198,7 +198,7 @@ function moveEnds(house, floor, movePoint) {
     let best = null;
     for (const wall of wallsForOpening(oldWalls, oldWall, opening.offset, movedWall)) {
       const { along } = nearestOnLine(centre, wall.a, wall.b);
-      const offset = findOpeningSlot({ walls, openings: seated }, wall.id, opening.type, along);
+      const offset = findOpeningSlot({ walls, openings: seated }, wall.id, opening, along);
       if (offset === null) continue;
       const gap = distance(pointOnWall(wall, offset), centre);
       if (!best || gap < best.gap - EPS) best = { wall, offset, gap, stays: isSamePlace(offset, along) };
@@ -312,6 +312,8 @@ export function setConstruction(house, floor, settings) {
     else next[key] = value;
   }
   if (sameData(data, next)) return house;
+  const cap = (next.wallHeight ?? SIZES.wallHeight) - LINTEL;
+  next.openings = data.openings.map((opening) => (isCutout(opening) ? fitUnder(opening, cap) : opening));
   const floors = house.floors.slice();
   floors[floor] = next;
   return reconcileRoof({ ...house, floors }, house);
@@ -340,7 +342,8 @@ export function copyOutsideWalls(house, floor = 1) {
   const outer = source.walls.filter(({ a, b }) => boundary.some(([p, q]) =>
     nearestOnLine(a, p, q).gap < 2e-6 && nearestOnLine(b, p, q).gap < 2e-6));
   if (!outer.length) return house;
-  const walls = outer.map((wall, i) => ({ ...wall, id: `w${house.nextId + i}` }));
+  // The copied shell is full height. Duplicate floor keeps the heights.
+  const walls = outer.map(({ height, ...wall }, i) => ({ ...wall, id: `w${house.nextId + i}` }));
   const next = changeFloor(house, floor, { walls }, house.nextId + walls.length);
   return next === house ? house : setConstruction(next, floor, { ...SIZES, ...source });
 }

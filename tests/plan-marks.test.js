@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { createHouse, doorSwing, pointOnWall } from '../src/house.js';
 import { addOpening, addRoom, addStairs, addWall, copyOutsideWalls, flipDoor, rotateStairs } from '../src/edits.js';
+import { setWallHeights } from '../src/heights.js';
 import { exampleHouse } from '../src/example.js';
 import { buildHouse } from '../src/model/building.js';
 import { buildPlanMarks } from '../src/plan-marks.js';
@@ -96,4 +97,19 @@ test('while a part is moved, the marks include the walls as they would become', 
   const marks = buildPlanMarks({ house, floor: 0, hasWalls: true });
   assert.equal(named(marks, 'Moved walls').length, 1);
   assert.equal(marks.userData.hasWalls, true);
+});
+
+test('low walls are drawn lighter, up to their doors, and full and taller ones are not', () => {
+  const walls = addWall(addRoom(createHouse(), 0, p(0, 0), p(24, 16)), 0, p(10, 0), p(10, 16));
+  const house = addOpening(walls, 0, 'door', walls.floors[0].walls.find(({ a, b }) => a.x === 10 && b.x === 10).id, 8);
+  assert.equal(named(buildPlanMarks({ house, floor: 0 }), 'Low walls').length, 0);
+  const id = (x) => house.floors[0].walls.find(({ a, b }) => a.x === x && b.x === x).id;
+  const low = setWallHeights(setWallHeights(house, 0, [id(10)], 3.5), 0, [id(24)], 12);
+  const [marks] = named(buildPlanMarks({ house: low, floor: 0 }), 'Low walls');
+  marks.geometry.computeBoundingBox();
+  const { min, max } = marks.geometry.boundingBox;
+  close(min.x, 9.75);
+  close(max.x, 10.25);
+  const { position } = marks.geometry.attributes;
+  for (let i = 0; i < position.count; i += 1) assert.ok(Math.abs(position.getZ(i) - 8) >= 1.49, 'the doorway stays open');
 });

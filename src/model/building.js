@@ -2,12 +2,14 @@ import { BoxGeometry, ExtrudeGeometry, Group, Matrix4, Mesh, Shape, Vector2, Vec
 import { stairProfile } from '../stairs.js';
 import { contains, findOutlines } from '../rooms.js';
 import { balconyEdges } from '../support.js';
+import { wallHeights } from '../heights.js';
 import { SIZES, elevations, UPHILL, stairFootprint } from '../house.js';
 import { isShared, outlined, surface, white } from './ink.js';
 import { addOpeningParts } from './openings.js';
 import { buildRoof } from './roof.js';
 import { cutHoles, edgesOf, fromRings, planLines, raise, toRings } from './shapes.js';
-import { joinWalls, outerArea } from './wall-plan.js';
+import { outerArea } from './wall-plan.js';
+import { buildWallShell } from './wall-shell.js';
 
 export { fromRings, raise, toRings };
 
@@ -28,7 +30,7 @@ function addSlab(group, area, holes, from, to) {
   group.add(lines);
 }
 
-function buildFloor(data, level, stairs, base, { wallTops, fillers }) {
+function buildFloor(data, level, stairs, base, { wallTops, fillers, heights }) {
   const group = new Group();
   group.name = `Floor ${level + 1}`;
   const { wallHeight: WALL = SIZES.wallHeight, wallThickness = SIZES.wallThickness } = data;
@@ -65,14 +67,14 @@ function buildFloor(data, level, stairs, base, { wallTops, fillers }) {
   addSlab(group, outerArea(data.walls, wallThickness), holes, base - (level === 0 ? GROUND : SLAB), base);
 
   const start = group.children.length;
-  const { whole, cut } = joinWalls(data);
-  const walls = new Mesh(raise(fromRings(cut), base, base + WALL), [wallTop, white]);
+  const { solid, lines } = buildWallShell(data, heights, base);
+  const walls = new Mesh(solid, [wallTop, white]);
   walls.name = 'Walls';
   group.add(walls);
-  group.add(planLines(whole, base, base + WALL));
+  group.add(lines);
   for (const child of group.children.slice(start)) child.userData.fullWall = true;
   for (const opening of data.openings) {
-    addOpeningParts(group, data.walls.find((w) => w.id === opening.wallId), opening, base, { wallTop, fillers, wallHeight: WALL, wallThickness });
+    addOpeningParts(group, data.walls.find((w) => w.id === opening.wallId), opening, base, { wallTop, fillers, wallHeight: heights.get(opening.wallId), wallThickness });
   }
   return group;
 }
@@ -98,6 +100,7 @@ const stairName = (level) => level === 0 ? 'Stairs' : `Stairs ${level + 1}`;
 export const isPartShown = (name, show) =>
   show === 'both' || name === `Floor ${show}` || name === stairName(Number(show) - 1);
 
+const sameHeights = (a, b) => a && a.size === b.size && [...b].every(([id, height]) => a.get(id) === height);
 const unchanged = (a, b) => a && a.length === b.length && a.every((item, i) => item === b[i]);
 
 // Passing previous transfers ownership of reusable groups and their materials.
@@ -109,6 +112,7 @@ export function buildHouse(house, { show = 'both', previous } = {}) {
   const fillers = [];
   const levels = elevations(house);
   model.userData = { wallTops, fillers, levels, materials: house.materials };
+  const allHeights = wallHeights(house);
   const flights = house.floors.map(() => []);
   for (const s of house.stairs) flights[s.floor].push(s);
   house.floors.forEach((data, level) => {
@@ -116,15 +120,17 @@ export function buildHouse(house, { show = 'both', previous } = {}) {
     if (!isPartShown(name, show)) return;
     const base = levels[level];
     const holes = flights[level - 1] ?? [];
+    const heights = allHeights[level];
     let group = old.get(name);
-    if (group?.userData.data === data && group.userData.base === base && unchanged(group.userData.holes, holes)) {
+    if (group?.userData.data === data && group.userData.base === base && unchanged(group.userData.holes, holes)
+      && sameHeights(group.userData.heights, heights)) {
       wallTops[level] = previous.userData.wallTops[level];
       delete previous.userData.wallTops[level];
     } else {
       wallTops[level] = surface(0xffffff);
       const local = [];
-      group = buildFloor(data, level, holes, base, { wallTops, fillers: local });
-      group.userData = { data, holes, base, fillers: local };
+      group = buildFloor(data, level, holes, base, { wallTops, fillers: local, heights });
+      group.userData = { data, holes, base, heights, fillers: local };
     }
     group.userData.level = level;
     fillers.push(...group.userData.fillers);

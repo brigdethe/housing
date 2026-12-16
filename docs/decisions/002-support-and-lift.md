@@ -10,7 +10,7 @@ An upper room could appear over empty space. Removing a lower wall could break a
 
 ## Decision
 
-Derive support from the ground up. Compare the proposed house with existing issues. Reject newly unsupported areas or collisions before committing and highlight the affected geometry. Permit intermediate sketches and repairs. Require enclosed upper slabs and clear stair landings before lifting.
+Derive support from the ground up. Compare the proposed house with existing issues. Reject newly unsupported areas or collisions before committing and highlight the affected geometry. Permit intermediate sketches and repairs. Require enclosed upper slabs before lifting. A flight without a clear landing still lifts, with a notice, because placing stairs in a first room is an ordinary early step.
 
 ## Alternatives
 

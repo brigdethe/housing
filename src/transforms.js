@@ -1,6 +1,6 @@
 import { reconcileRoof } from './model/roof.js';
 import { addFloor, changeFloor, isStairSpotTaken } from './edits.js';
-import { onGrid, pointOnWall, wallLength } from './house.js';
+import { LINTEL, SIZES, fitUnder, isCutout, onGrid, pointOnWall, wallLength } from './house.js';
 import { inside, roomKey, spaces } from './spaces.js';
 import { HouseFileError, parseHouse, serializeHouse } from './storage.js';
 import { attachedTo } from './support.js';
@@ -112,8 +112,9 @@ export function transform(house, selection, action, options = {}) {
   const walls = paste
     ? replace(target.walls, group.walls, (w) => ({ ...w, id: fresh('w', w.id), a: map(w.a), b: map(w.b) }))
     : data.walls.map((w) => ({ ...w, a: joint(w.a), b: joint(w.b) }));
+  const cap = (target.wallHeight ?? SIZES.wallHeight) - LINTEL;
   const openings = replace(target.openings, group.openings, (o) => {
-    const result = { ...o, id: fresh('o', o.id), wallId: ids.get(o.wallId) ?? o.wallId };
+    const result = { ...(isCutout(o) ? fitUnder(o, cap) : o), id: fresh('o', o.id), wallId: ids.get(o.wallId) ?? o.wallId };
     if (mirror && o.type === 'door') {
       if (o.mirrored) delete result.mirrored;
       else result.mirrored = true;

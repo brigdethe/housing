@@ -16,6 +16,8 @@ export const SIZES = {
 export const LIMITS = { reach: 1000, walls: 2000, openings: 2000, stairs: 200, columns: 200, balconies: 100 };
 
 export const FLOOR_LIMITS = { wallThickness: [0.25, 1], wallHeight: [8, 16] };
+// How high a single wall can be. `step` is what pulling it moves by.
+export const WALL_HEIGHTS = { min: 1, max: 16, step: 0.5 };
 export const validSize = (key, value) => Number.isFinite(value) &&
   value >= FLOOR_LIMITS[key][0] && value <= FLOOR_LIMITS[key][1];
 
@@ -28,6 +30,28 @@ export function elevations(house) {
 }
 
 const EPS = 1e-9;
+
+// Holes cut in walls, in the size they start with. Unlike doors and windows, every one has
+// its own `width`, `height` and `sill`. This much wall stays above them.
+export const CUTOUTS = {
+  arch: { width: 4, height: 7, sill: 0 },
+  circle: { width: 3, height: 3, sill: 3 },
+  rectangle: { width: 4, height: 4, sill: 3 },
+};
+export const LINTEL = 0.5;
+export const SMALLEST_CUTOUT = 1;
+export const isCutout = ({ type }) => Object.hasOwn(CUTOUTS, type);
+
+// The width, height and sill of an opening, or of every door or window when given its type.
+export const sizeOf = (opening) => SIZES[opening.type ?? opening] ?? opening;
+
+// Moves a hole down until its top is at `cap` at most, and then makes it smaller.
+export function fitUnder(opening, cap) {
+  const height = Math.min(opening.height, cap);
+  const sill = Math.min(opening.sill, cap - height);
+  if (height === opening.height && sill === opening.sill) return opening;
+  return { ...opening, height, sill, ...(opening.type === 'circle' && { width: height }) };
+}
 
 // Adding 0 turns -0 into 0.
 export const onGrid = (value) => Math.round(value / SIZES.grid) * SIZES.grid + 0;
@@ -107,12 +131,12 @@ export function stairFootprint(stairs) {
     step(stairs, UPHILL[stairs.turn], ahead, aside));
 }
 
-// The allowed centre nearest to `offset` for an opening of `type`, or null when
-// the wall has no room. Equally near centres resolve to the lower one.
+// The allowed centre nearest to `offset` for an opening, or null when the wall has no room.
+// `type` is 'door', 'window' or an opening with its own size. Equally near centres resolve to the lower one.
 export function findOpeningSlot(floorData, wallId, type, offset, ignoreId) {
   const wall = floorData.walls.find((w) => w.id === wallId);
   if (!wall) return null;
-  const width = SIZES[type].width;
+  const { width } = sizeOf(type);
   const lo = SIZES.openingMargin + width / 2;
   const hi = wallLength(wall) - SIZES.openingMargin - width / 2;
   if (lo > hi + EPS) return null;
@@ -121,7 +145,7 @@ export function findOpeningSlot(floorData, wallId, type, offset, ignoreId) {
   const blocked = floorData.openings
     .filter((o) => o.wallId === wallId && o.id !== ignoreId)
     .map((o) => {
-      const reach = (width + SIZES[o.type].width) / 2;
+      const reach = (width + sizeOf(o).width) / 2;
       return [o.offset - reach, o.offset + reach];
     });
   const isFree = (c) => c >= lo - EPS && c <= hi + EPS && !blocked.some(([s, e]) => c > s + EPS && c < e - EPS);

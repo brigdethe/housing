@@ -167,6 +167,32 @@ function partsOff(a, b, edges) {
   return parts.map((ends) => ends.map((ahead) => step(a, way, ahead, 0)));
 }
 
+// Whether the outline turns enough at a corner to show an upright line there.
+function isBent(before, corner, next) {
+  const p = unit(before, corner);
+  const q = unit(corner, next);
+  return Math.abs(p.x * q.z - p.z * q.x) > BEND || p.x * q.x + p.z * q.z < 0;
+}
+
+// The lines of walls in bands of height, as flat coordinates: round the foot of the lowest
+// band, up the corners of each, and round wherever walls end.
+export function steppedLines(bands, base) {
+  const points = [];
+  const loops = (area) => area.flat().map(cornersOf).filter((corners) => corners.length > 2);
+  bands.forEach(({ whole, top, from, to }, level) => {
+    for (const corners of loops(whole)) {
+      corners.forEach((corner, i) => {
+        const { x, z } = corner;
+        const next = corners[(i + 1) % corners.length];
+        if (level === 0) points.push(x, base, z, next.x, base, next.z);
+        if (isBent(corners.at(i - 1), corner, next)) points.push(x, base + from, z, x, base + to, z);
+      });
+    }
+    for (const [a, b] of edgesOf(top)) points.push(a.x, base + to, a.z, b.x, base + to, b.z);
+  });
+  return points;
+}
+
 // Lines round a raised plan at both heights, and up each corner. `drawn` holds edges that
 // already have a line at the `to` height, and `posts` the points that have an upright.
 export function planLines(multiPolygon, from, to, { drawn = [], posts = [] } = {}) {
@@ -179,9 +205,7 @@ export function planLines(multiPolygon, from, to, { drawn = [], posts = [] } = {
       points.push(x, from, z, next.x, from, next.z);
       for (const [a, b] of partsOff(corner, next, drawn)) points.push(a.x, to, a.z, b.x, to, b.z);
       if (posts.some((post) => Math.hypot(post.x - x, post.z - z) <= HAIRLINE)) return;
-      const p = unit(corners.at(i - 1), corner);
-      const q = unit(corner, next);
-      if (Math.abs(p.x * q.z - p.z * q.x) > BEND || p.x * q.x + p.z * q.z < 0) points.push(x, from, z, x, to, z);
+      if (isBent(corners.at(i - 1), corner, next)) points.push(x, from, z, x, to, z);
     });
   }
   const geometry = new BufferGeometry();

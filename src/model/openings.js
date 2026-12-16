@@ -1,6 +1,7 @@
-import { BoxGeometry, ExtrudeGeometry, Group, Mesh, Path, PlaneGeometry, Shape, Vector2 } from 'three';
-import { SIZES, pointOnWall, unit } from '../house.js';
-import { glass, outlined, white } from './ink.js';
+import { BoxGeometry, ExtrudeGeometry, Group, LineSegments, Mesh, Path, PlaneGeometry, Shape, Vector2 } from 'three';
+import { SIZES, isCutout, pointOnWall, sizeOf, unit } from '../house.js';
+import { cutoutCorners, cutoutFace, cutoutLines } from './cutout-shape.js';
+import { glass, ink, outlined, white } from './ink.js';
 
 // Door and window parts. Nothing reaches further than 0.15 ft from the wall.
 const FRAME = { width: 0.2 };
@@ -61,6 +62,21 @@ function buildWindow(depth) {
   return window;
 }
 
+// The wall round a hole and its lines. The hole itself is a face that never shows, so that a
+// tap can tell which hole it went through.
+export const HOLE_LAYER = 1;
+function buildCutout(cutout, thickness) {
+  const group = new Group();
+  for (const geometry of cutoutCorners(cutout, thickness)) group.add(new Mesh(geometry, white));
+  group.add(new LineSegments(cutoutLines(cutout, thickness), ink));
+  const hole = new Mesh(cutoutFace(cutout), white);
+  hole.name = 'Hole';
+  hole.layers.set(HOLE_LAYER);
+  hole.userData.openingId = cutout.id;
+  group.add(hole);
+  return group;
+}
+
 export function addOpeningParts(group, wall, opening, base, { wallTop, fillers, wallHeight: WALL, wallThickness }) {
   const depth = wallThickness + 0.1;
   const { x, z } = pointOnWall(wall, opening.offset);
@@ -74,12 +90,13 @@ export function addOpeningParts(group, wall, opening, base, { wallTop, fillers, 
   };
 
   const isDoor = opening.type === 'door';
-  const part = isDoor ? buildDoor(depth) : buildWindow(depth);
-  part.name = isDoor ? 'Door' : 'Window';
+  const isHole = isCutout(opening);
+  const part = isHole ? buildCutout(opening, wallThickness) : isDoor ? buildDoor(depth) : buildWindow(depth);
+  part.name = isHole ? 'Cutout' : isDoor ? 'Door' : 'Window';
   if (opening.mirrored) part.scale.z = -1;
   place(part, base, opening.flip ? Math.PI : 0);
 
-  const { width, height, sill } = SIZES[opening.type];
+  const { width, height, sill } = sizeOf(opening);
   // Fillers have no lines, so they read as part of the wall around them.
   const fill = (from, to) => {
     const geometry = new BoxGeometry(width, to - from, wallThickness);
@@ -89,6 +106,6 @@ export function addOpeningParts(group, wall, opening, base, { wallTop, fillers, 
     place(filler, base + (from + to) / 2);
     fillers.push(filler);
   };
-  fill(sill + height, WALL);
+  if (WALL > sill + height) fill(sill + height, WALL);
   if (sill > 0) fill(0, sill);
 }

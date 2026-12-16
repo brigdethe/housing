@@ -11,6 +11,7 @@ import { createDimensions } from './dimensions.js';
 import { exampleHouse } from './example.js';
 import { addFloor, changedParts, copyOutsideWalls, duplicateFloor, isFloorEmpty, removeTopFloor, setRoof } from './edits.js';
 import { createFilePicker, saveCopy } from './files.js';
+import { restoredHeights } from './heights.js';
 import { createHistory } from './history.js';
 import { createHouse } from './house.js';
 import { isMenuOpen } from './menu.js';
@@ -20,6 +21,7 @@ import { addNavigation } from './navigate.js';
 import { keepPart } from './pick.js';
 import { buildPlanMarks, disposePlanMarks } from './plan-marks.js';
 import { createPreview } from './preview.js';
+import { createPull } from './pull.js';
 import { findOutlines } from './rooms.js';
 import { createSaving } from './saving.js';
 import { fitsFile, HouseFileError } from './storage.js';
@@ -40,6 +42,7 @@ const GRAPHICS_LOST = {
   unsaved: "The browser stopped showing the drawing, and your house isn't saved. Use Save a copy, then reload the page.",
 };
 let design;
+let pull;
 const ROOF_NAMES = { none: 'off', flat: 'a flat roof', gable: 'a gable roof', hip: 'a hip roof' };
 
 const ui = createUI(document.querySelector('#app'), {
@@ -78,6 +81,7 @@ const view = createView(ui.mount, {
     preview.place();
     support.place();
     design?.position();
+    pull?.place();
   },
   onContext(isThere) {
     if (!isThere) walking.exit();
@@ -106,7 +110,10 @@ const tools = view && createTools({
   onDragEnd: () => saving.takeNewer(),
   onMiss: (type, isOnWall) => ui.messages.show('miss', isOnWall ? `This wall has no room for a ${type}.`
     : `${type === 'door' ? 'Doors' : 'Windows'} go in walls. Pick a spot on a wall.`, { isBrief: true }),
-  onClickIn3D: showTurning,
+  onClickIn3D({ clientX, clientY }) {
+    if (!pull.pick(clientX, clientY)) showTurning();
+    else ui.messages.hide('turn');
+  },
 });
 let model = null;
 // The house whose plan is drawn. While a part is moved, that is the one it would become.
@@ -162,7 +169,7 @@ function showFloors() {
 // Says how to turn the house, for a while. An empty canvas has a hint of its own.
 function showTurning() {
   if (!isLifted || isEmpty(state.house)) return;
-  ui.messages.show('turn', 'Drag to orbit. Choose Plan to draw.', { isBrief: true });
+  ui.messages.show('turn', 'Drag to turn. Tap a wall to change its height.', { isBrief: true });
 }
 
 function requestLift(lift, animate) {
@@ -182,6 +189,7 @@ function requestLift(lift, animate) {
 
 function followLift(lift) {
   walking.exit();
+  pull?.close();
   if (lift > 0) {
     tools.cancel();
     if (state.selection?.kind === 'group' || state.multi) tools.clearSelection();
@@ -214,7 +222,16 @@ function showHouse(nextModel = buildHouse(history.current, { previous: model }))
   if (isEmpty(state.house)) ui.messages.hide('turn');
   showFloors();
   showSelection();
+  pull?.refresh();
   ui.showHistory(history);
+}
+
+// Shows a house in 3D while a wall is being pulled, before it is a step.
+function showPulled(house) {
+  model = buildHouse(house, { previous: model });
+  view.setModel(model, {
+    floor: state.floor, show: state.shown, ...ui.inspection.sync(house.floors.length, state.shown, false), hold: true,
+  });
 }
 
 // A house's 3D model, or null when the house can't be drawn, flat or in 3D.
@@ -254,11 +271,12 @@ function commit(house, autoFlipped = false) {
   }
   ui.messages.hide('miss');
   if (support.reject(house)) return;
+  const restored = restoredHeights(history.current, house);
   history.commit(house);
   saving.keepStep();
   if (autoFlipped && house === state.house) {
     ui.messages.show('miss', 'Door flipped to swing clear.', { isBrief: true });
-  }
+  } else if (restored && house === state.house) ui.messages.show('miss', restored, { isBrief: true });
 }
 
 // Makes sure that people see what Undo or Redo changed.
@@ -273,7 +291,7 @@ function showChange(before, after) {
 
 // Undoes or redoes one step. During a drag it only stops the drag.
 function step(way) {
-  if (tools.cancel() || !(way === 'undo' ? history.canUndo : history.canRedo)) return;
+  if (tools.cancel() || pull.cancel() || !(way === 'undo' ? history.canUndo : history.canRedo)) return;
   const before = history.current;
   history[way]();
   const after = history.current;
@@ -302,6 +320,7 @@ function chooseFloor(name) {
 }
 
 function showOnly(shown) {
+  if (shown !== state.shown) pull?.close();
   state.shown = shown;
   showFloors();
 }
@@ -440,12 +459,14 @@ function pressKey(event) {
   if (event.target.closest?.(FIELDS) || event.target.isContentEditable) return;
   if (event.key === 'Escape') {
     tools.cancel();
+    if (pull.cancel()) return;
+    pull.close();
     support.reset();
     dimensions.reset();
     tools.clearSelection();
   }
   const hasModifier = event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;
-  if (['Delete', 'Backspace'].includes(event.key) && !hasModifier && tools.act('delete')) event.preventDefault();
+  if (['Delete', 'Backspace'].includes(event.key) && !hasModifier && (pull.erase() || tools.act('delete'))) event.preventDefault();
   if (event.altKey || !(event.ctrlKey || event.metaKey)) return;
   const key = event.key.toLowerCase();
   if (!event.shiftKey && (key === 'c' || key === 'v')) {
@@ -462,6 +483,10 @@ function pressKey(event) {
 
 if (view) {
   addNavigation(view);
+  // Panels that open from these need the room.
+  document.addEventListener('click', ({ target }) => {
+    if (target.closest('.finish-zone, .inspection, .modeling') && !target.closest('[aria-label="Cutaway"]')) pull.close();
+  });
   const { canvas } = view;
   canvas.addEventListener('pointerdown', tools.pointerDown);
   canvas.addEventListener('pointermove', tools.pointerMove);
@@ -474,12 +499,14 @@ if (view) {
   window.addEventListener('keydown', pressKey);
   ui.showTool(state.tool);
   saving.start(createHouse());
+  pull = createPull({ ui, view, state, preview: showPulled, commit });
   design = studio({
     ui, view, state, tools, chooseTool,
     lift: () => requestLift(1, true),
     apply: (part, item) => commit(setMaterial(state.house, part, item)),
     walk() {
       ui.messages.hide('turn');
+      pull.close();
       walking.enter(state.house, state.shown === 'both' ? state.floor : Number(state.shown) - 1);
     },
     changeRoof: chooseRoof,

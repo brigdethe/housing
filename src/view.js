@@ -1,7 +1,8 @@
 import { createDaylight } from './daylight.js';
+import { HOLE_LAYER } from './model/openings.js';
 import { fromRings, raise } from './model/shapes.js';
 import {
-  Box3, Color, Group, HalfFloatType, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, SRGBColorSpace, Scene, Vector3, WebGLRenderTarget,
+  Box3, Color, Group, HalfFloatType, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Raycaster, SRGBColorSpace, Scene, Vector2, Vector3, WebGLRenderTarget,
   WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -216,6 +217,8 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
   let marks = null;
   let preview = null;
   let marker = null;
+  // The walls picked in 3D, and their floor.
+  let highlight = null;
   const tint = new MeshBasicMaterial({ color: 0x147ccc, transparent: true, opacity: 0.45, depthTest: false, depthWrite: false });
   // The floor that is drawn flat, and what shows in 3D: '1', '2' or 'both'.
   let floor = 0;
@@ -364,8 +367,16 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     renderer.setRenderTarget(null);
   }
 
+  function clearHighlight() {
+    if (!highlight) return;
+    stage.remove(highlight.group);
+    highlight.group.traverse((part) => part.geometry?.dispose());
+    highlight = null;
+  }
+
   function draw() {
     matchSize();
+    if (highlight) highlight.group.position.y = highlight.floor * gap;
     if (walk) {
       const { width, height } = sizeNow();
       eyes.aspect = width / height;
@@ -486,7 +497,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
 
     // Short houses keep one framing across floor choices. Taller houses fit the visible
     // levels, so shrinking one must also reset the camera left by its previous framing.
-    setModel(group, { floor: drawnFloor = 0, show = 'both', gap: separation = 0, cutaway: cut = false, sun: light = null } = {}) {
+    setModel(group, { floor: drawnFloor = 0, show = 'both', gap: separation = 0, cutaway: cut = false, sun: light = null, hold = false } = {}) {
       sun = light;
       cutaway = cut;
       const moved = gap !== separation;
@@ -524,9 +535,10 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
         const isSame = bounds ? bounds.equals(box) : box.isEmpty();
         // Follow a rising ridge and its undo until the user pans or zooms.
         const roofHeightChanged = followRoof && bounds && !box.isEmpty() && bounds.max.y !== box.max.y;
-        if (!isSame) isSolidStale = true;
+        if (!isSame && !hold) isSolidStale = true;
         bounds = box.isEmpty() ? null : box;
-        if (refocus || (lift > 0 && !isSame && (needsFit || roofHeightChanged))) {
+        // While a wall is pulled, the view keeps still.
+        if (!hold && (refocus || (lift > 0 && !isSame && (needsFit || roofHeightChanged)))) {
           solid = fitted(1);
           solidTracksFit = true;
           isSolidStale = false;
@@ -548,6 +560,55 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
         stage.add(marker);
       }
       render();
+    },
+
+    // Tints the shapes in a group, which stand on a floor. Null takes them away.
+    setHighlight(group, onFloor = 0) {
+      clearHighlight();
+      if (group) {
+        for (const part of group.children) part.material = tint;
+        stage.add(group);
+        highlight = { group, floor: onFloor };
+      }
+      render();
+    },
+
+    // What of the 3D house is at a point of the screen: the floor it belongs to, the point and
+    // the way the surface faces, and for a wall or something in one which wall, if that is known.
+    // `openingId` is the hole in a wall that the point is in.
+    hitModel(clientX, clientY) {
+      if (lift !== 1 || walk || !model) return null;
+      draw();
+      const { left, top } = canvas.getBoundingClientRect();
+      const { width, height } = sizeNow();
+      const ray = new Raycaster();
+      ray.layers.enable(HOLE_LAYER);
+      camera.updateMatrixWorld();
+      ray.setFromCamera(new Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2), camera);
+      const meshes = [];
+      model.traverseVisible((object) => { if (object.isMesh) meshes.push(object); });
+      const [hit] = ray.intersectObjects(meshes, false);
+      if (!hit) return null;
+      let [part, wallId] = [hit.object, null];
+      for (; part.parent !== model; part = part.parent) wallId ??= part.userData.wallId ?? null;
+      if (!part.name.startsWith('Floor ')) return null;
+      const { level } = part.userData;
+      return {
+        floor: level, wallId, openingId: hit.object.userData.openingId ?? null, isWall: wallId !== null || ['Walls', 'Cutaway'].includes(hit.object.name),
+        point: { x: hit.point.x, y: hit.point.y - level * gap, z: hit.point.z },
+        normal: hit.face.normal.clone().transformDirection(hit.object.matrixWorld),
+      };
+    },
+
+    // Where a point of a floor in 3D shows on the canvas.
+    toScreen({ x, y, z }, onFloor = 0) {
+      const pose = poseNow();
+      return project({ x, y: (y + onFloor * gap) * pose.heightScale, z }, framingNow(), pose, sizeNow());
+    },
+
+    // How much higher one pixel up is. Nearly from above that would be too much to steer.
+    get feetPerPixelUp() {
+      return 1 / (framingNow().scale * Math.max(0.3, Math.sin(poseNow().polar)));
     },
 
     // Marks that include walls are drawn instead of the model's.
@@ -573,6 +634,15 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
       flat = fitted(0, box);
       solid = fitted(1, box);
       solidTracksFit = !box || box === bounds;
+      isSolidStale = false;
+      limitFramings();
+      render();
+    },
+
+    // Shows the whole 3D house again from the same side.
+    refit() {
+      solid = fitted(1);
+      solidTracksFit = true;
       isSolidStale = false;
       limitFramings();
       render();

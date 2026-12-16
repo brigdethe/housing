@@ -5,7 +5,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { contents } from './transforms.js';
 import { spaceById } from './spaces.js';
 import { stairProfile } from './stairs.js';
-import { accessoryList, accessoryCorners, SIZES, doorLines, doorSwing, pointOnWall, stairFootprint, step, unit, wallLength } from './house.js';
+import { accessoryList, accessoryCorners, SIZES, doorLines, doorSwing, isCutout, pointOnWall, sizeOf, stairFootprint, step, unit, wallLength } from './house.js';
 import { fromRings, raise, strip, toRings } from './model/shapes.js';
 import { ORDER, stairArrow, stairLines, windowLines } from './plan-marks.js';
 
@@ -79,18 +79,18 @@ export function partShapes(house, { kind, id, floor, parts }) {
   if (kind === 'stairs') return find(house.stairs).map(stairShape);
   const { walls, openings } = house.floors[floor];
   if (kind === 'opening') {
-    return find(openings).map((opening) => openingShape({ ...opening, wall: walls.find((wall) => wall.id === opening.wallId) }));
+    return find(openings).map((opening) => openingShape({ ...opening, wall: walls.find((wall) => wall.id === opening.wallId) }, 4 * HALF_WALL));
   }
   return find(walls).flatMap((wall) => {
     const onIt = openings.filter((opening) => opening.wallId === id).sort((p, q) => p.offset - q.offset);
-    const edges = onIt.flatMap(({ type, offset }) => [offset - SIZES[type].width / 2, offset + SIZES[type].width / 2]);
+    const edges = onIt.flatMap((opening) => [-1, 1].map((side) => opening.offset + (side * sizeOf(opening).width) / 2));
     const stops = [-HALF_WALL, ...edges, wallLength(wall) + HALF_WALL];
     const pieces = [];
     for (let i = 0; i < stops.length; i += 2) {
       const [start, end] = [stops[i], stops[i + 1]];
       pieces.push({ type: 'wall', ...placeOnWall(wall, (start + end) / 2), length: end - start });
     }
-    return [...pieces.filter(({ length }) => length > 1e-6), ...onIt.map((opening) => openingShape({ ...opening, wall }))];
+    return [...pieces.filter(({ length }) => length > 1e-6), ...onIt.map((opening) => openingShape({ ...opening, wall }, 4 * HALF_WALL))];
   });
 }
 
@@ -98,8 +98,11 @@ const placeOnWall = (wall, offset) => ({
   ...pointOnWall(wall, offset), angle: Math.atan2(wall.b.z - wall.a.z, wall.b.x - wall.a.x),
 });
 // A flipped door hinges at the other end and opens to the other side, which is half a turn.
-function openingShape({ type, wall, offset, flip, mirrored }) {
+function openingShape(opening, depth) {
+  const { type, wall, offset, flip, mirrored } = opening;
   const { x, z, angle } = placeOnWall(wall, offset);
+  // Holes come in any width, like walls.
+  if (isCutout(opening)) return { type: 'wall', x, z, angle, length: opening.width, depth };
   return { type, x, z, angle: angle + (flip ? Math.PI : 0), ...(mirrored && { mirrored }) };
 }
 const stairShape = ({ x, z, turn }) => ({ type: 'stairs', x, z, angle: (turn * Math.PI) / 2 });
@@ -134,9 +137,9 @@ export function stripOf(house, { kind, id, floor, parts }) {
   if (!wall) return null;
   const along = unit(wall.a, wall.b);
   if (!opening) return { from: step(wall.a, along, -HALF_WALL, 0), to: step(wall.b, along, HALF_WALL, 0), half: HALF_WALL };
-  const reach = SIZES[opening.type].width / 2;
+  const reach = sizeOf(opening).width / 2;
   const [from, to] = [-reach, reach].map((ahead) => pointOnWall(wall, opening.offset + ahead));
-  if (opening.type === 'window') return { from, to, half: 2 * HALF_WALL };
+  if (opening.type !== 'door') return { from, to, half: 2 * HALF_WALL };
   // From the wall's far face to the edge of the open door.
   const { hinge, open } = doorSwing(wall, opening);
   const swing = unit(hinge, open);

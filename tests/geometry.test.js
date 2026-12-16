@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addFloor, addOpening, addRoom, addStairs, addWall, copyOutsideWalls, flipDoor, moveOpening, moveStairs, removePart, rotateStairs, setRoof } from '../src/edits.js';
 import { exampleHouse } from '../src/example.js';
-import { collisions, incomplete, newCollision, preferFlip } from '../src/geometry.js';
+import { collisions, incomplete, newCollision, preferFlip, unfinishedStairs } from '../src/geometry.js';
 import { createHouse } from '../src/house.js';
 import { buildRoof } from '../src/model/roof.js';
 import { parseHouse } from '../src/storage.js';
@@ -13,9 +13,11 @@ const base = addRoom(createHouse(), 0, p(0, 0), p(24, 24));
 const flight = addStairs(base, p(12, 12));
 const ready = copyOutsideWalls(flight);
 const gap = (h) => incomplete(checkSupport(h));
+const landing = (h) => unfinishedStairs(checkSupport(h));
 const clear = (h) => {
   assert.deepEqual(collisions(h), []);
   assert.equal(gap(h), undefined);
+  assert.equal(landing(h), undefined);
 };
 
 test('a slab supports interior dividers, not protruding ends or a lone upper wall', () => {
@@ -40,17 +42,25 @@ test('stairs reserve wall thickness on both floors, in either edit order', () =>
   assert.ok(collisions(rotateStairs(wall(ready, 1, 8), flight.stairs[0].id)).length);
 });
 
-test('every roof style waits for a closed destination and a clear uphill step', () => {
+test('every roof style asks for a closed destination and a clear uphill step', () => {
   for (const style of ['none', 'flat', 'hip', 'gable']) {
     const sketch = setRoof(flight, style);
-    assert.equal(gap(sketch).floor, 1);
-    assert.ok(gap(addRoom(sketch, 1, p(0, 0), p(8, 24))));
-    assert.ok(gap(addRoom(sketch, 1, p(0, 5), p(24, 24))));
+    assert.equal(landing(sketch).floor, 1);
+    assert.ok(landing(addRoom(sketch, 1, p(0, 0), p(8, 24))));
+    assert.ok(landing(addRoom(sketch, 1, p(0, 5), p(24, 24))));
     clear(addRoom(sketch, 1, p(0, 4.5), p(24, 24)));
   }
   clear(copyOutsideWalls(addStairs(ready, p(12, 12), 1), 2));
   const turned = rotateStairs(ready, ready.stairs[0].id);
-  assert.ok(gap(addWall(turned, 1, p(19, 10), p(19, 14))));
+  assert.ok(landing(addWall(turned, 1, p(19, 10), p(19, 14))));
+});
+
+test('unfinished stairs are not a missing slab and do not hide one above', () => {
+  assert.equal(gap(flight), undefined);
+  const upper = addFloor(addRoom(flight, 1, p(0, 0), p(8, 24)));
+  const lone = addWall(upper, 2, p(2, 4), p(2, 20));
+  assert.equal(landing(lone).floor, 1);
+  assert.equal(gap(lone).floor, 2);
 });
 
 test('same-floor flights can touch, but moving or rotating into a neighbour fails', () => {

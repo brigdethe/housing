@@ -1,9 +1,9 @@
 import { Mesh } from 'three';
-import { SIZES, unit } from '../house.js';
+import { unit } from '../house.js';
 import { findOutlines } from '../rooms.js';
 import { isStraight } from '../walls.js';
-import { fromRings, planLines, raise } from './shapes.js';
-import { joinWalls } from './wall-plan.js';
+import { planLines } from './shapes.js';
+import { buildWallShell } from './wall-shell.js';
 
 // Outlines run clockwise on the plan. A single edge may span several walls
 // split at junctions. Match both endpoints so we never take a divider with it.
@@ -23,7 +23,7 @@ function exteriorFaces(walls) {
 // Keep one alternative shell per floor. Rejoining just the remaining walls
 // closes cut ends and removes the original corner lines, including at T joints.
 export function cutFloor(group, back) {
-  const { data, base } = group.userData;
+  const { data, base, heights } = group.userData;
   if (!data?.walls.length) return;
   const faces = group.userData.faces ??= exteriorFaces(data.walls);
   if (!faces.length) return;
@@ -49,12 +49,11 @@ export function cutFloor(group, back) {
     }
     const walls = data.walls.filter((w) => !hidden.has(w.id));
     const openings = data.openings.filter((o) => !hidden.has(o.wallId));
-    const { whole, cut } = joinWalls({ ...data, walls, openings });
-    const top = base + (data.wallHeight ?? SIZES.wallHeight);
-    shell = new Mesh(raise(fromRings(cut), base, top), group.getObjectByName('Walls').material);
+    const { solid, lines } = buildWallShell({ ...data, walls, openings }, heights, base);
+    shell = new Mesh(solid, group.getObjectByName('Walls').material);
     shell.name = 'Cutaway';
     shell.userData.hidden = hidden;
-    shell.add(planLines(whole, base, top));
+    shell.add(lines);
     group.add(shell);
   }
   for (const child of group.children) {
