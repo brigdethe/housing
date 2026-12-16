@@ -55,6 +55,10 @@ const ui = createUI(document.querySelector('#app'), {
   onAnimate: (lift) => requestLift(lift, true),
   onZoom: (factor) => view.zoomAt(factor),
   onFit: () => view.fit(),
+  onInspect: (options) => {
+    if (options.gap && state.shown !== 'both') showOnly('both');
+    else view.setModel(model, { floor: state.floor, show: state.shown, ...options });
+  },
 });
 // Whether the house is seen in 3D. On its way down it already counts as a drawing.
 let isLifted = false;
@@ -126,7 +130,8 @@ function showFloors() {
   // Never a blank canvas.
   if (empty.has(state.shown) || Number(state.shown) > house.floors.length) state.shown = 'both';
   preview.configure(house.floors[floor]);
-  view.setModel(model, { floor, show: state.shown });
+  const options = ui.inspection.sync(house.floors.length, state.shown, view.lift === 0);
+  view.setModel(model, { floor, show: state.shown, ...options });
   showPlan(house);
   view.canvas.setAttribute('aria-label', isLifted ? '3D view of the house' : `House drawing, Floor ${floor + 1}`);
   ui.showFloors({ chosen: isLifted ? state.shown : `${floor + 1}`, isLifted, count: house.floors.length, empty });
@@ -179,7 +184,7 @@ function followLift(lift) {
   if (!isLifted) ui.messages.hide('turn');
   else if (!wasLifted && !hasShownTurning) showTurning();
   if (wasFlat !== (lift === 0)) support.reset();
-  ui.showLift(lift);
+  ui.showLift(lift, view.isLowering);
 }
 
 function showHouse(nextModel = buildHouse(history.current, { previous: model })) {
@@ -217,6 +222,7 @@ function startWith(house, nextModel) {
   tools.resetClipboard();
   tools.clearSelection();
   hideHouseNotices();
+  ui.inspection.sync(house.floors.length, 'both', true);
   history.reset(house);
   Object.assign(state, { floor: 0, shown: 'both' });
   showHouse(nextModel);

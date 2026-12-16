@@ -3,6 +3,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { cutFloor, separateLevels } from './model/inspection.js';
 import { LIMITS } from './house.js';
 import { disposeModel, isPartShown } from './model/building.js';
 import { disposePlanMarks } from './plan-marks.js';
@@ -209,6 +210,8 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
   // The floor that is drawn flat, and what shows in 3D: '1', '2' or 'both'.
   let floor = 0;
   let shown = 'both';
+  let gap = 0;
+  let cutaway = false;
   let bounds = null;
   let lift = 0;
   let angles = START;
@@ -316,9 +319,14 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
   function renderScene(isDrawing, target = null) {
     if (marks) marks.visible = isDrawing;
     if (preview) preview.visible = isDrawing;
+    const back = cutaway && lift === 1 ? axesOf(angles).back : null;
     for (const part of model?.children ?? []) {
       part.visible = isDrawing ? part.name === `Floor ${floor + 1}` : isPartShown(part.name, shown);
-      for (const child of part.children) child.visible = !isDrawing || (child.name === 'Walls' && !marks?.userData.hasWalls);
+      if (back && part.name === 'Roof') part.visible = false;
+      for (const child of part.children) {
+        child.visible = isDrawing ? child.name === 'Walls' && !marks?.userData.hasWalls : child.name !== 'Cutaway' && child.name !== 'Slab rim';
+      }
+      if (back && part.visible) cutFloor(part, back);
     }
     renderer.setRenderTarget(target);
     renderer.clear();
@@ -378,7 +386,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
 
   // A change of size or screen keeps the scale and the point in the middle.
   function resize() {
-    if (solidTracksFit && model?.userData.wallTops.length > 2) solid = fitted(1);
+    if (solidTracksFit && (gap || model?.userData.wallTops.length > 2)) solid = fitted(1);
     else if (lift === 0 && solidTracksFit) isSolidStale = true;
     limitFramings();
     render();
@@ -421,11 +429,14 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
 
     // Short houses keep one framing across floor choices. Taller houses fit the visible
     // levels, so shrinking one must also reset the camera left by its previous framing.
-    setModel(group, { floor: drawnFloor = 0, show = 'both' } = {}) {
+    setModel(group, { floor: drawnFloor = 0, show = 'both', gap: separation = 0, cutaway: cut = false } = {}) {
+      cutaway = cut;
+      const moved = gap !== separation;
+      gap = separation;
       const changed = group !== model;
       const tall = group.userData.wallTops.length > 2;
-      const needsFit = tall || model?.userData.wallTops.length > 2;
-      const refocus = shown !== show && needsFit;
+      const needsFit = gap || tall || model?.userData.wallTops.length > 2;
+      const refocus = moved || (shown !== show && needsFit);
       floor = drawnFloor;
       shown = show;
       if (group !== model) {
@@ -438,10 +449,16 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
       if (changed || refocus) {
         // Measure in model space, before the lift scales the stage.
         stage.remove(group);
+        separateLevels(group, gap);
         group.updateMatrixWorld(true);
         const box = new Box3();
         for (const part of group.children) {
-          if (!tall || isPartShown(part.name, show)) box.expandByObject(part);
+          if (tall && !isPartShown(part.name, show)) continue;
+          // A square cut end may extend past a mitred corner. Keep the
+          // original envelope so turning a cutaway never changes normal fit.
+          for (const child of part.children) {
+            if (child.name !== 'Cutaway' && child.name !== 'Slab rim') box.expandByObject(child);
+          }
         }
         stage.add(group);
         const isSame = bounds ? bounds.equals(box) : box.isEmpty();
@@ -529,6 +546,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
         azimuth: angles.azimuth - dx * TURN_PER_PIXEL,
         polar: clamp(angles.polar - dy * TURN_PER_PIXEL, STEEPEST, LOWEST),
       };
+      if (gap && solidTracksFit) solid = fitted(1);
       limitFramings(allowed);
       render();
       onTurn?.();

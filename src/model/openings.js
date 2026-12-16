@@ -69,6 +69,7 @@ export function addOpeningParts(group, wall, opening, base, { wallTop, fillers, 
   const place = (object, y, extraTurn = 0) => {
     object.position.set(x, y, z);
     object.rotation.y = turn + extraTurn;
+    object.userData.wallId = wall.id;
     group.add(object);
   };
 

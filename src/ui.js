@@ -1,6 +1,7 @@
 import {
   add, addButton, addGroup, addIconButton, addLabelledButton, describe, handFocus, isBlocked, setBlocked,
 } from './elements.js';
+import { createInspection } from './inspection.js';
 import { createMenu } from './menu.js';
 import { createMessages } from './messages.js';
 import { effectiveRoof, roofProblem } from './model/roof.js';
@@ -60,6 +61,7 @@ export function describeRoof(house, shown) {
 
 // Builds the page round the canvas.
 export function createUI(app, {
+  onInspect,
   onTool, onAction, onUndo, onRedo, onSettings, onFloor, onRoof, onFile, onExample, onCopyWalls, onDuplicate, onAdd, onRemove, onLift, onAnimate, onZoom, onFit,
 }) {
   const toolbar = add(app, 'header', 'toolbar');
@@ -77,7 +79,9 @@ export function createUI(app, {
   });
   let floorCount = 0;
   let lifted = false;
-  addButton(choosing, 'floor-button', onAdd, { textContent: '+ Add floor' });
+  const addLevel = addButton(choosing, 'floor-button', onAdd, { textContent: '+ Add' });
+  addLevel.setAttribute('aria-label', '+ Add floor');
+  add(addLevel, 'span', '', { textContent: ' floor' });
   const roof = createMenu(toolbar, { label: 'Roof', items: ROOFS, isChoice: true, onChoose: onRoof });
   roof.root.classList.add('only-lifted');
   createMenu(toolbar, { label: 'File', items: FILE_ITEMS, onChoose: onFile });
@@ -140,7 +144,9 @@ export function createUI(app, {
   const overlay = add(paper, 'div', 'overlay');
   overlay.setAttribute('aria-hidden', 'true');
 
-  function showLift(lift) {
+  const inspection = createInspection(paper, flat, onInspect);
+  function showLift(lift, lowering = false) {
+    inspection.show(lift === 1 && !lowering);
     slider.value = lift;
     track.style.setProperty('--lift', lift);
     slider.setAttribute('aria-valuetext', lift === 0 ? 'Flat' : lift === 1 ? '3D' : `${Math.round(lift * 100)}% lifted`);
@@ -194,6 +200,7 @@ export function createUI(app, {
     },
     messages,
     showLift,
+    inspection,
     showTool(name) {
       panel.hidden = name !== 'select';
       for (const [tool, button] of tools) button.setAttribute('aria-pressed', tool === name);

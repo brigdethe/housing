@@ -17,7 +17,7 @@ To stop it, press Ctrl+C in the terminal.
 
 1. Choose **Room** and drag a rectangle, or choose **Wall** and drag one wall at a time.
 2. Choose **Door** or **Window** and click a wall.
-3. Press **3D**. Drag to turn the house, and choose a **Roof** if you like. To see inside again, turn the roof off or show a single floor.
+3. Press **3D**. Drag to turn the house, and choose a **Roof** if you like. Open **View** to see inside.
 4. Press **Flat** to go back to drawing.
 
 If something goes wrong, use **Undo**. To look at a finished house first, choose **File > Open an example**.
@@ -48,6 +48,8 @@ If something goes wrong, use **Undo**. To look at a finished house first, choose
 - Select a flight and choose **Stair details**. Rise includes the starting ceiling height and a 1 ft slab. Each 12.5 ft run has enough equal steps to keep rise per step at or below 7.5 in. The underside follows the pitch 0.35 ft below the tread edges and levels out at the base.
 - Headroom measures the smallest vertical gap over any tread to a slab, flight or roof, accounting for stair openings. **Low headroom** flags less than 6 ft 8 in. A flight touching the last tread from above blocks the edit. These are sketch conventions and give no assurance of code compliance or structural safety.
 - Before using 3D, enclose the entire stair opening upstairs. Leave a clear strip 1 ft deep across the width at the uphill end, in the direction of the arrow on the floor below.
+- At full lift, open **View**. **Cutaway** removes the roof and near exterior walls as you turn. **Explode** shows all floors and adds a gap between levels. Adjust **Floor separation** with the slider or arrow keys. You can use both together.
+- **Escape** closes View and returns focus to its button. Uncheck either option to turn it off. Isolating a floor collapses the stack. **Flat** clears both options. Neither changes your drawing or undo history.
 - In 3D, choose **All floors** or isolate a nonempty level. Return to Flat to edit the isolated floor. The roof goes on the highest enclosed level and exposed lower sections get flat roofs. Gable and hip roofs shorten their usual 1 ft eaves near neighbouring buildings.
 
 ## Support an overhang or balcony

@@ -67,7 +67,7 @@ for (const [size, viewport] of Object.entries({ 'a computer': WIDE, 'a phone': P
     await button(page, 'Close message').focus();
     await page.keyboard.press('Enter');
     assert.deepEqual(await tabThrough(page),
-      [...TOOLS, 'Undo', 'All floors', '+ Add floor', 'Roof', 'File', ...LIFT, ...ZOOM], 'lifted');
+      [...TOOLS, 'Undo', 'All floors', '+ Add floor', 'Roof', 'File', ...LIFT, ...ZOOM, 'View'], 'lifted');
   });
 }
 

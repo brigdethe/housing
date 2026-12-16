@@ -23,7 +23,9 @@ function addSlab(group, area, holes, from, to) {
   if (slab.length === 0) return;
   group.add(new Mesh(raise(fromRings(slab), from, to), white));
   // The walls standing on the edge already draw the line there.
-  group.add(planLines(slab, from, to, { drawn: edgesOf(area) }));
+  const lines = planLines(slab, from, to, { drawn: edgesOf(area) });
+  lines.userData.slab = { slab, from, to };
+  group.add(lines);
 }
 
 function buildFloor(data, level, stairs, base, { wallTops, fillers }) {
@@ -62,11 +64,13 @@ function buildFloor(data, level, stairs, base, { wallTops, fillers }) {
   const holes = level === 0 ? [] : stairs.map((s) => toRings(stairFootprint(s)));
   addSlab(group, outerArea(data.walls, wallThickness), holes, base - (level === 0 ? GROUND : SLAB), base);
 
+  const start = group.children.length;
   const { whole, cut } = joinWalls(data);
   const walls = new Mesh(raise(fromRings(cut), base, base + WALL), [wallTop, white]);
   walls.name = 'Walls';
   group.add(walls);
   group.add(planLines(whole, base, base + WALL));
+  for (const child of group.children.slice(start)) child.userData.fullWall = true;
   for (const opening of data.openings) {
     addOpeningParts(group, data.walls.find((w) => w.id === opening.wallId), opening, base, { wallTop, fillers, wallHeight: WALL, wallThickness });
   }
@@ -122,6 +126,7 @@ export function buildHouse(house, { show = 'both', previous } = {}) {
       group = buildFloor(data, level, holes, base, { wallTops, fillers: local });
       group.userData = { data, holes, base, fillers: local };
     }
+    group.userData.level = level;
     fillers.push(...group.userData.fillers);
     model.add(group);
   });
@@ -137,6 +142,7 @@ export function buildHouse(house, { show = 'both', previous } = {}) {
       group.userData = { stairs, base, rise: profile.rise };
       for (const flight of stairs) outlined(group, stairGeometry(flight, base, profile));
     }
+    group.userData.level = level;
     model.add(group);
   });
   const roof = isPartShown('Roof', show) ? buildRoof(house) : null;

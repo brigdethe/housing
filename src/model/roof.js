@@ -175,6 +175,8 @@ export function buildRoof(house) {
     }
   }
 
+  for (const piece of group.children) piece.userData.level = level;
+
   // Each slab covers only the ceiling immediately below it.
   for (let i = level - 1; i >= 0; i--) {
     const below = house.floors[i];
@@ -182,7 +184,9 @@ export function buildRoof(house) {
     const area = outerArea(below.walls, below.wallThickness);
     const decks = (house.floors[i + 1].balconies ?? []).map((item) => toRings(accessoryCorners('balcony', item)));
     const low = withoutSlivers(cutHoles(area, [...covered, ...decks]), below.wallThickness ?? SIZES.wallThickness);
+    const start = group.children.length;
     if (low.length) addFlat(group, low, levels[i + 1] - SIZES.slab, [...wallEdges(below), ...upper], upper.map(([corner]) => corner));
+    for (const piece of group.children.slice(start)) piece.userData.level = i;
     covered = area;
   }
   return group;
