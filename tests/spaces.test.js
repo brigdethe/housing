@@ -30,6 +30,17 @@ test('nested and vertex-touching shapes have disjoint areas', () => {
   assert.deepEqual(rooms(addRoom(middle, 0, p(5, 5), p(6, 6))).map((room) => room.area), [256, 143, 16, 1]);
 });
 
+test('dragging an outer room leaves nested walls, openings and stairs in place', () => {
+  const outer = addRoom(createHouse(), 0, p(0, 0), p(40, 32));
+  const nested = addRoom(outer, 0, p(10, 8), p(30, 24));
+  const furnished = addStairs(addOpening(nested, 0, 'window', 'w5', 5), p(20, 16));
+  const moved = moveRoom(furnished, 0, rooms(outer)[0].id, 1, 1);
+  assert.deepEqual(rooms(moved)[0].box.origin, p(1, 1));
+  assert.deepEqual(rooms(moved)[1], rooms(furnished)[1]);
+  assert.deepEqual(moved.floors[0].openings, furnished.floors[0].openings);
+  assert.deepEqual(moved.stairs, furnished.stairs);
+});
+
 test('shared room drag moves opening and stair and rejects a collapse', () => {
   const shared = addRoom(named, 0, p(20, 0), p(30, 20));
   const furnished = addStairs(addOpening(shared, 0, 'door', 'w1', 7), p(10, 10));

@@ -330,8 +330,13 @@ export function moveRoom(house, floor, id, dx, dz) {
   const room = spaceById(house.floors[floor], id);
   if (!room || ![dx, dz].every(Number.isFinite)) return house;
   const shift = (p) => ({ ...p, x: p.x + dx, z: p.z + dz });
-  const next = reshape(house, floor, (p) =>
-    room.points.some((q) => samePoint(p, q)) || inside(room, p) ? shift(p) : p);
+  // A ray cast is ambiguous at vertices. A disconnected room keeps every
+  // boundary joint, including junctions on its straight edges.
+  const nested = room.holes.flatMap((hole) => hole.points);
+  const next = reshape(house, floor, (p) => {
+    if (nested.some((q) => samePoint(p, q))) return p;
+    return room.points.some((q) => samePoint(p, q)) || inside(room, p) ? shift(p) : p;
+  });
   if (next === house) return house;
   const stairs = house.stairs.map((s) => s.floor === floor && inside(room, s) ? shift(s) : s);
   const result = { ...next, stairs };
