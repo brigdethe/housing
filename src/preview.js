@@ -430,7 +430,7 @@ export function createPreview(view, { overlay, bar, controls }) {
           const axis = horizontal ? 'y' : 'x';
           const size = horizontal ? h : w;
           const room = horizontal ? height : width;
-          const gap = size + 4;
+          const gap = size + (horizontal ? 4 : 24);
           const shift = one[axis] + gap + size / 2 + EDGE <= room ? gap : -gap;
           two[axis] = within(one[axis] + shift, size, room);
           one[axis] = within(two[axis] - shift, size, room);
