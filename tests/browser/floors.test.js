@@ -478,3 +478,40 @@ for (const count of [20, 100]) {
     assert.equal(await scale(), whole);
   });
 }
+
+for (const remote of [false, true]) {
+  const change = remote ? 'a save in another tab' : 'Remove top floor';
+  const count = remote ? 20 : 3;
+  const house = addRoom(addFloor(tower(count - 1)), count - 1, p(80, 80), p(92, 92));
+  appTest('surviving floors are onscreen after ' + change + ' removes the isolated level', {
+    house, reducedMotion: true,
+  }, async (page) => {
+    await lift(page);
+    await choose(page, 'Floor ' + count);
+    await settle(page);
+    if (remote) {
+      const other = await page.context().newPage();
+      await other.goto(page.url());
+      await other.waitForFunction(() => window.houseBuilder?.view);
+      await commit(other, tower(2));
+      await other.close();
+      await page.waitForFunction(() => window.houseBuilder.house.floors.length === 2);
+    } else {
+      await choose(page, 'Remove top floor');
+      await choose(page, 'Remove');
+      await page.locator('dialog').waitFor({ state: 'detached' });
+    }
+    assert.deepEqual(await chosen(page), ['All floors']);
+    await settle(page);
+    // Ignore transient notices while comparing the actual rendered floors.
+    const picture = () => page.locator('canvas').screenshot({ style: '.notice { visibility: hidden !important; }' });
+    const automatic = await picture();
+    await choose(page, 'Show the whole house');
+    await settle(page);
+    const fitted = await picture();
+    assert.ok(await differentPixels(page, automatic, fitted) < 60, 'already framed like a manual fit');
+    await choose(page, 'Floor 1');
+    await settle(page);
+    assert.ok(await differentPixels(page, automatic, await picture()) > 1000, 'upper floor was visible');
+  });
+}

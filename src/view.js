@@ -409,12 +409,13 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
       render();
     },
 
-    // `group` is from buildHouse, with both floors. Flat, only the walls of `floor` are drawn.
-    // In 3D `show` says what is seen: '1', '2' or 'both' floors. The view stays where it is, as
-    // if all of the house showed. Giving the same group again only changes what shows.
+    // Short houses keep one framing across floor choices. Taller houses fit the visible
+    // levels, so shrinking one must also reset the camera left by its previous framing.
     setModel(group, { floor: drawnFloor = 0, show = 'both' } = {}) {
       const changed = group !== model;
-      const refocus = shown !== show && group.userData.wallTops.length > 2;
+      const tall = group.userData.wallTops.length > 2;
+      const needsFit = tall || model?.userData.wallTops.length > 2;
+      const refocus = shown !== show && needsFit;
       floor = drawnFloor;
       shown = show;
       if (group !== model) {
@@ -430,13 +431,13 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
         group.updateMatrixWorld(true);
         const box = new Box3();
         for (const part of group.children) {
-          if (group.userData.wallTops.length <= 2 || isPartShown(part.name, show)) box.expandByObject(part);
+          if (!tall || isPartShown(part.name, show)) box.expandByObject(part);
         }
         stage.add(group);
         const isSame = bounds ? bounds.equals(box) : box.isEmpty();
         if (!isSame) isSolidStale = true;
         bounds = box.isEmpty() ? null : box;
-        if (refocus || (lift > 0 && !isSame && group.userData.wallTops.length > 2)) {
+        if (refocus || (lift > 0 && !isSame && needsFit)) {
           solid = fitted(1);
           isSolidStale = false;
         }
