@@ -1,3 +1,4 @@
+import { reconcileRoof } from './model/roof.js';
 import { addFloor, changeFloor, isStairSpotTaken } from './edits.js';
 import { onGrid, pointOnWall, wallLength } from './house.js';
 import { inside, roomKey, spaces } from './spaces.js';
@@ -157,7 +158,7 @@ export function transform(house, selection, action, options = {}) {
   }
 
   const base = stairs.some((s) => !house.floors[s.floor + 1]) ? addFloor(house) : house;
-  const next = { ...base, nextId, stairs, floors: base.floors.map((f, i) => i === floor ? updated : f) };
+  const next = reconcileRoof({ ...base, nextId, stairs, floors: base.floors.map((f, i) => i === floor ? updated : f) });
   if (stairs.some((s) => isStairSpotTaken(next, s))) return house;
   try {
     parseHouse(serializeHouse(next));

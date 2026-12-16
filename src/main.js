@@ -1,3 +1,4 @@
+import { setRoofSection } from './model/roof.js';
 import '@fontsource/dm-sans/latin-400.css';
 import '@fontsource/dm-sans/latin-500.css';
 import '@fontsource/dm-sans/latin-600.css';
@@ -45,6 +46,8 @@ const ui = createUI(document.querySelector('#app'), {
   onFloor: chooseFloor,
   onSettings: () => dimensions.settings(),
   onRoof: chooseRoof,
+  onRoofSection: (key, style, pitch) => commit(setRoofSection(state.house, key, style, pitch)),
+  onLocate: (section) => view.locateRoof(section),
   onFile: (name) => fileActions[name](),
   onExample: openExample,
   onCopyWalls: () => commit(copyOutsideWalls(state.house, state.floor)),
@@ -56,7 +59,7 @@ const ui = createUI(document.querySelector('#app'), {
   onZoom: (factor) => view.zoomAt(factor),
   onFit: () => view.fit(),
   onInspect: (options) => {
-    if (options.gap && state.shown !== 'both') showOnly('both');
+    if ((options.gap || options.editRoof) && state.shown !== 'both') showOnly('both');
     else view.setModel(model, { floor: state.floor, show: state.shown, ...options });
   },
 });
@@ -254,7 +257,7 @@ function showChange(before, after) {
     const isHidden = roof || floors.some((isChanged, floor) => isChanged && state.shown !== `${floor + 1}`);
     if (isHidden) showOnly('both');
   } else if (!floors[state.floor] && floors.some(Boolean)) drawFloor(floors.indexOf(true));
-  else if (roof && !floors[state.floor]) ui.messages.show('roof', `The roof is now ${ROOF_NAMES[after.roof]}.`, { isBrief: true });
+  else if (roof && !floors[state.floor]) ui.messages.show('roof', after.roofSections ? 'Roof sections changed.' : `The roof is now ${ROOF_NAMES[after.roof]}.`, { isBrief: true });
 }
 
 // Undoes or redoes one step. During a drag it only stops the drag.

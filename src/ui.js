@@ -47,7 +47,7 @@ const KEY_STEPS = {
 export function describeRoof(house, shown) {
   const { roof } = house;
   const choices = Object.fromEntries(ROOFS.map(({ name }) =>
-    [name, { reason: ROOF_REASONS[roofProblem(house, name)] ?? null, isChosen: name === roof }]));
+    [name, { reason: ROOF_REASONS[roofProblem(house, name)] ?? null, isChosen: !house.roofSections && name === roof }]));
   const effective = effectiveRoof(house);
   let note = '';
   if (roof !== 'none') {
@@ -56,12 +56,13 @@ export function describeRoof(house, shown) {
     else if (effective !== roof) note = `Showing a flat roof for now, because a ${roof} roof needs a rectangular house.`;
     else note = 'To see inside, choose Off or show a single floor.';
   }
+  if (house.roofSections) note = 'Choosing a roof resets all section edits.';
   return { note, choices };
 }
 
 // Builds the page round the canvas.
 export function createUI(app, {
-  onInspect,
+  onInspect, onRoofSection, onLocate,
   onTool, onAction, onUndo, onRedo, onSettings, onFloor, onRoof, onFile, onExample, onCopyWalls, onDuplicate, onAdd, onRemove, onLift, onAnimate, onZoom, onFit,
 }) {
   const toolbar = add(app, 'header', 'toolbar');
@@ -144,7 +145,7 @@ export function createUI(app, {
   const overlay = add(paper, 'div', 'overlay');
   overlay.setAttribute('aria-hidden', 'true');
 
-  const inspection = createInspection(paper, flat, onInspect);
+  const inspection = createInspection(paper, flat, onInspect, onRoofSection, onLocate);
   function showLift(lift, lowering = false) {
     inspection.show(lift === 1 && !lowering);
     slider.value = lift;
@@ -254,7 +255,10 @@ export function createUI(app, {
       }
       floors.show({ choices, note: '' });
     },
-    showRoof: (house, shown) => roof.show(describeRoof(house, shown)),
+    showRoof(house, shown) {
+      roof.show(describeRoof(house, shown));
+      inspection.load(house);
+    },
     // The buttons for a selected part, or null for nothing.
     showActions(type, bearing = false) {
       if (!type) handFocus(bar, currentTool);

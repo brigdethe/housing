@@ -1,5 +1,6 @@
+import { fromRings, raise } from './model/shapes.js';
 import {
-  Box3, Color, Group, HalfFloatType, MeshBasicMaterial, OrthographicCamera, SRGBColorSpace, Scene, Vector3, WebGLRenderTarget,
+  Box3, Color, Group, HalfFloatType, Mesh, MeshBasicMaterial, OrthographicCamera, SRGBColorSpace, Scene, Vector3, WebGLRenderTarget,
   WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -207,6 +208,8 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
   let model = null;
   let marks = null;
   let preview = null;
+  let marker = null;
+  const tint = new MeshBasicMaterial({ color: 0x147ccc, transparent: true, opacity: 0.45, depthTest: false, depthWrite: false });
   // The floor that is drawn flat, and what shows in 3D: '1', '2' or 'both'.
   let floor = 0;
   let shown = 'both';
@@ -469,6 +472,21 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
           solidTracksFit = true;
           isSolidStale = false;
         }
+      }
+      render();
+    },
+
+    // A translucent plan footprint stays visible through slopes and when Off.
+    locateRoof(section) {
+      if (marker) {
+        stage.remove(marker);
+        marker.geometry.dispose();
+        marker = null;
+      }
+      if (section) {
+        const y = section.base + gap * section.level;
+        marker = new Mesh(raise(fromRings([section.polygon]), y, y + 0.03), tint);
+        stage.add(marker);
       }
       render();
     },

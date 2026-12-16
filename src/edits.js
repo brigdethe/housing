@@ -1,3 +1,4 @@
+import { reconcileRoof } from './model/roof.js';
 import { accessoryList, FLOOR_LIMITS, validSize, SIZES, LIMITS, distance, findOpeningSlot, onGrid, pointOnWall, wallLength } from './house.js';
 import { attachedTo } from './support.js';
 import { inside, reconcileNames, spaceById, spaces } from './spaces.js';
@@ -31,7 +32,7 @@ export function changedParts(before, after) {
       if (after.floors[floor] && !sameData(flights(before, floor), flights(after, floor))) floors[floor] = true;
     }
   }
-  return { floors, roof: before.roof !== after.roof };
+  return { floors, roof: before.roof !== after.roof || !sameData(before.roofSections, after.roofSections) };
 }
 
 // False for anything that isn't a number, too.
@@ -47,7 +48,10 @@ export function changeFloor(house, floor, changes, nextId = house.nextId) {
   if (!after.walls.every(({ a, b }) => isInReach(a) && isInReach(b))) return house;
   const connected = connectFloor(after, nextId);
   if (sameData(connected.floor, before) || isFull(connected.floor)) return house;
-  return { ...house, nextId: connected.nextId, floors: house.floors.map((data, i) => (i === floor ? reconcileNames(before, connected.floor) : data)) };
+  const floors = house.floors.map((data, i) => (i === floor ? reconcileNames(before, connected.floor) : data));
+  const sameWalls = before.walls.length === connected.floor.walls.length &&
+    before.walls.every((wall, i) => wall.id === connected.floor.walls[i].id);
+  return reconcileRoof({ ...house, nextId: connected.nextId, floors }, sameWalls ? house : null);
 }
 
 function addLines(house, floor, lines) {
@@ -236,7 +240,7 @@ function setAccessories(house, floor, key, items, nextId = house.nextId) {
   if (items.length) data[key] = items;
   else delete data[key];
   floors[floor] = data;
-  return { ...house, floors, nextId };
+  return reconcileRoof({ ...house, floors, nextId });
 }
 
 export function addColumn(house, floor, { x, z }, snapped = false) {
@@ -285,7 +289,7 @@ export function addFloor(house) {
 export function removeTopFloor(house) {
   if (house.floors.length === 1) return house;
   const floors = house.floors.slice(0, -1);
-  return { ...house, floors, stairs: house.stairs.filter((s) => s.floor + 1 < floors.length) };
+  return reconcileRoof({ ...house, floors, stairs: house.stairs.filter((s) => s.floor + 1 < floors.length) });
 }
 
 export function isFloorEmpty(house, floor) {
@@ -310,7 +314,7 @@ export function setConstruction(house, floor, settings) {
   if (sameData(data, next)) return house;
   const floors = house.floors.slice();
   floors[floor] = next;
-  return { ...house, floors };
+  return reconcileRoof({ ...house, floors }, house);
 }
 
 export function duplicateFloor(house, floor) {
@@ -326,7 +330,7 @@ export function duplicateFloor(house, floor) {
   if (source.columns) floors[floor].columns = source.columns.map((p) => ({ ...p, id: `c${nextId++}` }));
   if (source.roomNames) floors[floor].roomNames = source.roomNames.map(({ name, wallIds }) =>
     ({ name, wallIds: wallIds.map((id) => ids.get(id)) }));
-  return { ...house, floors, nextId };
+  return reconcileRoof({ ...house, floors, nextId });
 }
 
 export function copyOutsideWalls(house, floor = 1) {
@@ -342,7 +346,10 @@ export function copyOutsideWalls(house, floor = 1) {
 }
 
 export function setRoof(house, roof) {
-  return roof === house.roof || !ROOFS.includes(roof) ? house : { ...house, roof };
+  if (!ROOFS.includes(roof) || (roof === house.roof && !house.roofSections)) return house;
+  const next = { ...house, roof };
+  delete next.roofSections;
+  return next;
 }
 
 // Exact edits and whole-room drags preserve the wall graph. A merge or a

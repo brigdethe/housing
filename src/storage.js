@@ -1,3 +1,4 @@
+import { roofSections, validRoofChoice } from './model/roof.js';
 import { FLOOR_LIMITS, validSize, LIMITS, findOpeningSlot } from './house.js';
 import { roomKey, spaces } from './spaces.js';
 import { isConnected } from './walls.js';
@@ -148,6 +149,23 @@ export function parseHouse(text) {
   const nextId = field(data, 'nextId');
   check(Number.isSafeInteger(nextId) && nextId > 0);
   const house = { version: 2, nextId: Math.max(nextId, highest + 1), roof, floors, stairs };
+  if (version === 2 && field(data, 'roofSections') !== undefined) {
+    let sections;
+    try {
+      sections = new Map(roofSections(house).map((section) => [section.key, section]));
+    } catch {
+      refuse();
+    }
+    const entries = listOf(data.roofSections, sections.size).map((entry) => {
+      const key = field(entry, 'key');
+      const style = field(entry, 'style');
+      const pitch = field(entry, 'pitch');
+      check(sections.has(key) && validRoofChoice(sections.get(key), style, pitch));
+      sections.delete(key);
+      return pitch === undefined ? { key, style } : { key, style, pitch };
+    });
+    if (entries.length) house.roofSections = entries;
+  }
   check(fitsFile(house));
   return house;
 }

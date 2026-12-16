@@ -1,6 +1,7 @@
+import { createRoofEditor } from './roof-editor.js';
 import { add, addButton, addGroup, handFocus, newId } from './elements.js';
 
-export function createInspection(paper, flat, onChange) {
+export function createInspection(paper, flat, onChange, onRoofSection, onLocate) {
   const root = add(paper, 'div', 'inspection');
   const trigger = addButton(root, 'panel text-button', () => toggle(panel.hidden), { textContent: 'View' });
   const panel = addGroup(root, 'panel view-panel', '3D view');
@@ -24,7 +25,23 @@ export function createInspection(paper, flat, onChange) {
   range.setAttribute('aria-label', 'Floor separation');
   distance.remove();
 
+  const edit = addButton(panel, 'text-button edit-roof', () => {
+    cut.checked = false;
+    display();
+    onChange({ ...read(), editRoof: true });
+    section.hidden = edit.hidden = true;
+    editor.open();
+  }, { textContent: 'Roof sections' });
+  const editor = createRoofEditor(panel, onRoofSection, onLocate, () => {
+    section.hidden = edit.hidden = false;
+    edit.focus();
+  });
+
   function toggle(open) {
+    if (!open && edit.hidden) {
+      editor.close();
+      section.hidden = edit.hidden = false;
+    }
     trigger.setAttribute('aria-expanded', String(open));
     panel.hidden = !open;
     if (open) cut.focus();
@@ -60,6 +77,7 @@ export function createInspection(paper, flat, onChange) {
     onChange(read());
   }
   return {
+    load: editor.load,
     show(full) {
       if (!full) {
         handFocus(root, flat);

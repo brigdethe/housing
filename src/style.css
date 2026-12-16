@@ -1012,3 +1012,24 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
   .inspection { --base: var(--edge); }
   .inspection button.panel { width: 56px; }
 }
+
+.edit-roof { width: 100%; justify-content: center; }
+.roof-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 60px;
+  gap: 4px;
+  padding: 4px 0;
+}
+.roof-map { grid-column: 2; grid-row: 1; }
+.roof-map svg { width: 100%; height: 40px; }
+.roof-editor select {
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  min-height: var(--target);
+}
+.roof-editor small, .roof-editor .separation { grid-column: 1 / -1; }
+.roof-editor small { padding: 4px; font-size: 12px; }

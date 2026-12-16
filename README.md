@@ -50,6 +50,8 @@ If something goes wrong, use **Undo**. To look at a finished house first, choose
 - Before using 3D, enclose the entire stair opening upstairs. Leave a clear strip 1 ft deep across the width at the uphill end, in the direction of the arrow on the floor below.
 - At full lift, open **View**. **Cutaway** removes the roof and near exterior walls as you turn. **Explode** shows all floors and adds a gap between levels. Adjust **Floor separation** with the slider or arrow keys. You can use both together.
 - **Escape** closes View and returns focus to its button. Uncheck either option to turn it off. Isolating a floor collapses the stack. **Flat** clears both options. Neither changes your drawing or undo history.
+- At full lift, choose **View** → **Roof sections**. The blue footprint on the house and plan identifies the selected section, even when off. This shows all floors and turns off Cutaway. Choose Off, Flat, Gable or Hip. Slopes require a rectangular top section. Pitch sets the rise in inches per 12 inches of run. Terraces below stay flat or open for clearance.
+- Changes apply immediately. **Undo** restores a step. Choosing a whole-house **Roof** resets section edits. Unchanged outlines keep their choices. Thickness changes and wall resizes can carry choices across a unique overlap. Recheck after changing outlines, especially after splitting or merging sections, which can reset affected choices.
 - In 3D, choose **All floors** or isolate a nonempty level. Return to Flat to edit the isolated floor. The roof goes on the highest enclosed level and exposed lower sections get flat roofs. Gable and hip roofs shorten their usual 1 ft eaves near neighbouring buildings.
 
 ## Support an overhang or balcony
@@ -83,7 +85,7 @@ The browser keeps one house at a time, so save a copy before you start another o
 - There is no fixed floor count. Files can be up to 5 MiB. Each floor can have 2,000 walls, 2,000 openings, 200 columns and 100 balconies. Each house can have 200 flights of stairs. Large houses depend on available browser storage and graphics memory.
 - Doors are 3 ft wide, windows are 4 ft wide and stairs are 12 ft 6 in long.
 - Walls are straight. There are no curved walls.
-- Gable and hip roofs need a rectangular house. Other shapes can have a flat roof.
+- Whole-house gable and hip roofs need rectangular outlines. Use **Roof sections** to slope a rectangular wing beside an irregular one.
 - It is for trying out ideas. It doesn't check whether a house could stand up or meets building rules, so don't use it for real construction plans.
 - It has been tested only in Chrome on Windows. Touch was tested with simulated fingers, not on a real tablet or phone.
 
