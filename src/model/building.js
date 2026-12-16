@@ -108,7 +108,7 @@ export function buildHouse(house, { show = 'both', previous } = {}) {
   const wallTops = [];
   const fillers = [];
   const levels = elevations(house);
-  model.userData = { wallTops, fillers, levels };
+  model.userData = { wallTops, fillers, levels, materials: house.materials };
   const flights = house.floors.map(() => []);
   for (const s of house.stairs) flights[s.floor].push(s);
   house.floors.forEach((data, level) => {

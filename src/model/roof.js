@@ -163,7 +163,9 @@ function addSlopes(group, { middle, way, long, wide }, style, base, overhang, TH
   // The walls below and the roof above already draw the edges of the gable ends.
   if (!isGable) return;
   const gableEnd = (ahead) => [at(ahead, base, -wallSide), at(ahead, peak - ROOF, 0), at(ahead, base, wallSide)];
-  group.add(new Mesh(fillShapes([gableEnd(wallEnd), gableEnd(-wallEnd).reverse()]), white));
+  const endWall = new Mesh(fillShapes([gableEnd(wallEnd), gableEnd(-wallEnd).reverse()]), white);
+  endWall.name = 'Gable wall';
+  group.add(endWall);
 }
 
 // Takes out the parts of an area that are narrower than a wall.

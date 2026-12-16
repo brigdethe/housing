@@ -1,3 +1,4 @@
+import { setMaterial } from './materials.js';
 import { setRoofSection } from './model/roof.js';
 import '@fontsource/dm-sans/latin-400.css';
 import '@fontsource/dm-sans/latin-500.css';
@@ -46,6 +47,7 @@ const ui = createUI(document.querySelector('#app'), {
   onFloor: chooseFloor,
   onSettings: () => dimensions.settings(),
   onRoof: chooseRoof,
+  onMaterial: (part, item) => commit(setMaterial(state.house, part, item)),
   onRoofSection: (key, style, pitch) => commit(setRoofSection(state.house, key, style, pitch)),
   onLocate: (section) => view.locateRoof(section),
   onFile: (name) => fileActions[name](),

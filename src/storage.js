@@ -1,3 +1,4 @@
+import { validMaterial } from './materials.js';
 import { roofSections, validRoofChoice } from './model/roof.js';
 import { FLOOR_LIMITS, validSize, LIMITS, findOpeningSlot } from './house.js';
 import { roomKey, spaces } from './spaces.js';
@@ -149,6 +150,14 @@ export function parseHouse(text) {
   const nextId = field(data, 'nextId');
   check(Number.isSafeInteger(nextId) && nextId > 0);
   const house = { version: 2, nextId: Math.max(nextId, highest + 1), roof, floors, stairs };
+  if (version === 2 && field(data, 'materials') !== undefined) {
+    check(isRecord(data.materials));
+    for (const [part, item] of Object.entries(data.materials)) {
+      check(isRecord(item) && validMaterial(part, item));
+      house.materials ??= {};
+      house.materials[part] = { finish: item.finish, color: item.color };
+    }
+  }
   if (version === 2 && field(data, 'roofSections') !== undefined) {
     let sections;
     try {

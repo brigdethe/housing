@@ -1,3 +1,4 @@
+import { createDaylight } from './daylight.js';
 import { fromRings, raise } from './model/shapes.js';
 import {
   Box3, Color, Group, HalfFloatType, Mesh, MeshBasicMaterial, OrthographicCamera, SRGBColorSpace, Scene, Vector3, WebGLRenderTarget,
@@ -193,9 +194,10 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
   mount.append(canvas);
 
   const renderer = new WebGLRenderer({ canvas, context });
-  renderer.setClearColor(0xffffff, 1);
   renderer.autoClear = false;
   const scene = new Scene();
+  const daylight = createDaylight(scene, renderer);
+  let sun = null;
   const stage = new Group();
   scene.add(stage);
   const camera = new OrthographicCamera();
@@ -331,9 +333,14 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
       }
       if (back && part.visible) cutFloor(part, back);
     }
+    // WebGL restoration resets the clear color too.
+    const full = !isDrawing && lift === 1 && bounds;
+    renderer.setClearColor(full && sun ? 0xeeeae2 : 0xffffff, 1);
     renderer.setRenderTarget(target);
     renderer.clear();
-    renderer.render(scene, camera);
+    if (full && (sun || model.userData.materials)) {
+      daylight(model, bounds, sun, camera);
+    } else renderer.render(scene, camera);
     renderer.setRenderTarget(null);
   }
 
@@ -432,7 +439,8 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
 
     // Short houses keep one framing across floor choices. Taller houses fit the visible
     // levels, so shrinking one must also reset the camera left by its previous framing.
-    setModel(group, { floor: drawnFloor = 0, show = 'both', gap: separation = 0, cutaway: cut = false } = {}) {
+    setModel(group, { floor: drawnFloor = 0, show = 'both', gap: separation = 0, cutaway: cut = false, sun: light = null } = {}) {
+      sun = light;
       cutaway = cut;
       const moved = gap !== separation;
       gap = separation;

@@ -63,7 +63,7 @@ export function describeRoof(house, shown) {
 
 // Builds the page round the canvas.
 export function createUI(app, {
-  onInspect, onRoofSection, onLocate,
+  onInspect, onRoofSection, onLocate, onMaterial,
   onTool, onAction, onUndo, onRedo, onSettings, onFloor, onRoof, onFile, onExample, onCopyWalls, onDuplicate, onAdd, onRemove, onLift, onAnimate, onZoom, onFit,
 }) {
   const toolbar = add(app, 'header', 'toolbar');
@@ -146,7 +146,7 @@ export function createUI(app, {
   const overlay = add(paper, 'div', 'overlay');
   overlay.setAttribute('aria-hidden', 'true');
 
-  const inspection = createInspection(paper, flat, onInspect, onRoofSection, onLocate);
+  const inspection = createInspection(paper, flat, onInspect, onRoofSection, onLocate, onMaterial);
   function showLift(lift, lowering = false) {
     inspection.show(lift === 1 && !lowering);
     slider.value = lift;
