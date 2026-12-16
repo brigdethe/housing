@@ -3,6 +3,7 @@ export const SIZES = {
   wallThickness: 0.5,
   slab: 1,
   column: 1,
+  rail: 0.12,
   grid: 0.5,
   openingMargin: 0.5,
   door: { width: 3, height: 7, sill: 0 },

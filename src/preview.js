@@ -419,14 +419,24 @@ export function createPreview(view, { overlay, bar, controls }) {
         const [a, b, c] = interval.points.map(onCanvas);
         const horizontal = interval.axis === 'x';
         segments.push([interval.points[0], interval.points[2]]);
-        spacing.forEach((label, i) => {
-          const mid = (axis) => ((i ? b : a)[axis] + (i ? c : b)[axis]) / 2;
-          const stagger = horizontal && Math.abs(a.x - b.x) < label.offsetWidth + 4 ? i * 22 : 0;
-          move(label, {
-            x: within(mid('x') - (horizontal ? 0 : label.offsetWidth / 2 + 12), label.offsetWidth, width),
-            y: within(mid('y') + (horizontal ? 22 + stagger : 0), label.offsetHeight, height),
-          });
-        });
+        // Both marks show the same measurement. Check their centres after
+        // clamping, since the canvas edge can collapse even a long interval.
+        const { offsetWidth: w, offsetHeight: h } = spacing[0];
+        const [one, two] = [a, c].map((end) => ({
+          x: within((end.x + b.x) / 2 - (horizontal ? 0 : w / 2 + 12), w, width),
+          y: within((end.y + b.y) / 2 + (horizontal ? 22 : 0), h, height),
+        }));
+        if (Math.abs(one.x - two.x) < w + 4 && Math.abs(one.y - two.y) < h + 4) {
+          const axis = horizontal ? 'y' : 'x';
+          const size = horizontal ? h : w;
+          const room = horizontal ? height : width;
+          const gap = size + 4;
+          const shift = one[axis] + gap + size / 2 + EDGE <= room ? gap : -gap;
+          two[axis] = within(one[axis] + shift, size, room);
+          one[axis] = within(two[axis] - shift, size, room);
+        }
+        move(spacing[0], one);
+        move(spacing[1], two);
       }
       segments.forEach(([from, to], i) => {
         const line = guides[i];

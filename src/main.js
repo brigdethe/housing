@@ -237,7 +237,7 @@ function commit(house, autoFlipped = false) {
   history.commit(house);
   saving.keepStep();
   if (autoFlipped && house === state.house) {
-    ui.messages.show('miss', 'Door flipped to swing clear of the wall.', { isBrief: true });
+    ui.messages.show('miss', 'Door flipped to swing clear.', { isBrief: true });
   }
 }
 

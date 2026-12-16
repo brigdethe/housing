@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import { Box3 } from 'three';
 import { createHouse } from '../src/house.js';
 import {
-  addBalcony, addColumn, addFloor, addRoom, addStairs, addWall, copyOutsideWalls, duplicateFloor,
+  addBalcony, addColumn, addFloor, addOpening, flipDoor, addRoom, addStairs, addWall, copyOutsideWalls, duplicateFloor,
   moveAccessory, moveRoom, moveWall, removePart, setConstruction, toggleBearing,
 } from '../src/edits.js';
-import { collisions } from '../src/geometry.js';
+import { collisions, preferFlip } from '../src/geometry.js';
 import { buildHouse, disposeModel } from '../src/model/building.js';
 import { spaces } from '../src/spaces.js';
 import { parseHouse, serializeHouse } from '../src/storage.js';
@@ -95,6 +95,32 @@ test('balconies need an attachment and full support, add no rooms and never exte
   const slab = new Box3().setFromObject(model.getObjectByName('Balcony'));
   assert.deepEqual([slab.min.y, slab.max.y], [11, 12]);
   assert.equal(model.getObjectByName('Floor 2').children.filter((c) => c.name === 'Rail').length, 3);
+  disposeModel(model);
+});
+
+test('door swings clear the actual balcony rails in both placement orders and after Flip', () => {
+  const pair = upper(marked);
+  const floor = pair.floors[1];
+  const host = floor.walls.find(edge);
+  // Draw the host left to right so the default swing opens onto the deck.
+  if (host.a.x > host.b.x) [host.a, host.b] = [host.b, host.a];
+  const place = (house) => addOpening(house, 1, 'door', host.id, 6);
+  const deck = (house, depth = 2) => addBalcony(house, 1, p(2, 10), p(10, 10 + depth));
+  for (const both of [place(deck(pair)), deck(place(pair))]) {
+    const { walls, openings: [door], balconies } = both.floors[1];
+    assert.ok(preferFlip(walls, walls.find(edge), door, undefined, [], balconies));
+    assert.match(collisions(both)[0].message, /Door swing/);
+    const flipped = flipDoor(both, 1, door.id);
+    assert.ok(valid(flipped));
+    assert.match(collisions(flipDoor(flipped, 1, door.id))[0].message, /Door swing/);
+  }
+  assert.equal(collisions(place(deck(pair, 3.05))).length, 1);
+  assert.equal(collisions(place(deck(pair, 3.07))).length, 0);
+  const model = buildHouse(deck(pair));
+  const rail = model.getObjectByName('Floor 2').children.find((c) => c.name === 'Rail' && c.position.z === 12);
+  const bounds = new Box3().setFromObject(rail);
+  assert.deepEqual([bounds.min.x, bounds.max.x, rail.position.y], [2, 10, 13]);
+  assert.ok(Math.abs(bounds.min.z - 11.94) < 1e-6 && Math.abs(bounds.max.z - 12.06) < 1e-6);
   disposeModel(model);
 });
 

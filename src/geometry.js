@@ -18,12 +18,12 @@ function solids(walls, thickness) {
 
 // Clip to the two rays first. The nearest edge in this quadrant must
 // enter the true sweep radius, even between samples of the displayed arc.
-function swingHits(walls, host, door, thickness, columns = []) {
+function swingHits(walls, host, door, thickness, obstacles) {
   const { hinge, latch, open } = doorSwing(host, door);
   const far = { x: open.x + latch.x - hinge.x, z: open.z + latch.z - hinge.z };
   const square = toRings([hinge, latch, far, open]);
   const radius = SIZES.door.width;
-  return [...solids(walls, thickness), ...columns].flatMap((piece, i) => {
+  return [...solids(walls, thickness), ...obstacles].flatMap((piece, i) => {
     if (walls[i] === host || piece[0].every(([x, z]) => x < hinge.x - radius) ||
         piece[0].every(([x, z]) => x > hinge.x + radius) ||
         piece[0].every(([x, z]) => z < hinge.z - radius) ||
@@ -35,10 +35,18 @@ function swingHits(walls, host, door, thickness, columns = []) {
   });
 }
 
-export function preferFlip(walls, host, door, thickness, columns = []) {
+function swingObstacles(walls, posts, balconies = []) {
+  if (!balconies.length) return posts;
+  const rails = balconies.flatMap((item) => balconyEdges(walls, item).rails);
+  return [...posts, ...rails.map(([a, b]) => strip({ a, b }, 0, wallLength({ a, b }), SIZES.rail / 2))];
+}
+
+export function preferFlip(walls, host, door, thickness, columns = [], balconies) {
+  if (door.type !== 'door') return false;
   const posts = columns.map((p) => toRings(accessoryCorners('column', p)));
-  return door.type === 'door' && swingHits(walls, host, door, thickness, posts).length > 0 &&
-    !swingHits(walls, host, { ...door, flip: true }, thickness, posts).length;
+  const obstacles = swingObstacles(walls, posts, balconies);
+  return swingHits(walls, host, door, thickness, obstacles).length > 0 &&
+    !swingHits(walls, host, { ...door, flip: true }, thickness, obstacles).length;
 }
 
 const hole = (s) => toRings(stairFootprint(s));
@@ -108,10 +116,11 @@ export function collisions(house) {
         });
       }
     }
+    const obstacles = swingObstacles(walls, posts, house.floors[floor].balconies);
     for (const door of openings) {
       if (door.type !== 'door') continue;
       const host = walls.find((w) => w.id === door.wallId);
-      const areas = swingHits(walls, host, door, thickness, posts);
+      const areas = swingHits(walls, host, door, thickness, obstacles);
       if (areas.length) issues.push({
         floor, areas, lines: doorLines(host, door), key: JSON.stringify([door.id, doorSwing(host, door)]),
         message: 'Door swing blocked on Floor ' + (floor + 1) + '. Try Select and Flip, or move the door or wall.',

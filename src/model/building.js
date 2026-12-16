@@ -45,7 +45,7 @@ function buildFloor(data, level, stairs, base, { wallTops, fillers }) {
     const posts = new Set();
     for (const [p, q] of rails) {
       const dx = q.x - p.x, dz = q.z - p.z;
-      const beam = new BoxGeometry(Math.abs(dx) || 0.12, 0.12, Math.abs(dz) || 0.12);
+      const beam = new BoxGeometry(Math.abs(dx) || SIZES.rail, SIZES.rail, Math.abs(dz) || SIZES.rail);
       outlined(group, beam, [p.x + dx / 2, base + 3, p.z + dz / 2]).name = 'Rail';
       const count = Math.min(32, Math.ceil(Math.hypot(dx, dz) / 2));
       for (let i = 0; i <= count; i++) {

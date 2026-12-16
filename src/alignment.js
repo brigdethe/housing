@@ -1,5 +1,5 @@
 import { straightRun } from './edits.js';
-import { pointOnWall } from './house.js';
+import { LIMITS, pointOnWall } from './house.js';
 import { spaces } from './spaces.js';
 import { contents, centreOf } from './transforms.js';
 
@@ -89,6 +89,7 @@ export function align({ points, anchors }, raw, delta, reach, allowed = axes) {
       for (let i = 1; i < list.length; i++) {
         const a = list[i - 1], b = list[i];
         for (const n of [(a + b) / 2, 2 * a - b, 2 * b - a]) {
+          if (Math.abs(n) > LIMITS.reach) continue;
           const gap = Math.abs(n - anchor[axis] - raw[axis]);
           if (gap > best || Math.abs(n - a) < 1 || Math.abs(n - b) < 1 ||
               (matches[axis] && !near(at[axis], n)) ||

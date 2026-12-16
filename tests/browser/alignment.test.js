@@ -55,3 +55,26 @@ for (const touch of [false, true]) {
     assert.deepEqual(await getHouse(page), touch ? addColumn(house, 0, p(-4, 0)) : house);
   });
 }
+
+appTest('short vertical spacing labels remain separate on a phone, including at the left edge', {
+  house: createHouse(), touch: true, viewport: { width: 390, height: 844 }, reducedMotion: true,
+}, async (page) => {
+  const action = await touchInput(page);
+  const point = async (x, z) => {
+    const at = await toScreen(page, p(x, z));
+    return [Math.round(at.x), Math.round(at.y)];
+  };
+  await button(page, 'Column').click();
+  for (const x of [0, -20]) {
+    for (const z of [-4, 0]) await page.touchscreen.tap(...await point(x, z));
+    await action('touchStart', await point(6, 3));
+    await action('touchMove', await point(x, -2));
+    await settle(page);
+    const labels = page.locator('.snap-spacing:visible');
+    assert.deepEqual(await labels.allTextContents(), [`2' 0"`, `2' 0"`]);
+    const [a, b] = await labels.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
+    assert.ok(a.right <= b.left || b.right <= a.left);
+    assert.ok(Math.min(a.left, b.left) >= 0 && Math.max(a.right, b.right) <= 390);
+    await action('touchEnd');
+  }
+});

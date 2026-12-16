@@ -244,7 +244,8 @@ export function createTools({
       const offset = slotAt(event, wall, along, type);
       if (offset !== null) {
         const slot = { type, wall, offset, flip: false };
-        slot.flip = preferFlip(wallsHere(), wall, slot, thickness(), state.house.floors[state.floor].columns);
+        const { columns, balconies } = state.house.floors[state.floor];
+        slot.flip = preferFlip(wallsHere(), wall, slot, thickness(), columns, balconies);
         return slot;
       }
     }
