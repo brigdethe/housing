@@ -5,6 +5,8 @@ import '@fontsource/dm-sans/latin-500.css';
 import '@fontsource/dm-sans/latin-600.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import './style.css';
+import {studio} from './studio.js';
+
 import { createDimensions } from './dimensions.js';
 import { exampleHouse } from './example.js';
 import { addFloor, changedParts, copyOutsideWalls, duplicateFloor, isFloorEmpty, removeTopFloor, setRoof } from './edits.js';
@@ -37,7 +39,7 @@ const GRAPHICS_LOST = {
   saved: 'The browser stopped showing the drawing. Your house is saved. Reload the page to see it again.',
   unsaved: "The browser stopped showing the drawing, and your house isn't saved. Use Save a copy, then reload the page.",
 };
-const TURN_HINT = 'Drag to turn the house. Choose Flat to draw.';
+let design;
 const ROOF_NAMES = { none: 'off', flat: 'a flat roof', gable: 'a gable roof', hip: 'a hip roof' };
 
 const ui = createUI(document.querySelector('#app'), {
@@ -48,7 +50,6 @@ const ui = createUI(document.querySelector('#app'), {
   onFloor: chooseFloor,
   onSettings: () => dimensions.settings(),
   onRoof: chooseRoof,
-  onMaterial: (part, item) => commit(setMaterial(state.house, part, item)),
   onRoofSection: (key, style, pitch) => commit(setRoofSection(state.house, key, style, pitch)),
   onLocate: (section) => view.locateRoof(section),
   onFile: (name) => fileActions[name](),
@@ -61,10 +62,6 @@ const ui = createUI(document.querySelector('#app'), {
   onAnimate: (lift) => requestLift(lift, true),
   onZoom: (factor) => view.zoomAt(factor),
   onFit: () => view.fit(),
-  onWalk: () => {
-    ui.messages.hide('turn');
-    walking.enter(state.house, state.shown === 'both' ? state.floor : Number(state.shown) - 1);
-  },
   onInspect: (options) => {
     if ((options.gap || options.editRoof) && state.shown !== 'both') showOnly('both');
     else view.setModel(model, { floor: state.floor, show: state.shown, ...options });
@@ -73,7 +70,6 @@ const ui = createUI(document.querySelector('#app'), {
 // Whether the house is seen in 3D. On its way down it already counts as a drawing.
 let isLifted = false;
 let lastLift = 0;
-let hasShownTurning = false;
 const view = createView(ui.mount, {
   onLift: followLift,
   onTurn: () => ui.messages.hide('turn'),
@@ -81,6 +77,7 @@ const view = createView(ui.mount, {
     dimensions.place();
     preview.place();
     support.place();
+    design?.position();
   },
   onContext(isThere) {
     if (!isThere) walking.exit();
@@ -103,6 +100,7 @@ const tools = view && createTools({
     ui.showDrawing(isPressed && Boolean(next?.house || next?.walls?.length || next?.stairs));
   },
   showSelection,
+  hitsRoomLabel: dimensions.hitsRoomLabel,
   onInvalid: (text) => ui.messages.show('miss', text, { isBrief: true }),
   onOverlap: support.duplicate,
   onDragEnd: () => saving.takeNewer(),
@@ -132,6 +130,7 @@ function showSelection() {
   ui.showTransforms(state);
   ui.showActions(['room', 'group'].includes(selection?.kind) ? null : opening ? opening.type : selection?.kind ?? null, Boolean(wall?.bearing));
   preview.showSelection(house, selection);
+  design?.refresh();
 }
 
 // Shows the floors someone chose, in the drawing and in 3D.
@@ -163,8 +162,7 @@ function showFloors() {
 // Says how to turn the house, for a while. An empty canvas has a hint of its own.
 function showTurning() {
   if (!isLifted || isEmpty(state.house)) return;
-  hasShownTurning = true;
-  ui.messages.show('turn', TURN_HINT, { isBrief: true });
+  ui.messages.show('turn', 'Drag to orbit. Choose Plan to draw.', { isBrief: true });
 }
 
 function requestLift(lift, animate) {
@@ -175,10 +173,11 @@ function requestLift(lift, animate) {
     support.explain();
     ui.showLift(0);
     view.fit();
-    return;
+    return false;
   }
   if (animate) view.animateLift(lift);
   else view.setLift(lift);
+  return true;
 }
 
 function followLift(lift) {
@@ -196,9 +195,9 @@ function followLift(lift) {
   if (lift === 0) state.shown = 'both';
   if (isLifted !== wasLifted || wasFlat !== (lift === 0)) showFloors();
   if (!isLifted) ui.messages.hide('turn');
-  else if (!wasLifted && !hasShownTurning) showTurning();
   if (wasFlat !== (lift === 0)) support.reset();
   ui.showLift(lift, view.isLowering);
+  design?.onLift(lift);
 }
 
 function showHouse(nextModel = buildHouse(history.current, { previous: model })) {
@@ -240,6 +239,7 @@ function startWith(house, nextModel) {
   history.reset(house);
   Object.assign(state, { floor: 0, shown: 'both' });
   showHouse(nextModel);
+  if (design) chooseTool(isEmpty(house) ? 'wall' : 'select');
   view.fit();
 }
 
@@ -287,6 +287,7 @@ function chooseTool(name) {
   dimensions.reset();
   support.reset();
   ui.showTool(state.tool);
+  design?.refresh();
 }
 
 function chooseFloor(name) {
@@ -389,6 +390,7 @@ function openExample() {
   drawFloor(0);
   hideHouseNotices();
   commit(exampleHouse());
+  chooseTool('select');
   view.fit();
 }
 
@@ -472,6 +474,17 @@ if (view) {
   window.addEventListener('keydown', pressKey);
   ui.showTool(state.tool);
   saving.start(createHouse());
+  design = studio({
+    ui, view, state, tools, chooseTool,
+    lift: () => requestLift(1, true),
+    apply: (part, item) => commit(setMaterial(state.house, part, item)),
+    walk() {
+      ui.messages.hide('turn');
+      walking.enter(state.house, state.shown === 'both' ? state.floor : Number(state.shown) - 1);
+    },
+    changeRoof: chooseRoof,
+  });
+  if (!isEmpty(state.house)) chooseTool('select');
 } else {
   ui.showProblem('This page needs 3D graphics, and this browser has them turned off.');
 }

@@ -55,7 +55,7 @@ async function byTouch(page) {
 }
 
 const waitForSlider = (page, value) =>
-  page.waitForFunction((wanted) => document.querySelector('input[type="range"]').value === wanted, value);
+  page.waitForFunction((wanted) => document.querySelector('.slider input').value === wanted, value);
 
 const DEVICES = {
   'a mouse and keys': { input: byMouse, options: { viewport: { width: 1280, height: 800 } } },
@@ -65,7 +65,14 @@ const DEVICES = {
 for (const [device, { input, options }] of Object.entries(DEVICES)) {
   appTest(`a two-room house is drawn, lifted, saved and opened again with ${device}`, { house: null, ...options }, async (page) => {
     const { press, tap, drag, chooseFrom } = await input(page);
-    const tool = (name) => press(button(page, name));
+    page.setDefaultTimeout(6000);
+    const tool = async (name) => {
+      const target = button(page, name);
+      if (!(await target.isVisible()) && await button(page, 'Expand tools').isVisible()) {
+        await press(button(page, 'Expand tools'));
+      }
+      await press(target);
+    };
     const paper = await page.locator('canvas').boundingBox();
     // A spot on the paper, counted from its middle in parts of its width.
     const at = (across, down) => ({
@@ -94,6 +101,7 @@ for (const [device, { input, options }] of Object.entries(DEVICES)) {
     assert.equal(new Set(house.floors[0].openings.map(({ wallId }) => wallId)).size, 4, 'each is on a wall of its own');
     assert.equal(house.stairs.length, 1);
 
+    assert.equal(house.floors.length, 2, 'stairs add the next floor');
     await chooseFrom('Floor 1', 'Floor 2');
     await tool('Copy outside walls');
     house = await getHouse(page);
@@ -102,7 +110,9 @@ for (const [device, { input, options }] of Object.entries(DEVICES)) {
 
     await tool('3D');
     await waitForSlider(page, '1');
-    await chooseFrom('Roof', 'Gable');
+    await tool('Roof');
+    await chooseFrom('Whole roof', 'Gable');
+    await tool('Done');
     house = await getHouse(page);
     assert.equal(house.roof, 'gable');
     assert.equal(effectiveRoof(house), 'gable', 'it fits this house');

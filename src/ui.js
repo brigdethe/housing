@@ -22,7 +22,7 @@ const TOOLS = [
 // The buttons beside a selected part, by what it is. Their names are ones createTools acts on.
 const ACTIONS = { bearing: 'Load-bearing', flip: 'Flip', rotate: 'Rotate', delete: 'Delete' };
 const PART_ACTIONS = { wall: ['bearing', 'delete'], column: ['delete'], balcony: ['delete'], door: ['flip', 'delete'], window: ['delete'], stairs: ['rotate', 'delete'] };
-const NOTHING_IN_3D = 'Nothing to show in 3D yet. Choose Flat to draw.';
+const NOTHING_IN_3D = 'Nothing to show in 3D yet. Choose Plan to draw.';
 const ROOFS = [
   { name: 'none', label: 'Off' }, { name: 'flat', label: 'Flat' }, { name: 'gable', label: 'Gable' }, { name: 'hip', label: 'Hip' },
 ];
@@ -63,7 +63,7 @@ export function describeRoof(house, shown) {
 
 // Builds the page round the canvas.
 export function createUI(app, {
-  onInspect, onRoofSection, onLocate, onMaterial, onWalk,
+  onInspect, onRoofSection, onLocate,
   onTool, onAction, onUndo, onRedo, onSettings, onFloor, onRoof, onFile, onExample, onCopyWalls, onDuplicate, onAdd, onRemove, onLift, onAnimate, onZoom, onFit,
 }) {
   const toolbar = add(app, 'header', 'toolbar');
@@ -79,6 +79,8 @@ export function createUI(app, {
     label: 'Floors', items: [], isChoice: true,
     onChoose: (name) => name === 'remove' ? onRemove() : name === 'settings' ? onSettings() : onFloor(name),
   });
+  floors.button.replaceChildren();
+  const floorText = add(floors.button, 'span', '');
   let floorCount = 0;
   let lifted = false;
   const addLevel = addButton(choosing, 'floor-button', onAdd, { textContent: '+ Add' });
@@ -86,7 +88,7 @@ export function createUI(app, {
   add(addLevel, 'span', '', { textContent: ' floor' });
   const roof = createMenu(toolbar, { label: 'Roof', items: ROOFS, isChoice: true, onChoose: onRoof });
   roof.root.classList.add('only-lifted');
-  createMenu(toolbar, { label: 'File', items: FILE_ITEMS, onChoose: onFile });
+  const file = createMenu(toolbar, { label: 'File', items: FILE_ITEMS, onChoose: onFile });
 
   const paper = add(app, 'main', 'paper');
   const mount = add(paper, 'div', 'canvas');
@@ -146,12 +148,12 @@ export function createUI(app, {
   const overlay = add(paper, 'div', 'overlay');
   overlay.setAttribute('aria-hidden', 'true');
 
-  const inspection = createInspection(paper, flat, onInspect, onRoofSection, onLocate, onMaterial, onWalk);
+  const inspection = createInspection(paper, flat, onInspect, onRoofSection, onLocate);
   function showLift(lift, lowering = false) {
     inspection.show(lift === 1 && !lowering);
     slider.value = lift;
     track.style.setProperty('--lift', lift);
-    slider.setAttribute('aria-valuetext', lift === 0 ? 'Flat' : lift === 1 ? '3D' : `${Math.round(lift * 100)}% lifted`);
+    slider.setAttribute('aria-valuetext', lift === 0 ? 'Plan' : lift === 1 ? '3D' : `${Math.round(lift * 100)}% lifted`);
     flat.classList.toggle('is-current', lift === 0);
     solid.classList.toggle('is-current', lift === 1);
     if (lift === 0) {
@@ -180,11 +182,15 @@ export function createUI(app, {
   const showHint = () => { hint.textContent = isEmptyIn3D ? NOTHING_IN_3D : toolHint; };
 
   return {
+    studio: {
+      paper, toolbar, drawing, tools, steps, choosing, floors, addLevel, file, roof,
+      lifting, flat, solid, track, panel, multi, actions, captions: TOOLS,
+    },
     mount,
     overlay,
     bar,
     editRow,
-    controls: [lifting, zooming, messages.list, panel],
+    controls: [lifting, zooming, messages.list],
     showTransforms({ tool, selection, canPaste, pasting, multi: enabled, house }) {
       const kind = selection?.kind;
       const opening = kind === 'opening' && house.floors[selection.floor].openings.find((o) => o.id === selection.id);
@@ -237,7 +243,7 @@ export function createUI(app, {
     },
     showFloors({ chosen, isLifted, count, empty }) {
       choosing.setAttribute('aria-label', isLifted ? 'Floors to show' : 'Floor to draw');
-      floors.button.textContent = chosen === 'both' ? 'All floors' : `Floor ${chosen}`;
+      floorText.textContent = chosen === 'both' ? 'All floors' : `Floor ${chosen}`;
       if (count !== floorCount || lifted !== isLifted) {
         floors.close();
         floorCount = count;

@@ -9,7 +9,7 @@ import { accessoryList, accessoryCorners, SIZES, doorLines, doorSwing, pointOnWa
 import { fromRings, raise, strip, toRings } from './model/shapes.js';
 import { ORDER, stairArrow, stairLines, windowLines } from './plan-marks.js';
 
-const selected = new MeshBasicMaterial({ color: 0xb3d6f2, depthTest: false, depthWrite: false });
+const selected = new MeshBasicMaterial({ color: 0x90c9ff, depthTest: false, depthWrite: false });
 // Heavier than the drawing's own lines, so a marked part doesn't stand out by its colour alone.
 const markLine = new LineMaterial({ color: 0x171717, linewidth: 2.5, depthTest: false, depthWrite: false });
 // For lines so close together that heavier ones would hide the blue on a small screen.
@@ -283,7 +283,7 @@ function createMarks(group, templates, wallThickness) {
 // Shows what someone is drawing, moving or pointing at, and what is selected: shapes in the
 // plan, with lengths and the point where the pointer lands in `overlay`, which covers the
 // canvas. `bar` holds the buttons for the selection, and `controls` the boxes it keeps clear of.
-export function createPreview(view, { overlay, bar, controls }) {
+export function createPreview(view, { overlay, editRow: bar, controls }) {
   const group = new Group();
   group.name = 'Preview';
   let templates, wallThickness, count, markSelection, markPart;
@@ -451,6 +451,7 @@ export function createPreview(view, { overlay, bar, controls }) {
       });
       if (!selection) return;
       selection.ends.forEach((end, i) => move(handles[i], onCanvas(end)));
+      if (selection.ends.length || !bar.classList.contains('picked')) return;
       const size = { width: bar.offsetWidth, height: bar.offsetHeight };
       if (size.width === 0) return;
       const boxes = controls.map((control) => {
@@ -460,7 +461,8 @@ export function createPreview(view, { overlay, bar, controls }) {
       const { from, to, half } = selection.strip;
       const { x, y } = barPlace({ from: onCanvas(from), to: onCanvas(to), half: half * scale }, size, { width, height }, boxes);
       // Whole pixels keep the text sharp.
-      bar.style.transform = `translate(${Math.round(x - size.width / 2)}px, ${Math.round(y - size.height / 2)}px)`;
+      bar.style.setProperty('--part-x', Math.round(x) + 'px');
+      bar.style.setProperty('--part-y', Math.round(y - size.height / 2) + 'px');
     },
   };
 }

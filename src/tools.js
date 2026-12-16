@@ -61,7 +61,7 @@ const ACTIONS = {
 // one can't go where someone put it, and whether there was a wall, which then has no room.
 // `onClickIn3D` runs after a click on the canvas while nothing can be drawn there.
 export function createTools({
-  view, state, commit, onInvalid = () => {}, showPreview, showSelection, onOverlap = () => {}, onDragEnd = () => {}, onMiss = () => {}, onClickIn3D = () => {},
+  view, state, commit, hitsRoomLabel = () => false, onInvalid = () => {}, showPreview, showSelection, onOverlap = () => {}, onDragEnd = () => {}, onMiss = () => {}, onClickIn3D = () => {},
 }) {
   // The pointer that is dragging, where it was pressed, its tool and what that tool remembers.
   let drag = null;
@@ -463,6 +463,7 @@ export function createTools({
     const point = pointOf(event);
     const part = pickPart(state.house, state.floor, point, toleranceOf(event));
     const room = spaces(state.house.floors[state.floor]).find((r) => inside(r, point));
+    if (room && hitsRoomLabel(room.id, event)) return { kind: 'room', id: room.id, floor: state.floor };
     if (!room || pickPart(state.house, state.floor, point, 0)) return part;
     // Keep near misses on a wall easy to grab, leaving the centre of small rooms selectable.
     const gap = wallsNear(point, toleranceOf(event))[0]?.gap ?? Infinity;
@@ -611,6 +612,7 @@ export function createTools({
   }
 
   return {
+    candidate: pickAt,
     setTool(name) {
       cancel();
       const changed = name !== state.tool;

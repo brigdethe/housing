@@ -1,15 +1,10 @@
-import { FINISHES, PARTS } from './materials.js';
 import { createRoofEditor } from './roof-editor.js';
-import { add, addButton, addGroup, handFocus, newId } from './elements.js';
+import { add, addGroup, handFocus } from './elements.js';
 
-export function createInspection(paper, flat, onChange, onRoofSection, onLocate, onMaterial, onWalk) {
+export function createInspection(paper, flat, onChange, onRoofSection, onLocate) {
   const root = add(paper, 'div', 'inspection');
-  const trigger = addButton(root, 'panel text-button', () => toggle(panel.hidden), { textContent: 'View' });
   const panel = addGroup(root, 'panel view-panel', '3D view');
-  panel.id = newId('view');
   panel.hidden = true;
-  trigger.setAttribute('aria-controls', panel.id);
-  trigger.setAttribute('aria-expanded', 'false');
 
   const home = add(panel, 'div', 'view-home');
   const section = addGroup(home, 'inspection-options', 'Inspect');
@@ -40,80 +35,28 @@ export function createInspection(paper, flat, onChange, onRoofSection, onLocate,
       return Number(input.value);
     };
   }
-  const direction = angle('Direction', 0, 360, 47);
-  const elevation = angle('Elevation', 10, 85, 48);
+  const direction = angle('Direction', 0, 360, 34);
+  const elevation = angle('Elevation', 10, 85, 38);
 
-  addButton(home, 'text-button edit-roof', () => {
-    toggle(false);
-    trigger.focus();
-    onWalk();
-  }, { textContent: 'Walk' });
-
-  const edit = addButton(home, 'text-button edit-roof', () => {
-    cut.checked = false;
-    display();
-    onChange({ ...read(), editRoof: true });
-    home.hidden = true;
-    editor.open();
-  }, { textContent: 'Roof sections' });
+  let origin;
   const editor = createRoofEditor(panel, onRoofSection, onLocate, () => {
-    home.hidden = false;
-    edit.focus();
+    close();
+    origin?.focus();
   });
-
-  const materials = addGroup(panel, 'materials', 'Building materials');
-  materials.hidden = true;
-  const decorate = addButton(home, 'text-button edit-roof', () => {
-    home.hidden = true;
-    materials.hidden = false;
-    materials.querySelector('select').focus();
-  }, { textContent: 'Materials' });
-  const title = (s) => s[0].toUpperCase() + s.slice(1);
-  const controls = PARTS.map((part) => {
-    const label = title(part);
-    add(materials, 'span', '', { textContent: label });
-    const select = add(materials, 'select', '');
-    select.setAttribute('aria-label', label + ' material');
-    add(select, 'option', '', { value: '', textContent: 'Sketch' });
-    for (const value of Object.keys(FINISHES)) add(select, 'option', '', { value, textContent: title(value) });
-    const color = add(materials, 'input', '', { type: 'color' });
-    color.setAttribute('aria-label', label + ' color');
-    select.onchange = () => {
-      const finish = select.value;
-      onMaterial(part, finish ? { finish, color: FINISHES[finish] } : undefined);
-    };
-    color.onchange = () => onMaterial(part, { finish: select.value || 'plaster', color: color.value });
-    return (house) => {
-      const item = house.materials?.[part];
-      select.value = item?.finish ?? '';
-      color.value = item?.color ?? '#ffffff';
-    };
-  });
-  addButton(materials, 'text-button', () => onMaterial(), { textContent: 'Reset materials' });
-  addButton(materials, 'text-button', () => {
-    materials.hidden = true;
+  function close() {
+    if (!home.hidden && panel.hidden) return;
+    if (home.hidden) editor.close();
+    panel.hidden = true;
     home.hidden = false;
-    decorate.focus();
-  }, { textContent: 'Back' });
-
-  function toggle(open) {
-    if (!open && home.hidden) {
-      if (materials.hidden) editor.close();
-      materials.hidden = true;
-      home.hidden = false;
-    }
-    trigger.setAttribute('aria-expanded', String(open));
-    panel.hidden = !open;
-    if (open) cut.focus();
   }
   root.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || panel.hidden) return;
     event.stopPropagation();
-    toggle(false);
-    trigger.focus();
+    close();
+    origin?.focus();
   });
   function outside({ target }) {
-    if (!panel.hidden && !root.contains(target)) toggle(false);
+    if (!panel.hidden && !root.contains(target)) close();
   }
   document.addEventListener('pointerdown', outside);
   document.addEventListener('focusin', outside);
@@ -123,7 +66,6 @@ export function createInspection(paper, flat, onChange, onRoofSection, onLocate,
     return { sun, cutaway: cut.checked, gap: explode.checked ? Number(range.value) : 0 };
   }
   function display() {
-    trigger.classList.toggle('is-current', cut.checked || explode.checked || sunlight.checked);
     if (!sunlight.checked) sky.remove();
     else if (!sky.isConnected) section.append(sky);
     if (explode.checked) {
@@ -140,14 +82,26 @@ export function createInspection(paper, flat, onChange, onRoofSection, onLocate,
     onChange(read());
   }
   return {
-    load(house) {
-      editor.load(house);
-      controls.forEach((load) => load(house));
+    panel, cut, explode, sunlight, close,
+    options(which, button) {
+      origin = button;
+      panel.dataset.which = which;
+      panel.hidden = false;
+      (which === 'sun' ? sunlight : explode).focus();
     },
+    openRoof(button) {
+      origin = button;
+      cut.checked = false;
+      onChange({ ...read(), editRoof: true });
+      home.hidden = true;
+      panel.hidden = false;
+      editor.open();
+    },
+    load(house) { editor.load(house); },
     show(full) {
       if (!full) {
         handFocus(root, flat);
-        toggle(false);
+        close();
       }
       root.hidden = !full;
     },

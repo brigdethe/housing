@@ -1,6 +1,6 @@
 # House builder
 
-A web page for drawing a simple house. Drag to draw walls on a flat, dotted canvas, then slide from **Flat** to **3D** and the walls stand up. Add floors, stairs and roofs, try different materials in sunlight, then walk through the house.
+A web page for drawing a simple house. Drag to draw walls on a flat, dotted canvas, then tap **3D** and the walls stand up. Add floors, stairs and roofs, try different materials in sunlight, then walk through the house.
 
 It runs entirely in your browser. There is no account, and nothing you draw is sent anywhere.
 
@@ -17,10 +17,12 @@ To stop it, press Ctrl+C in the terminal.
 
 ## Draw a house
 
+The floating palette shrinks when you pick a tool or touch the drawing. Tap the active tool at the bottom to expand it. The dots at the top right open **File**. A new house starts with **Wall**. Reopening a saved plan starts with **Select**.
+
 1. Choose **Room** and drag a rectangle, or choose **Wall** and drag one wall at a time.
 2. Choose **Door** or **Window** and click a wall.
-3. Press **3D**. Drag to turn the house, and choose a **Roof** if you like. Open **View** to see inside.
-4. Press **Flat** to go back to drawing.
+3. Press **3D**. Drag to turn the house, and choose a **Roof** if you like. Choose **Cutaway** to see inside.
+4. Press **Plan** to go back to drawing.
 
 If something goes wrong, use **Undo**. To look at a finished house first, choose **File > Open an example**.
 
@@ -30,34 +32,34 @@ If something goes wrong, use **Undo**. To look at a finished house first, choose
 - Red marks show conflicts before you let go. Move clear to continue, or press **Escape** to cancel. Releasing over a conflict explains why the change was blocked.
 
 - Drag as usual to see live measurements. For decimal feet, choose **Wall** or **Room**, then **Exact size**. Enter a length (at least 0.5 ft) or width and depth (at least 1 ft each). Press **Enter** or **Apply**, then drag from the starting point in the desired direction. **Escape** cancels.
-- In Flat, choose **Select** and tap inside a room. **Edit room** shows its area and lets you name it. For rectangles, change width and depth from the top corner (top left on a level edge). For other shapes, select a side and choose **Edit length**. Its first end stays fixed.
+- In Plan, choose **Select** and tap inside a room. **Edit room** shows its area and lets you name it. For rectangles, change width and depth from the top corner (top left on a level edge). For other shapes, select a side and choose **Edit length**. Its first end stays fixed.
 - Drag inside a room to move its walls, openings, columns and stairs together. Neighbouring walls follow shared corners. Drag a wall sideways or pull an end to adjust the outline. **Undo** reverses one drag.
 - Areas follow wall centrelines and exclude enclosed rooms inside. Zoom in or select a small room to see details. When a partition creates two new rooms, name each separately.
 
 ## Work on several floors
 
-- New houses start with Floor 1. **+ Add floor** adds a blank level at the top and takes you to Flat. Use the floor menu to switch levels or **Remove top floor**. Undo restores a removed floor and its connecting stairs.
+- New houses start with Floor 1. The **+** beside the floor number adds a blank level at the top and takes you to Plan. Use the floor menu to switch levels or **Remove top floor**. Undo restores a removed floor and its connecting stairs.
 - Floor 1 is grounded. Build over supported closed outlines below, or extend them locally with bearing walls and columns as described below. You can leave levels empty while planning. Close the walls below before building above. A blocked edit shows the unsupported parts in red and leaves the drawing unchanged.
 - Older drawings with unsupported parts still open. Restore missing outlines from the ground up or remove unsupported parts from the top down. Choose **3D** to locate the first problem. Repair one problem at a time. A rejected edit leaves undo, redo and autosave untouched.
-- You can sketch upstairs walls one at a time in Flat. Before lifting, enclose them on their own floor so they have a slab beneath them. Open ground-floor walls are fine. These checks use wall centerlines and enclosed areas for support. They do not assess structural loads.
+- You can sketch upstairs walls one at a time in Plan. Before lifting, enclose them on their own floor so they have a slab beneath them. Open ground-floor walls are fine. These checks use wall centerlines and enclosed areas for support. They do not assess structural loads.
 - With **Select**, Shift-click or enable **Multi** and tap to toggle members. Drag a member to move the group. Tap empty space to clear, or press Escape to clear and exit Multi.
 - **Rotate** turns a selection clockwise 90° around its bounding centre. **Mirror** reflects left to right, including door hinges and swing. For a door alone Mirror changes handedness on its wall. Use **Delete** to remove the selection. Room edits include attached openings, balconies, interior columns and stairs. Deleting a room keeps its shared walls unless explicitly selected.
 - **Copy** and **Paste** (Ctrl/Cmd+C and Ctrl/Cmd+V) work within this house, even across floors. Tap where the centre goes, or press and drag to preview before release. For a single door or window tap a clear span on the destination wall. Choose Paste again for another copy. Use Cancel or Escape to stop. Copies use the destination floor’s construction settings.
 - Doors automatically swing to the clear side when placed. Keep the curved swing area clear of other walls, columns and balcony rails. Use **Select > Flip** to change sides when space permits.
 - The grey drawing underneath is the floor immediately below. Snap to those walls, **Copy outside walls** from a closed outline, or **Duplicate floor** to include interior walls, doors and windows. Each copy is independent. Place stairs separately.
-- In Flat, open the floor menu and choose **Floor settings**. Set wall thickness (0.25 to 1 ft) and ceiling height (8 to 16 ft). **Restore defaults** fills in 0.5 ft and 9 ft. Choose **Apply** to save both values in one undo step. Both floor copy actions carry the settings over.
+- In Plan, open the floor menu and choose **Floor settings**. Set wall thickness (0.25 to 1 ft) and ceiling height (8 to 16 ft). **Restore defaults** fills in 0.5 ft and 9 ft. Choose **Apply** to save both values in one undo step. Both floor copy actions carry the settings over.
 - Stairs rise one level. If needed, placing them adds that level in the same undo step. Select and edit the flight where it starts. Its outline on the next floor marks the slab opening. Keep walls clear of both the flight and its opening. Flights can stack between levels or touch edges on one level.
 - Select a flight and choose **Stair details**. Rise includes the starting ceiling height and a 1 ft slab. Each 12.5 ft run has enough equal steps to keep rise per step at or below 7.5 in. The underside follows the pitch 0.35 ft below the tread edges and levels out at the base.
 - Headroom measures the smallest vertical gap over any tread to a slab, flight or roof, accounting for stair openings. **Low headroom** flags less than 6 ft 8 in. A flight touching the last tread from above blocks the edit. These are sketch conventions and give no assurance of code compliance or structural safety.
 - Before using 3D, enclose the entire stair opening upstairs. Leave a clear strip 1 ft deep across the width at the uphill end, in the direction of the arrow on the floor below.
-- At full lift, open **View**. **Cutaway** removes the roof and near exterior walls as you turn. **Explode** shows all floors and adds a gap between levels. Adjust **Floor separation** with the slider or arrow keys. You can use both together.
-- **Escape** closes View and returns focus to its button. Uncheck either option to turn it off. Isolating a floor collapses the stack. **Flat** clears both options. Neither changes your drawing or undo history.
-- **View** → **Walk** starts at eye height on the current or isolated floor. Move with WASD, the arrow keys or the touch pad. Drag to look. The blue arrow shows your position and facing direction on the plan. Walk through open doorways and approach stairs from either end. Walls, windows, railings, low stair undersides and unsupported upper edges stop you. Choose **Exit walk** or press Escape to restore your orbit, isolation, Cutaway and Explode settings.
-- **View** → **Sunlight** casts shadows across the house and ground. Direction turns the sun from the bottom of the plan toward the right. Lower the elevation to lengthen shadows. **Flat** turns sunlight off. Lighting stays out of saved files and Undo.
-- **View** → **Materials** changes walls, roofs and trim across all floors. Trim includes slabs, stairs, doors and frames. Choose a finish, then click the swatch to tint it. **Sketch** restores one part and **Reset materials** restores all three. Sunlight previews plaster, slate and oak on unassigned parts. Material edits appear at full lift and support save, undo and redo.
-- At full lift, choose **View** → **Roof sections**. The blue footprint on the house and plan identifies the selected section, even when off. This shows all floors and turns off Cutaway. Choose Off, Flat, Gable or Hip. Slopes require a rectangular top section. Pitch sets the rise in inches per 12 inches of run. Terraces below stay flat or open for clearance.
-- Changes apply immediately. **Undo** restores a step. Choosing a whole-house **Roof** resets section edits. Unchanged outlines keep their choices. Thickness changes and wall resizes can carry choices across a unique overlap. Recheck after changing outlines, especially after splitting or merging sections, which can reset affected choices.
-- In 3D, choose **All floors** or isolate a nonempty level. Return to Flat to edit the isolated floor. The roof goes on the highest enclosed level and exposed lower sections get flat roofs. Gable and hip roofs shorten their usual 1 ft eaves near neighbouring buildings.
+- Tap **3D** to show the model tools. Use **Lift** to adjust the height of the view. **Cutaway** removes the roof and near exterior walls as you turn. **Explode** shows all floors and adds a gap between levels. Adjust **Floor separation** with the slider or arrow keys. You can use both together.
+- **Escape** closes the open panel. Tap **Cutaway** or **Explode** again to turn it off. Isolating a floor collapses the stack. **Plan** clears both options. Neither changes your drawing or undo history.
+- **Walk** starts at eye height on the current or isolated floor. Move with WASD, the arrow keys or the touch pad. Drag to look. The blue arrow shows your position and facing direction on the plan. Walk through open doorways and approach stairs from either end. Walls, windows, railings, low stair undersides and unsupported upper edges stop you. Choose **Exit walk** or press Escape to restore your orbit, isolation, Cutaway and Explode settings.
+- **Sunlight** casts shadows across the house and ground. Direction turns the sun from the bottom of the plan toward the right. Lower the elevation to lengthen shadows. **Plan** turns sunlight off. Lighting stays out of saved files and Undo.
+- **Materials** changes walls, roofs and trim across all floors. Trim includes slabs, stairs, doors and frames. Choose a finish, then click the swatch to tint it. **Use sketch** restores one part and **Reset all** restores all three. Sunlight previews plaster, slate and oak on unassigned parts. Material edits appear at full lift and support save, undo and redo.
+- In **3D**, choose **Roof**. The blue footprint on the house and plan identifies the selected section, even when off. This shows all floors and turns off Cutaway. Choose Off, Flat, Gable or Hip. Slopes require a rectangular top section. Pitch sets the rise in inches per 12 inches of run. Terraces below stay flat or open for clearance.
+- Changes apply immediately. **Undo** restores a step. Choosing **Whole roof** resets section edits. Unchanged outlines keep their choices. Thickness changes and wall resizes can carry choices across a unique overlap. Recheck after changing outlines, especially after splitting or merging sections, which can reset affected choices.
+- In 3D, choose **All floors** or isolate a nonempty level. Return to Plan to edit the isolated floor. The roof goes on the highest enclosed level and exposed lower sections get flat roofs. Gable and hip roofs shorten their usual 1 ft eaves near neighbouring buildings.
 
 ## Support an overhang or balcony
 

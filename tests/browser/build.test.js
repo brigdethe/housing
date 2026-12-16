@@ -41,8 +41,9 @@ for (const folder of ['/', '/some/folder/']) {
     try {
       await page.getByRole('button', { name: 'Open an example' }).click();
       await page.getByRole('button', { name: '3D' }).click();
-      await page.waitForFunction(() => document.querySelector('input').value === '1');
-      await page.getByRole('button', { name: 'Roof' }).click();
+      await page.waitForFunction(() => document.querySelector('.slider input').value === '1');
+      await page.getByRole('button', { name: 'Roof', exact: true }).click();
+      await page.getByRole('button', { name: 'Whole roof' }).click();
       await page.getByRole('menuitemradio', { name: 'Hip' }).click();
       const download = page.waitForEvent('download');
       await page.getByRole('button', { name: 'File' }).click();

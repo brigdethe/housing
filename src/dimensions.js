@@ -1,7 +1,7 @@
 import { resizeRoom, resizeWall, setConstruction } from './edits.js';
 import { contains } from './rooms.js';
 import { stairMetrics } from './stairs.js';
-import { accessoryCorners, FLOOR_LIMITS, SIZES, validSize, stairFootprint, wallLength } from './house.js';
+import { doorLines, accessoryCorners, FLOOR_LIMITS, SIZES, validSize, stairFootprint, wallLength } from './house.js';
 import { inside, renameRoom, spaceById, spaces } from './spaces.js';
 import { nearestOnLine } from './walls.js';
 
@@ -14,10 +14,22 @@ function labelSpot(room, walls, flights) {
   const zs = room.points.map((p) => p.z);
   const inBox = (point) => contains(room.points, point);
   if (room.box && !room.box.x.z && !room.holes.length &&
-    !walls.some((wall) => !room.wallIds.includes(wall.id) && inBox({ x: (wall.a.x + wall.b.x) / 2, z: (wall.a.z + wall.b.z) / 2 })) &&
-    !flights.some((ring) => ring.some(inBox))) {
-    const { origin, width, depth } = room.box;
-    return { p: { x: origin.x + width / 2, z: origin.z + depth / 2 }, width, depth };
+    !walls.some((wall) => !room.wallIds.includes(wall.id) && inBox({ x: (wall.a.x + wall.b.x) / 2, z: (wall.a.z + wall.b.z) / 2 }))) {
+    const {origin,width,depth}=room.box;
+    const x=origin.x+width/2, z=origin.z+depth/2;
+    const top=Math.min(...zs), bottom=Math.max(...zs);
+    const obstacles=flights.filter(ring=>ring.some(inBox)).map(ring=>({
+      left:Math.min(...ring.map(p=>p.x)),right:Math.max(...ring.map(p=>p.x)),
+      start:Math.min(...ring.map(p=>p.z)),end:Math.max(...ring.map(p=>p.z))
+    })).filter(r=>r.left<x+width/2-.01&&r.right>x-width/2+.01&&r.start<bottom-.01&&r.end>top+.01);
+    if(!obstacles.length)return {p:{x,z},width,depth};
+    const above=Math.min(...obstacles.map(r=>r.start))-top;
+    const below=bottom-Math.max(...obstacles.map(r=>r.end));
+    const available=Math.max(above,below);
+    if(available>=4 && width>=5) {
+      const level=above>=below?Math.min(z,top+above/2):Math.max(z,bottom-below/2);
+      return {p:{x,z:level},width,depth:available};
+    }
   }
   const sample = (coords, i) => Math.min(...coords) + (Math.max(...coords) - Math.min(...coords)) * i / 10;
   let best = null;
@@ -119,6 +131,13 @@ export function createDimensions(ui, view, state, commit) {
     if (data !== current || flightsFor !== house.stairs) {
       flightsFor = house.stairs;
       const flights = house.stairs.filter((s) => s.floor === floor || s.floor === floor - 1).map(stairFootprint);
+      for (const door of current.openings.filter(o=>o.type==='door')){
+        const host=current.walls.find(w=>w.id===door.wallId);
+        if(host){
+          const lines=doorLines(host,door);
+          flights.push([lines[0][0],...lines.filter((_,i)=>i%4===0).map(pair=>pair[1])]);
+        }
+      }
       for (const post of current.columns ?? []) flights.push(accessoryCorners('column', post));
       data = current;
       labels.forEach(({ tag }) => tag.remove());
@@ -133,7 +152,7 @@ export function createDimensions(ui, view, state, commit) {
         area.textContent = areaText(room);
         tag.append(area);
         ui.overlay.prepend(tag);
-        labels.push({ tag, ...spot });
+        labels.push({ id: room.id, tag, ...spot });
       }
     }
     const room = selection?.kind === 'room' && spaceById(current, selection.id);
@@ -225,5 +244,11 @@ export function createDimensions(ui, view, state, commit) {
       tag.style.transform = `translate(${Math.round(x - left)}px, ${Math.round(y - top)}px) translate(-50%, -50%)`;
     }
   }
-  return { update, settings, place, reset() { dialog.close(); state.exact = null; update(); } };
+  function hitsRoomLabel(id, { clientX, clientY }) {
+    const tag = labels.find((label) => label.id === id)?.tag;
+    if (!tag || tag.style.visibility === 'hidden' || view.lift) return false;
+    const bounds = tag.getBoundingClientRect();
+    return clientX >= bounds.left && clientX <= bounds.right && clientY >= bounds.top && clientY <= bounds.bottom;
+  }
+  return { update, settings, place, hitsRoomLabel, reset() { dialog.close(); state.exact = null; update(); } };
 }

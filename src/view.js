@@ -104,7 +104,7 @@ function screenBounds(box, framing, pose, size) {
 // The framing that shows all of a box, clear of the controls along the bottom.
 export function fitFraming(box, pose, size) {
   const side = size.width < 720 ? 32 : 72;
-  const [top, bottom] = [size.width < 720 ? 40 : 56, 104];
+  const [top, bottom] = size.height < 460 ? [76,80] : size.width < 511 ? [142,166] : size.width < 700 ? [82,148] : [96,114];
   const centre = middleOf(box, pose);
   const at = screenBounds(box, { ...centre, scale: 1 }, pose, size);
   const scale = Math.min(
@@ -235,9 +235,20 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     return { width: Math.max(1, width), height: Math.max(1, height) };
   };
   const poseNow = () => liftPose(lift, angles);
+  let swatchPanel=null;
   function framingNow() {
     const [box, size] = [bounds ?? EMPTY, sizeNow()];
     const framing = framingAt(lift, { flat, solid }, box, angles, size);
+    if (lift===1 && swatchPanel && !walk) {
+      const side = size.width>=901 || size.height<=460;
+      const rect = swatchPanel.getBoundingClientRect();
+      const top = size.width<511 ? 135 : 82;
+      const x = side ? rect.right+12 : 0, y=side ? size.height-95 : rect.top-12;
+      const pose = poseNow(), center=middleOf(box,pose);
+      const range=screenBounds(box,{...center,scale:1},pose,size);
+      const scale=Math.min(framing.scale,(size.width-x-34)/(range.right-range.left),Math.max(96,y-top)/(range.bottom-range.top));
+      return shifted({...center,scale},pose,-x/2,(size.height-y-top)/2);
+    }
     if (lift === 0 || lift === 1) return framing;
     const [from, to] = allowances();
     const allowed = {
@@ -454,6 +465,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     get lift() { return lift; },
     // Whether the house is on its way down to the drawing.
     get isLowering() { return animation?.to === 0; },
+    frameSwatches(el){swatchPanel=el;render()},
     get pixelsPerFoot() { return framingNow().scale; },
     setLift,
 

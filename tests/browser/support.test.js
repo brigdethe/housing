@@ -7,7 +7,13 @@ import { appTest, button, colourAt, dragPlan, getHouse, getLift, menuItem, settl
 const p = (x, z) => ({ x, z });
 const ground = addRoom(createHouse(), 0, p(0, 0), p(24, 24));
 const saved = (page) => page.evaluate(() => localStorage.getItem('house-builder:current'));
-const choose = (page, name) => button(page, name).click();
+async function choose(page, name) {
+  const target = button(page, name);
+  if (!(await target.isVisible()) && await button(page, 'Expand tools').isVisible()) {
+    await button(page, 'Expand tools').click();
+  }
+  await target.click({ timeout: 6000 });
+}
 const floor = async (page, n) => {
   await page.locator('.floors .menu-button').click();
   await menuItem(page, 'Floor ' + n).click();
@@ -19,8 +25,8 @@ async function redAt(page, point) {
 }
 
 appTest('a floating third floor and partial overhang leave autosave and redo intact', { house: ground }, async (page) => {
-  await choose(page, '+ Add floor');
-  await choose(page, '+ Add floor');
+  await choose(page, 'Add floor');
+  await choose(page, 'Add floor');
   const before = await saved(page);
   await dragPlan(page, p(2, 12), p(20, 12));
   await redAt(page, p(10, 12));
