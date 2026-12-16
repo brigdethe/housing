@@ -78,7 +78,7 @@ appTest('an open menu keeps the keyboard and the first click to itself', { house
 
   // A click on the canvas closes the menu and does nothing else.
   await button(page, 'File').click();
-  const empty = await toScreen(page, p(6, 18));
+  const empty = await toScreen(page, p(-3, 18));
   await page.mouse.click(empty.x, empty.y);
   assert.equal(await menu(page, 'File').isVisible(), false);
   assert.equal(await focused(page), 'File', 'the focus goes back');

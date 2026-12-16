@@ -62,7 +62,7 @@ export function createDimensions(ui, view, state, commit) {
     <div class="answers"><button type="button" class="answer">Cancel</button>
     <button type="submit" class="answer is-main">Apply</button></div>
   </form>`;
-  document.body.append(dialog);
+  dialog.onclose = () => { if (!dialog.open) dialog.remove(); };
   const form = dialog.querySelector('form');
   const field = (key) => form.elements.namedItem(key);
   const error = dialog.querySelector('[role=alert]');
@@ -71,6 +71,7 @@ export function createDimensions(ui, view, state, commit) {
   const apply = dialog.querySelector('[type=submit]');
   cancel.onclick = () => dialog.close();
   function prepare(title, note, keys) {
+    document.body.append(dialog);
     dialog.querySelector('h2').textContent = title;
     dialog.querySelector('p').textContent = note;
     error.textContent = '';

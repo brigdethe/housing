@@ -648,7 +648,7 @@ appTest('wall tops turn from black to white by a quarter of the lift', {}, async
 
 appTest('every control is named and large enough to touch', { viewport: { width: 375, height: 812 }, touch: true }, async (page) => {
   const controls = await page.locator('button:visible, input[type="range"]').all();
-  assert.equal(controls.length, 18);
+  assert.equal(controls.length, 21);
   const boxes = [];
   for (const control of controls) {
     const box = await control.boundingBox();
@@ -658,7 +658,7 @@ appTest('every control is named and large enough to touch', { viewport: { width:
   }
   boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) =>
     assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y, 'controls overlap')));
-  for (const name of ['Flat', '3D', 'Zoom in', 'Zoom out', 'Show the whole house']) await button(page, name).waitFor();
+  for (const name of ['Column', 'Balcony', 'Exact size', 'Flat', '3D', 'Zoom in', 'Zoom out', 'Show the whole house']) await button(page, name).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
 });
 
