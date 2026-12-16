@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHouse } from '../../src/house.js';
-import { addOpening, addRoom, addColumn, addFloor } from '../../src/edits.js';
+import { addOpening, addRoom, addColumn, addFloor, addWall } from '../../src/edits.js';
 import { appTest, getHouse, toScreen, dragPlan, button } from './helpers.js';
 
 const p = (x, z) => ({ x, z });
@@ -81,4 +81,30 @@ appTest('a standalone door pastes on another wall and its mirror survives undo',
   assert.equal(doors[1].mirrored, true);
   await button(page, 'Undo').click();
   assert.equal((await getHouse(page)).floors[0].openings[0].mirrored, true);
+});
+
+appTest('deleting a surrounded room explains the refusal and keeps history intact', { house }, async (page) => {
+  let grid = createHouse();
+  for (let i = 0; i <= 30; i += 10) {
+    grid = addWall(grid, 0, p(i, 0), p(i, 30));
+    grid = addWall(grid, 0, p(0, i), p(30, i));
+  }
+  grid = addColumn(addColumn(grid, 0, p(15, 15)), 0, p(5, 5));
+  await page.evaluate((data) => window.houseBuilder.load(data), grid);
+  await button(page, 'Select').click();
+  await pick(page, p(12, 12));
+  assert.equal((await selection(page)).kind, 'room');
+  for (const mixed of [false, true]) {
+    if (mixed) {
+      await page.keyboard.down('Shift');
+      await pick(page, p(5, 5));
+      await page.keyboard.up('Shift');
+      assert.equal((await selection(page)).kind, 'group');
+    }
+    await page.keyboard.press('Delete');
+    assert.deepEqual(await getHouse(page), grid);
+    assert.equal(await button(page, 'Undo').isEnabled(), false);
+    assert.equal(await page.getByText(/Nothing deleted. Shared walls/).isVisible(), true);
+    await button(page, 'Close message').click();
+  }
 });

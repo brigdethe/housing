@@ -43,7 +43,7 @@ export function contents(house, selection, deleting = false) {
   const loose = openings.filter((o) => !hosts.has(o.wallId));
   const marks = [walls, loose, columns, stairs, balconies].flatMap((items, i) =>
     items.map(({ id }) => ({ id, floor, kind: ['wall', 'opening', 'column', 'stairs', 'balcony'][i] })));
-  return { walls, openings, columns, stairs, balconies, loose, marks, hosts };
+  return { rooms, walls, openings, columns, stairs, balconies, loose, marks, hosts };
 }
 
 function centreOf(group, data) {
@@ -58,6 +58,8 @@ function centreOf(group, data) {
 }
 
 function remove(house, floor, group) {
+  // Removing contents alone cannot delete a room whose boundary belongs to its neighbours.
+  if (group.rooms.some((room) => !room.wallIds.some((id) => group.hosts.has(id)))) return house;
   const before = house.floors[floor];
   const data = { ...before };
   for (const list of ['walls', 'openings', 'columns', 'balconies']) {
@@ -65,6 +67,7 @@ function remove(house, floor, group) {
   }
   const next = changeFloor(house, floor, data);
   if (next.floors[floor].openings.length !== data.openings.length) return house;
+  if (group.rooms.some((room) => spaces(next.floors[floor]).some((r) => r.id === room.id))) return house;
   return group.stairs.length ? { ...next, stairs: next.stairs.filter((s) => !group.stairs.includes(s)) } : next;
 }
 

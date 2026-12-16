@@ -83,3 +83,22 @@ test('an attached balcony follows a split host during a room drag and a mirror',
   assert.deepEqual(moveRoom(house, 1, part.id, 1, 1).floors[1].balconies[0].a, p(-4, 7));
   assert.deepEqual(transform(house, part, 'mirror').floors[1].balconies[0].a, p(-2, 6));
 });
+
+test('delete refuses the entire selection when a surrounded room would survive', () => {
+  let grid = createHouse();
+  for (let i = 0; i <= 60; i += 20) {
+    grid = addWall(grid, 0, p(i, 0), p(i, 60));
+    grid = addWall(grid, 0, p(0, i), p(60, i));
+  }
+  grid = addColumn(addColumn(addStairs(grid, p(26, 30)), 0, p(35, 35)), 0, p(10, 10));
+  const centre = spaces(grid.floors[0]).find((r) => r.box.origin.x === 20 && r.box.origin.z === 20);
+  const selection = { kind: 'room', floor: 0, id: centre.id };
+  const other = { kind: 'column', floor: 0, id: grid.floors[0].columns[1].id };
+  assert.equal(transform(grid, selection, 'delete'), grid);
+  assert.equal(transform(grid, toggleMember(selection, other), 'delete'), grid);
+  const wall = { kind: 'wall', floor: 0, id: centre.wallIds[0] };
+  const removed = transform(grid, toggleMember(selection, wall), 'delete');
+  assert.equal(spaces(removed.floors[0]).length, 8);
+  assert.equal(removed.stairs.length, 0);
+  assert.deepEqual(removed.floors[0].columns, [grid.floors[0].columns[1]]);
+});

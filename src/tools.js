@@ -539,7 +539,11 @@ export function createTools({
       const batch = name === 'mirror' || (name === 'rotate' && !['opening', 'stairs'].includes(part.kind)) ||
         (name === 'delete' && ['room', 'group'].includes(part.kind));
       const next = batch ? transform(state.house, part, name) : ACTIONS[name](state.house, part);
-      if (batch && next === state.house) onInvalid('No change. Check the selection, wall joins and opening positions.');
+      if (batch && next === state.house) {
+        onInvalid(name === 'delete' && members(part).some((p) => p.kind === 'room')
+          ? 'Nothing deleted. Shared walls are kept. Select a shared wall too to remove it.'
+          : 'No change. Check the selection, wall joins and opening positions.');
+      }
       commit(next);
       return true;
     },
