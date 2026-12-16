@@ -124,7 +124,8 @@ export function createInspection(paper, flat, onChange, onRoofSection, onLocate,
   }
   function display() {
     trigger.classList.toggle('is-current', cut.checked || explode.checked || sunlight.checked);
-    sky.hidden = !sunlight.checked;
+    if (!sunlight.checked) sky.remove();
+    else if (!sky.isConnected) section.append(sky);
     if (explode.checked) {
       if (!distance.isConnected) section.insertBefore(distance, sunlight.parentElement);
       value.textContent = 'Gap ' + range.value + ' ft';

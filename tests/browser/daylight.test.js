@@ -53,9 +53,14 @@ appTest('sun angles move cast shadows outside the sketch and Flat restores unlit
   await page.getByLabel('Explode').check();
   assert.ok(await differentPixels(page, cut, await shot(page)) > 2000);
   await setLift(page, 0);
+  assert.equal(await page.locator('.sun-options input').count(), 0);
   await setLift(page, 1);
   assert.equal(await differentPixels(page, sketch, await shot(page)), 0);
   assert.deepEqual(await getHouse(page), house);
+  await view.click();
+  await page.getByLabel('Sunlight').check();
+  assert.equal(await page.getByLabel('Sun direction').inputValue(), '0');
+  assert.equal(await page.getByLabel('Sun elevation').inputValue(), '85');
 });
 
 appTest('touch materials tint, reset and undo at full lift without sunlight', {

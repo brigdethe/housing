@@ -203,7 +203,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
   const camera = new OrthographicCamera();
   camera.rotation.order = 'YXZ';
   const eyes = new PerspectiveCamera(68, 1, 0.06, 5000);
-  let walk = null, walkBounds = null;
+  let walk = null, walkBounds = null, orbitSize = null;
 
   // While the house fades in, it is drawn here first and then laid over the drawing.
   const layer = new WebGLRenderTarget(1, 1, { samples: 4, type: HalfFloatType });
@@ -437,10 +437,18 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     get walk() { return walk; },
     setWalk(position) {
       if (Boolean(position) !== Boolean(walk)) {
+        // Measure with the editing layout active at both ends of Walk.
+        if (position) orbitSize = sizeNow();
         separateLevels(model, position ? 0 : gap);
         walkBounds = position ? new Box3().setFromObject(model) : null;
       }
       walk = position;
+      if (!walk && orbitSize) {
+        const { width, height } = sizeNow();
+        const changed = width !== orbitSize.width || height !== orbitSize.height;
+        orbitSize = null;
+        if (changed) return resize();
+      }
       render();
     },
     get lift() { return lift; },

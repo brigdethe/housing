@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { appTest, button, commit, differentPixels, drag, getHouse, setLift, settle, touchInput } from './helpers.js';
 import { exampleHouse } from '../../src/example.js';
-import { addRoom, addStairs, duplicateFloor, setRoof } from '../../src/edits.js';
+import { addFloor, addRoom, addStairs, duplicateFloor, setRoof } from '../../src/edits.js';
 import { createHouse } from '../../src/house.js';
 
 const walk = (page) => page.evaluate(() => window.houseBuilder.view.walk);
@@ -49,6 +49,44 @@ appTest('walk preserves an exploded cutaway, stops on blur and exits on Escape, 
   await enter(page);
   await setLift(page, 0);
   assert.equal(await walk(page), null);
+});
+
+const large = { width: 1376, height: 900 };
+const small = { width: 1152, height: 492 };
+let tower = house;
+for (let floor = 2; floor < 8; floor++) tower = duplicateFloor(addFloor(tower), floor);
+
+appTest('resizing during Walk restores the same exploded orbit as resizing outside Walk', {
+  house: tower, viewport: large, reducedMotion: true,
+}, async (page) => {
+  await setLift(page, 1);
+  await button(page, 'Close message').click();
+  await button(page, 'View').click();
+  await page.getByLabel('Explode').check();
+  await page.getByLabel('Floor separation').press('End');
+  await page.keyboard.press('Escape');
+  const resize = async (size) => {
+    await page.setViewportSize(size);
+    await settle(page);
+  };
+  await resize(small);
+  const fitted = await page.screenshot();
+  await resize(large);
+  await enter(page);
+  await resize(small);
+  await page.keyboard.press('Escape');
+  await settle(page);
+  assert.equal(await differentPixels(page, fitted, await page.screenshot()), 0);
+});
+
+appTest('Walk offers the pad on touch laptops with a primary mouse', {
+  house, reducedMotion: true,
+  setup: (page) => page.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 })),
+}, async (page) => {
+  await setLift(page, 1);
+  await enter(page);
+  assert.match(await page.locator('.walk-hint').innerText(), /Use pad/);
+  assert.ok(await page.locator('.walk-stick').isVisible());
 });
 
 const stairs = duplicateFloor(addStairs(addRoom(createHouse(), 0, { x: -14, z: -14 }, { x: 14, z: 14 }), { x: 0, z: 0 }), 1);

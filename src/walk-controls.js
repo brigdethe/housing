@@ -88,9 +88,9 @@ export function createWalkControls(ui, view) {
   function exit() {
     if (!world) return;
     stop();
+    root.hidden = true;
     view.setWalk(null);
     world = house = null;
-    root.hidden = true;
     if (root.contains(document.activeElement) || document.activeElement === document.body) focus.focus();
   }
   window.addEventListener('blur', stop);
@@ -167,10 +167,11 @@ export function createWalkControls(ui, view) {
       world = next;
       house = data;
       focus = document.activeElement;
-      hint.textContent = navigator.maxTouchPoints ? 'Use pad to move · Drag to look' : 'WASD or arrows to move · Drag to look';
+      stick.hidden = !navigator.maxTouchPoints;
+      hint.textContent = !stick.hidden ? 'Use pad to move · Drag to look' : 'WASD or arrows to move · Drag to look';
+      show(p);
       root.hidden = false;
       close.focus({ preventScroll: true });
-      show(p);
     },
   };
 }

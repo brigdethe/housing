@@ -1099,7 +1099,6 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
   touch-action: none;
 }
 .walk-stick div { width: 38px; height: 38px; border-radius: 50%; background: #333; box-shadow: 0 2px 6px #0003; }
-@media (hover: hover) and (pointer: fine) { .walk .walk-stick { display: none; } }
 @media (max-width: 560px) {
   .walk .walk-hint { left: auto; right: var(--edge); transform: none; max-width: calc(100% - 140px); white-space: normal; }
 }
