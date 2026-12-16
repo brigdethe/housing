@@ -142,7 +142,7 @@ body {
   width: 100%;
   height: auto;
   min-height: var(--target);
-  padding: 10px 12px;
+  padding: 7px 9px;
   text-align: left;
 }
 
@@ -180,7 +180,7 @@ body {
 
 .menu-note {
   margin: 0 0 5px;
-  padding: 8px 12px 10px;
+  padding: 6px 9px 8px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -420,7 +420,7 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
 
 /* Inside the list, so that scrolling doesn't cut off their shadows. */
 .notice-list:not(:empty) {
-  padding: 6px 12px 16px;
+  padding: 4px 8px 10px;
 }
 
 .notice {
@@ -430,7 +430,7 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
   width: fit-content;
   max-width: min(520px, calc(100vw - 24px));
   margin: 0 auto;
-  padding: 3px 3px 3px 16px;
+  padding: 2px 2px 2px 11px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--paper);
@@ -452,12 +452,12 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .question {
   width: min(400px, calc(100vw - 2 * var(--edge)));
-  padding: 22px;
+  padding: 16px;
   border: 1px solid var(--line);
   border-radius: 18px;
   color: inherit;
@@ -488,7 +488,7 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
 }
 
 .answer {
-  padding: 0 18px;
+  padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
   font-weight: 500;
@@ -561,7 +561,7 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
 }
 
 .start-button {
-  padding: 0 18px;
+  padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--paper);
@@ -628,7 +628,7 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
   place-content: center;
   max-width: 36ch;
   margin: auto;
-  padding: 24px;
+  padding: 16px;
   font-size: 17px;
   text-align: center;
 }
@@ -1070,11 +1070,11 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
 }
 .walk:active { cursor: grabbing; }
 .walk .panel { font-size: 13px; }
-.walk-status { inset: var(--edge) var(--edge) auto auto; padding: 2px 5px 2px 14px; gap: 8px; white-space: nowrap; }
-.walk-status span { padding-right: 12px; border-right: 1px solid var(--line); }
+.walk-status { inset: var(--edge) var(--edge) auto auto; padding: 2px 2px 2px 10px; gap: 4px; white-space: nowrap; }
+.walk-status > span { padding-right: 8px; border-right: 1px solid var(--line); }
 .walk-status button { font-size: 14px; width: auto; padding: 0 10px; color: var(--ink); }
-.walk-hint { left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 9px 14px; pointer-events: none; }
-.walk svg {
+.walk-hint { left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 6px 10px; pointer-events: none; }
+.walk > svg {
   position: absolute;
   top: var(--edge);
   left: var(--edge);
@@ -1085,8 +1085,8 @@ button:not(:disabled, [aria-disabled='true'], [aria-pressed='true']):active {
   fill: #c4ddef;
   pointer-events: none;
 }
-.walk path:nth-child(2) { stroke: #555; stroke-width: 0.24; fill: #555; fill-rule: evenodd; }
-.walk path:last-child { fill: #0064af; stroke: white; stroke-width: 0.33; }
+.walk > svg path:nth-child(2) { stroke: #555; stroke-width: 0.24; fill: #555; fill-rule: evenodd; }
+.walk > svg path:last-child { fill: #0064af; stroke: white; stroke-width: 0.33; }
 .walk .walk-stick {
   left: var(--edge);
   border-radius: 50%;

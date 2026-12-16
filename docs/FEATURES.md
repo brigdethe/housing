@@ -20,7 +20,7 @@ There is no two-floor cap. File size, geometry limits and the browser's resource
 
 | Goal | Control | What to expect |
 | --- | --- | --- |
-| Draw to a measurement | **Wall** or **Room**, then **Exact size** | Enter decimal feet, apply, then drag from the start in the desired direction. |
+| Edit a measurement | Select a wall or room, then tap the ruler | Enter decimal feet and choose **Apply**. |
 | See area or name a space | **Select → Edit room** | Area follows wall centrelines. Enclosed inner rooms are subtracted. |
 | Change an outline | Drag a wall, endpoint or room | Connected corners follow. Use **Edit length** for a precise side. |
 | Space openings evenly | Drag a third opening along its wall | Matching measurements show the equal-spacing snap. |

@@ -1,6 +1,8 @@
 // Small helpers that the toolbar, menus and messages are built with.
 
 const ICONS = {
+  measure: '<path d="m2 13 11-11 5 5L7 18zM5 10l2 2m1-5 3 3m0-6 2 2"/>',
+  info: '<circle cx="10" cy="10" r="8"/><path d="M10 9v5m0-8v.3"/>',
   plus: '<path d="M10 4v12M4 10h12"/>',
   minus: '<path d="M4 10h12"/>',
   close: '<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>',

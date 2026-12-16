@@ -276,6 +276,7 @@ export function studio({ ui, view, state, tools, chooseTool, lift, apply, walk, 
     t.innerHTML = icon(k);
     return t.content.firstChild;
   }
+  label(one('.walk-status button', paper), 'close', 'Exit walk');
   const shortcuts = add(edit, 'div', 'quick-select');
 
   shortcuts.append(multi);
@@ -299,7 +300,8 @@ export function studio({ ui, view, state, tools, chooseTool, lift, apply, walk, 
       Mirror: 'M12 2v20M8 6 2.5 17H8zM16 6l5.5 11H16z',
     };
     if (symbols[title]) paths[title.toLowerCase()] = symbols[title];
-    if (title !== 'Cancel') label(b, title.toLowerCase(), title, false);
+    if (title === 'Cancel') label(b, 'close', title);
+    else label(b, title.toLowerCase(), title, false);
   }
   for (const [, button] of actions) button.setAttribute('aria-label', button.textContent);
   const toolNames = captions.map((tool) => tool.label);
@@ -420,16 +422,6 @@ export function studio({ ui, view, state, tools, chooseTool, lift, apply, walk, 
       [sunlight, sun],
     ])
       b.setAttribute('aria-pressed', input.checked);
-    const dim = one('.dimension-button', edit);
-    if (dim && !dim.hidden) {
-      const full = dim.dataset.brief === dim.textContent ? dim.dataset.full : dim.textContent;
-      const brief =
-        full.startsWith('Edit length ·') || full.startsWith('Edit room ·') ? full.split(' · ')[1] + '  ›' : full;
-      dim.dataset.full = full;
-      dim.dataset.brief = brief;
-      dim.setAttribute('aria-label', full);
-      dim.textContent = innerWidth <= 510 ? brief : full;
-    }
     const joined = state.tool === 'select' && (!!state.selection || !!state.multi);
     shortcuts.hidden = !joined;
     if (joined && multi.parentNode !== shortcuts) shortcuts.append(multi);

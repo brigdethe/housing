@@ -80,7 +80,7 @@ export function createUI(app, {
     onChoose: (name) => name === 'remove' ? onRemove() : name === 'settings' ? onSettings() : onFloor(name),
   });
   floors.button.replaceChildren();
-  const floorText = add(floors.button, 'span', '');
+  const floorText = add(floors.button, 'span', 'label');
   let floorCount = 0;
   let lifted = false;
   const addLevel = addButton(choosing, 'floor-button', onAdd, { textContent: '+ Add' });
@@ -244,6 +244,9 @@ export function createUI(app, {
     showFloors({ chosen, isLifted, count, empty }) {
       choosing.setAttribute('aria-label', isLifted ? 'Floors to show' : 'Floor to draw');
       floorText.textContent = chosen === 'both' ? 'All floors' : `Floor ${chosen}`;
+      floors.button.setAttribute('aria-label', floorText.textContent);
+      floors.button.title = floorText.textContent;
+      floors.button.dataset.level = chosen === 'both' ? '' : chosen;
       if (count !== floorCount || lifted !== isLifted) {
         floors.close();
         floorCount = count;

@@ -1,3 +1,4 @@
+import { drawIcon } from './elements.js';
 import { resizeRoom, resizeWall, setConstruction } from './edits.js';
 import { contains } from './rooms.js';
 import { stairMetrics } from './stairs.js';
@@ -125,8 +126,18 @@ export function createDimensions(ui, view, state, commit) {
   let data;
   let flightsFor;
   let labels = [];
+  function setAction(icon, text) {
+    button.title = text;
+    button.setAttribute('aria-label', text);
+    button.innerHTML = drawIcon(icon);
+    const caption = document.createElement('span');
+    caption.className = 'label';
+    caption.textContent = text;
+    button.append(caption);
+  }
+
   function update() {
-    const { selection, tool, house, floor, exact } = state;
+    const { selection, house, floor } = state;
     const current = house.floors[floor];
     if (data !== current || flightsFor !== house.stairs) {
       flightsFor = house.stairs;
@@ -165,7 +176,7 @@ export function createDimensions(ui, view, state, commit) {
       const clearance = headroom === Infinity ? 'Unobstructed' : fmt(Math.max(0, headroom)) + ' ft';
       button.hidden = false;
       button.classList.toggle('low', low);
-      button.textContent = 'Stair details · ' + (low ? 'Low headroom' : count + ' steps');
+      setAction('info', 'Stair details · ' + (low ? 'Low headroom' : count + ' steps'));
       button.onclick = () => {
         prepare('Stair details', [
           'Total rise ' + fmt(rise) + ' ft / Run ' + run + ' ft',
@@ -179,21 +190,14 @@ export function createDimensions(ui, view, state, commit) {
       };
       return;
     }
-    button.hidden = !(room || wall || tool === 'room' || tool === 'wall');
-    button.textContent = room ? 'Edit room · ' + areaText(room) : wall ? 'Edit length · ' + number(wallLength(wall)) + ' ft'
-      : exact ? 'Draw ' + (exact.length ?? exact.width + ' × ' + exact.depth) + ' ft · Cancel' : 'Exact size';
-    button.classList.toggle('armed', Boolean(exact));
+    // Dimension editing belongs to a selected part. Leave the drawing surface clear.
+    button.hidden = !(room || wall);
+    if (button.hidden) return;
+    setAction('measure', room ? 'Edit room · ' + areaText(room) : 'Edit length · ' + number(wallLength(wall)) + ' ft');
     button.onclick = () => {
-      if (exact) {
-        state.exact = null;
-        update();
-        return;
-      }
-      const isWall = Boolean(wall || tool === 'wall');
-      const keys = isWall ? ['length'] : room && !room.box ? [] : ['width', 'depth'];
-      prepare(room ? 'Edit room · ' + areaText(room) : wall ? 'Edit wall' : 'Exact size',
-        !selection ? 'Apply, then drag to set the direction.'
-          : wall ? 'The first end stays fixed.' : room.box ? 'The top corner stays fixed.' : 'Select a wall to edit an individual side.',
+      const keys = wall ? ['length'] : room.box ? ['width', 'depth'] : [];
+      prepare(room ? 'Edit room · ' + areaText(room) : 'Edit wall',
+        wall ? 'The first end stays fixed.' : room.box ? 'The top corner stays fixed.' : 'Select a wall to edit an individual side.',
         room ? ['title', ...keys] : keys);
       for (const key of ['title', 'length', 'width', 'depth']) {
         const input = field(key);
@@ -203,27 +207,22 @@ export function createDimensions(ui, view, state, commit) {
       form.onsubmit = (event) => {
         event.preventDefault();
         const sizes = Object.fromEntries(keys.map((key) => [key, field(key).valueAsNumber]));
-        const min = isWall ? 0.5 : 1;
+        const min = wall ? 0.5 : 1;
         if (keys.some((key) => !Number.isFinite(sizes[key]) || sizes[key] < min || sizes[key] > 3000)) {
           error.textContent = 'Enter a size of at least ' + min + ' ft within the plan.';
           return;
         }
-        if (selection) {
-          let next = house;
-          if (keys.some((key) => sizes[key] !== number(wall ? wallLength(wall) : room.box[key]))) {
-            next = wall ? resizeWall(house, floor, wall.id, sizes.length)
-              : resizeRoom(house, floor, room.id, sizes.width, sizes.depth);
-            if (next === house) {
-              error.textContent = 'That size won’t fit. Check nearby walls and openings.';
-              return;
-            }
+        let next = house;
+        if (keys.some((key) => sizes[key] !== number(wall ? wallLength(wall) : room.box[key]))) {
+          next = wall ? resizeWall(house, floor, wall.id, sizes.length)
+            : resizeRoom(house, floor, room.id, sizes.width, sizes.depth);
+          if (next === house) {
+            error.textContent = 'That size won’t fit. Check nearby walls and openings.';
+            return;
           }
-          if (room) next = renameRoom(next, floor, room.id, field('title').value);
-          commit(next);
-        } else {
-          state.exact = sizes;
-          update();
         }
+        if (room) next = renameRoom(next, floor, room.id, field('title').value);
+        commit(next);
         dialog.close();
       };
       dialog.showModal();
@@ -250,5 +249,5 @@ export function createDimensions(ui, view, state, commit) {
     const bounds = tag.getBoundingClientRect();
     return clientX >= bounds.left && clientX <= bounds.right && clientY >= bounds.top && clientY <= bounds.bottom;
   }
-  return { update, settings, place, hitsRoomLabel, reset() { dialog.close(); state.exact = null; update(); } };
+  return { update, settings, place, hitsRoomLabel, reset() { dialog.close(); update(); } };
 }

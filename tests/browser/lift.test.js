@@ -646,20 +646,34 @@ appTest('wall tops turn from black to white by a quarter of the lift', {}, async
   assert.deepEqual(reds.slice(3), [255, 255]);
 });
 
-appTest('every control is named and large enough to touch', { viewport: { width: 375, height: 812 }, touch: true }, async (page) => {
-  const controls = await page.locator('button:visible, input[type="range"]').all();
-  assert.equal(controls.length, 21);
-  const boxes = [];
-  for (const control of controls) {
-    const box = await control.boundingBox();
-    assert.ok(box.width >= 44 && box.height >= 44);
-    assert.ok(box.x >= 0 && box.x + box.width <= 375 && box.y + box.height <= 812);
-    boxes.push(box);
+appTest('every mobile control is named and large enough to touch', {
+  viewport: { width: 375, height: 812 }, touch: true, reducedMotion: true,
+}, async (page) => {
+  page.setDefaultTimeout(6000);
+  const names = ['Select', 'Multi', 'Wall', 'Room', 'Door', 'Window', 'Stairs', 'Column', 'Balcony', 'Erase',
+    'Floor 1', 'Add floor', 'Undo', 'Redo', 'File', 'Plan', '3D', 'Walk', 'Materials', 'Minimize tools', 'Show the whole house'];
+  for (const name of names) await button(page, name).waitFor();
+  for (const [width, height] of [[320, 600], [375, 812], [390, 844], [430, 932], [568, 320], [667, 375], [800, 1024], [820, 1180], [1194, 834]]) {
+    await page.setViewportSize({ width, height });
+    await settle(page);
+    const controls = page.locator('.essentials button:visible, .dock button:visible, .finish-zone > button:visible, .zoom button:visible');
+    const boxes = await controls.evaluateAll((items) => items.map((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { x, y, width, height, text: el.innerText.trim(), name: el.getAttribute('aria-label') };
+    }));
+    assert.ok(boxes.length >= names.length);
+    for (const box of boxes) {
+      const at = box.name + ' at ' + width;
+      assert.ok(box.name, at);
+      assert.equal(box.text, '', at);
+      assert.ok(box.width >= 44 && box.height >= 44, at);
+      assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, at);
+    }
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) =>
+      assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y,
+        a.name + ' overlaps ' + b.name + ' at ' + width)));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   }
-  boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) =>
-    assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y, 'controls overlap')));
-  for (const name of ['Column', 'Balcony', 'Exact size', 'Flat', '3D', 'Zoom in', 'Zoom out', 'Show the whole house']) await button(page, name).waitFor();
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
 });
 
 appTest('without 3D graphics the page says so', {

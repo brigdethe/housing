@@ -104,7 +104,10 @@ function screenBounds(box, framing, pose, size) {
 // The framing that shows all of a box, clear of the controls along the bottom.
 export function fitFraming(box, pose, size) {
   const side = size.width < 720 ? 32 : 72;
-  const [top, bottom] = size.height < 460 ? [76,80] : size.width < 511 ? [142,166] : size.width < 700 ? [82,148] : [96,114];
+  // Keep the fitted plan between the compact controls, including the two-row phone palette.
+  const [top, bottom] = size.width < 390 ? [124, 133]
+    : size.width < 511 || (size.width < 630 && size.height > 460) ? [70, 114]
+    : size.height <= 460 ? [65, 65] : size.width <= 1024 ? [74, 74] : [80, 90];
   const centre = middleOf(box, pose);
   const at = screenBounds(box, { ...centre, scale: 1 }, pose, size);
   const scale = Math.min(
@@ -242,7 +245,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     if (lift===1 && swatchPanel && !walk) {
       const side = size.width>=901 || size.height<=460;
       const rect = swatchPanel.getBoundingClientRect();
-      const top = size.width<511 ? 135 : 82;
+      const top = size.width < 390 ? 122 : 70;
       const x = side ? rect.right+12 : 0, y=side ? size.height-95 : rect.top-12;
       const pose = poseNow(), center=middleOf(box,pose);
       const range=screenBounds(box,{...center,scale:1},pose,size);

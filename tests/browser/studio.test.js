@@ -20,8 +20,14 @@ appTest('a saved plan opens untouched with working selection, compact tools and 
   await settle(page);
   assert.equal(await page.evaluate(() => window.houseBuilder.selection?.kind), 'room');
   assert.equal(await page.locator('.paint-selection .chosen[d]').count(), 1);
+  const ruler = page.getByRole('button', { name: /Edit room/ });
+  assert.equal(await ruler.innerText(), '');
+  await ruler.tap();
+  assert.ok(await page.getByRole('dialog').isVisible());
+  await page.keyboard.press('Escape');
   await button(page, 'Expand tools').tap();
   await button(page, 'Wall').tap();
+  assert.equal(await page.getByRole('button', { name: 'Exact size' }).count(), 0);
   assert.ok(await button(page, 'Expand tools').isVisible());
   assert.equal(await page.locator('.paint-selection .chosen[d]').count(), 0);
   await button(page, 'Floor 1').tap();

@@ -11,16 +11,18 @@ const rooms = async (page) => spaces((await getHouse(page)).floors[0]);
 
 appTest('typed dimensions and room names, keyboard isolation and undo', { house: empty }, async (page) => {
   await button(page, 'Room').click();
-  await button(page, 'Exact size').click();
-  await page.getByLabel('Width (ft)').fill('10.125');
-  await page.getByLabel('Depth (ft)').fill('8.25');
-  await page.keyboard.press('Enter');
+  assert.equal(await button(page, 'Exact size').count(), 0);
   await dragPlan(page, p(-6, -5), p(4, 3));
-  assert.equal((await rooms(page))[0].area, 10.125 * 8.25);
+  await button(page, 'Expand tools').click();
   await button(page, 'Select').click();
   const { x, y } = await toScreen(page, p(0, 0));
   await page.mouse.click(x, y);
   const edit = page.getByRole('button', { name: /Edit room/ });
+  await edit.click();
+  await page.getByLabel('Width (ft)').fill('10.125');
+  await page.getByLabel('Depth (ft)').fill('8.25');
+  await page.keyboard.press('Enter');
+  assert.equal((await rooms(page))[0].area, 10.125 * 8.25);
   await edit.click();
   await page.getByLabel('Room name').fill('<Den>');
   await page.keyboard.press('Backspace');
@@ -37,16 +39,19 @@ appTest('typed dimensions and room names, keyboard isolation and undo', { house:
 });
 
 appTest('exact wall direction and invalid edit', { house: empty }, async (page) => {
-  await button(page, 'Exact size').click();
+  assert.equal(await button(page, 'Exact size').count(), 0);
+  await dragPlan(page, p(0, 0), p(-3, 4));
+  await button(page, 'Expand tools').click();
+  await button(page, 'Select').click();
+  const { x, y } = await toScreen(page, p(-1.5, 2));
+  await page.mouse.click(x, y);
+  const edit = page.getByRole('button', { name: /Edit length/ });
+  await edit.click();
   await page.getByLabel('Length (ft)').fill('6.25');
   await button(page, 'Apply').click();
-  await dragPlan(page, p(0, 0), p(-3, 4));
   const house = await getHouse(page);
   assert.equal(wallLength(house.floors[0].walls[0]), 6.25);
-  await button(page, 'Select').click();
-  const { x, y } = await toScreen(page, p(-1.875, 2.5));
-  await page.mouse.click(x, y);
-  await page.getByRole('button', { name: /Edit length/ }).click();
+  await edit.click();
   await page.getByLabel('Length (ft)').fill('-1');
   await page.keyboard.press('Enter');
   assert.deepEqual(await getHouse(page), house);
