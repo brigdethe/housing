@@ -480,6 +480,8 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
       const tall = group.userData.wallTops.length > 2;
       const needsFit = gap || tall || model?.userData.wallTops.length > 2;
       const refocus = moved || (shown !== show && needsFit);
+      const hasRoof = (building) => building?.children.some((part) => part.name === 'Roof');
+      const followRoof = changed && solidTracksFit && (hasRoof(model) || hasRoof(group));
       floor = drawnFloor;
       shown = show;
       if (group !== model) {
@@ -505,9 +507,11 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
         }
         stage.add(group);
         const isSame = bounds ? bounds.equals(box) : box.isEmpty();
+        // Follow a rising ridge and its undo until the user pans or zooms.
+        const roofHeightChanged = followRoof && bounds && !box.isEmpty() && bounds.max.y !== box.max.y;
         if (!isSame) isSolidStale = true;
         bounds = box.isEmpty() ? null : box;
-        if (refocus || (lift > 0 && !isSame && needsFit)) {
+        if (refocus || (lift > 0 && !isSame && (needsFit || roofHeightChanged))) {
           solid = fitted(1);
           solidTracksFit = true;
           isSolidStale = false;
