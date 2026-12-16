@@ -27,6 +27,8 @@ Include the user-visible change, reproduction steps and test results in the hand
 
 ## Preview and static hosting
 
+Pushes to `build/house-builder` run [the Pages workflow](.github/workflows/pages.yml). It installs the locked packages, runs the unit tests, builds the editor and publishes only `dist/` to [GitHub Pages](https://brigdethe.github.io/housing/). To redeploy the same revision, use **Actions → Publish house builder → Run workflow** on the default branch.
+
 ```sh
 npm run build
 npm run preview
@@ -34,4 +36,4 @@ npm run preview
 
 Preview serves the last build. Rebuild after changing source. To host the app, publish the **contents** of `dist/` to a static site. [Vite](vite.config.js) uses relative asset URLs. Keep a trailing slash on a folder address such as `/house/`. Opening the HTML directly from disk can block module loading.
 
-Changing protocol, hostname or port changes the browser storage origin. Before moving a user to a new origin, have them save a copy and reopen it at the new address. A repository push alone does not publish a running site.
+Changing protocol, hostname or port changes the browser storage origin. Before moving a user to a new origin, have them save a copy and reopen it at the new address. The hosted editor and the local preview keep separate autosaves.

@@ -1,5 +1,9 @@
 # House builder
 
+[Open House builder](https://brigdethe.github.io/housing/) · [Deployment status](https://github.com/brigdethe/housing/actions/workflows/pages.yml)
+
+To move a drawing from localhost or another device, open **… → Save a copy** in the original editor. Use **… → Open** on the new site to load that file.
+
 A web page for drawing a simple house. Drag to draw walls on a flat, dotted canvas, then tap **3D** and the walls stand up. Add floors, stairs and roofs, try different materials in sunlight, then walk through the house.
 
 It runs entirely in your browser. There is no account, and nothing you draw is sent anywhere.
