@@ -144,7 +144,7 @@ export function framingAt(t, { flat, solid }, box, angles, size) {
 
 function scaleLimits(box, pose, size) {
   const smallest = Math.min(SMALLEST_SCALE, fitFraming(box, pose, size).scale / 3);
-  const paperMinimum = pose.heightScale === 0 ? Math.max(size.width, size.height) / (2 * LIMITS.reach) : 0;
+  const paperMinimum = pose.polar === 0 ? Math.max(size.width, size.height) / (2 * LIMITS.reach) : 0;
   return [Math.max(smallest, paperMinimum), LARGEST_SCALE];
 }
 
@@ -524,7 +524,6 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     // Turns the house as if the pointer were dragging its near side. Does nothing when flat.
     turnBy(dx, dy) {
       if (lift === 0) return;
-      solidTracksFit = false;
       const allowed = allowances();
       angles = {
         azimuth: angles.azimuth - dx * TURN_PER_PIXEL,

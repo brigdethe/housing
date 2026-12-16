@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHouse } from '../../src/house.js';
+import { createHouse, LIMITS } from '../../src/house.js';
 import { addFloor, addOpening, addRoom, addStairs, addWall, copyOutsideWalls, moveWallEnd, setRoof } from '../../src/edits.js';
 import { exampleHouse } from '../../src/example.js';
 import {
@@ -512,14 +512,31 @@ for (const count of [20, 100]) {
     await settle(page);
     assert.equal(await scale(), whole);
     await checkBounds(0, base + 10);
+    await page.evaluate(() => window.houseBuilder.view.turnBy(40, 0));
     for (const width of [1280, 1920]) {
       await page.setViewportSize({ width, height: 720 });
       await settle(page);
       canvas = await page.locator('canvas').boundingBox();
       await checkBounds(0, base + 10);
     }
+    await choose(page, 'Floor ' + count);
+    await choose(page, 'All floors');
+    await settle(page);
+    await checkBounds(0, base + 10);
   });
 }
+
+appTest('flat zoom keeps a wide drawing within the paper', {
+  house: addRoom(createHouse(), 0, p(-950, 0), p(950, 12)), viewport: { width: 1920, height: 720 },
+}, async (page) => {
+  const scale = await page.evaluate(() => {
+    const { view } = window.houseBuilder;
+    view.zoomAt(0.001);
+    return view.pixelsPerFoot;
+  });
+  const canvas = await page.locator('canvas').boundingBox();
+  assert.ok(scale >= canvas.width / (2 * LIMITS.reach) - 1e-9);
+});
 
 for (const remote of [false, true]) {
   const change = remote ? 'a save in another tab' : 'Remove top floor';
