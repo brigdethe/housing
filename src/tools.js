@@ -198,7 +198,7 @@ export function createTools({
 
   // Acts on one spot: wherever the pointer is let go. `find` gives what is there, or null,
   // and then `miss` runs.
-  const spotTool = ({ find, show, change, miss = () => {}, invalid }) => ({
+  const spotTool = ({ find, show, change, miss = () => {}, invalid, refused }) => ({
     hover: (event) => show(find(event)),
     press: () => ({}),
     move(event) {
@@ -210,7 +210,9 @@ export function createTools({
     release(event) {
       const found = find(event);
       if (!found) miss(event);
-      return { house: found ? change(found) : state.house, autoFlipped: found?.type === 'door' && found.flip };
+      const house = found ? change(found) : state.house;
+      if (found && house === state.house) refused?.();
+      return { house, autoFlipped: found?.type === 'door' && found.flip };
     },
   });
 
@@ -376,7 +378,10 @@ export function createTools({
     if (drag.house === state.house) {
       const [far] = target.ends ?? [];
       if (rigid && target.key !== '0,0') invalid = movedShapes(state.house, grip, by);
-      if (stairs && isStairSpotTaken(state.house, stairs)) invalid = { areas: [toRings(stairFootprint(stairs))] };
+      if (stairs) {
+        const from = state.house.stairs.find((s) => s.id === stairs.id);
+        if (stairs.x !== from.x || stairs.z !== from.z) invalid = { areas: [toRings(stairFootprint(stairs))] };
+      }
       if (target.ends && (grip.kind === 'end' ? !isSamePoint(target.at, grip.point) : target.key !== 0)) {
         invalid = { lines: target.lines ?? [target.ends] };
       }
@@ -445,7 +450,10 @@ export function createTools({
       if (['room', 'column', 'balcony', 'group'].includes(drag.grip.kind) && house === state.house && drag.key !== '0,0') {
         onInvalid('Moving here would break a connection or lose a part. Try another spot.');
       }
-      if (stairs && house === state.house && isStairSpotTaken(house, stairs)) onOverlap(stairs);
+      if (stairs && invalid) {
+        if (isStairSpotTaken(house, stairs)) onOverlap(stairs);
+        else onInvalid('Keep the centre of the stairs inside the plan boundary.');
+      }
       return { house, selection: part };
     },
     showsNext: true,
@@ -541,6 +549,9 @@ export function createTools({
       miss: (event) => {
         onOverlap({ ...match(event, pointOf(event)), turn: 0 });
       },
+      refused: () => onInvalid(state.house.stairs.length >= LIMITS.stairs
+        ? `This house already has the maximum of ${LIMITS.stairs} flights of stairs.`
+        : 'Keep the centre of the stairs inside the plan boundary.'),
       change: (stairs) => addStairs(state.house, stairs, state.floor, true),
     }),
     erase: spotTool({

@@ -2,7 +2,7 @@ import { addFloor } from '../src/edits.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LIMITS, createHouse } from '../src/house.js';
+import { LIMITS, createHouse, stairFootprint } from '../src/house.js';
 import { addOpening, addRoom, addStairs, addWall, copyOutsideWalls, moveWall, removePart, rotateStairs } from '../src/edits.js';
 import { exampleHouse } from '../src/example.js';
 import { keepPart, pickPart } from '../src/pick.js';
@@ -26,7 +26,7 @@ test('the tools know nothing about Three.js', () => {
 // A flat view at `scale` pixels per foot, with the plan's middle at the screen's corner.
 function setUp({ house = createHouse(), tool = 'wall', floor = 0, scale = 20, lift = 0 } = {}) {
   const state = { house, floor, selection: null, tool };
-  const seen = { commits: [], preview: null, lifts: [], selections: 0, misses: [], overlaps: [], clicksIn3D: 0 };
+  const seen = { commits: [], preview: null, lifts: [], selections: 0, misses: [], overlaps: [], invalid: [], clicksIn3D: 0 };
   const view = {
     lift,
     pixelsPerFoot: scale,
@@ -40,6 +40,7 @@ function setUp({ house = createHouse(), tool = 'wall', floor = 0, scale = 20, li
     showPreview: (preview, isPressed = false) => Object.assign(seen, { preview, isPressed }),
     showSelection: () => { seen.selections += 1; },
     onMiss: (type, isOnWall) => seen.misses.push([type, isOnWall]),
+    onInvalid: (text) => seen.invalid.push(text),
     onOverlap: (flight) => seen.overlaps.push(flight),
     onClickIn3D: () => { seen.clicksIn3D += 1; },
   });
@@ -814,4 +815,41 @@ test('refused paste of a wall marks the proposed line until moved clear', () => 
   assert.equal(state.house, house);
   up(5, 8);
   assert.equal(state.house.floors[0].walls.length, 2);
+});
+
+const rejectedFlight = (x, z) => [stairFootprint({ x, z, turn: 0 }).map((point) => [point.x, point.z])];
+
+test('the stair limit marks a free spot and explains the refusal on release', () => {
+  let house = createHouse();
+  for (let i = 0; i < LIMITS.stairs; i++) house = addStairs(house, p(i * 4, 0));
+  const { down, up, state, seen } = setUp({ house, tool: 'stairs' });
+  down(0, 20);
+  assert.deepEqual(seen.preview.invalid.areas, [rejectedFlight(0, 20)]);
+  assert.deepEqual(seen.invalid, []);
+  up(0, 20);
+  assert.equal(state.house, house);
+  assert.equal(seen.commits.length, 0);
+  assert.deepEqual(seen.overlaps, []);
+  assert.match(seen.invalid[0], /200.*flights/i);
+});
+
+test('an edge grip can carry a flight outside the plan, but returning to its start stays quiet', () => {
+  const edge = LIMITS.reach;
+  const house = addStairs(createHouse(), p(edge - 1, 0));
+  const { down, move, up, state, seen } = setUp({ house, tool: 'select' });
+  down(edge - 2, 0);
+  move(edge, 0);
+  assert.deepEqual(seen.preview.invalid.areas, [rejectedFlight(edge + 1, 0)]);
+  move(edge - 2, 0);
+  assert.ok(!seen.preview.invalid);
+  up(edge - 2, 0);
+  assert.deepEqual(seen.invalid, []);
+  down(edge - 2, 0);
+  move(edge, 0);
+  assert.deepEqual(seen.invalid, []);
+  up(edge, 0);
+  assert.match(seen.invalid[0], /plan boundary/i);
+  assert.deepEqual(seen.overlaps, []);
+  assert.equal(state.house, house);
+  assert.equal(seen.commits.length, 0);
 });
