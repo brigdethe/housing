@@ -1,6 +1,6 @@
 # House builder
 
-[Open House builder](https://brigdethe.github.io/housing/) · [Deployment status](https://github.com/brigdethe/housing/actions/workflows/pages.yml)
+[Open House builder](https://brigdethe.github.io/housing/) · [Explore 15 templates](https://brigdethe.github.io/housing/templates/) · [Download the collection](https://brigdethe.github.io/housing/templates/House-templates.zip) · [Deployment status](https://github.com/brigdethe/housing/actions/workflows/pages.yml)
 
 To move a drawing from localhost or another device, open **… → Save a copy** in the original editor. Use **… → Open** on the new site to load that file.
 
@@ -18,6 +18,10 @@ It runs entirely in your browser. There is no account, and nothing you draw is s
 4. Open the address it prints, usually <http://127.0.0.1:5173>, in your browser.
 
 To stop it, press Ctrl+C in the terminal.
+
+## Start from a template
+
+Choose **File → Templates** to open the gallery in a new tab. Preview each floor and choose **Start editing**. Each template has its own autosave. Choose **File → Templates** in the gallery editor to return. To bring a design into the main editor, use **Save a copy** and then **File → Open** there.
 
 ## Draw a house
 

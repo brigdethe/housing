@@ -462,6 +462,7 @@ const fileActions = {
   open: view && createFilePicker(openFile),
   save: () => saveCopy(state.house),
   example: openExample,
+  templates: () => window.open('./templates/index.html', '_blank', 'noopener'),
 };
 
 const FIELDS = 'input:not([type="range"]), textarea, select, [contenteditable]:not([contenteditable="false"])';

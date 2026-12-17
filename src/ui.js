@@ -37,6 +37,7 @@ const FILE_ITEMS = [
     note: 'Your house is also saved in this browser. Clearing browser data deletes it.',
   },
   { name: 'example', label: 'Open an example' },
+  { name: 'templates', label: 'Templates', note: 'Browse starter houses in a new tab.' },
 ];
 // How far each key moves the lift slider.
 const KEY_STEPS = {
