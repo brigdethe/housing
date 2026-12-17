@@ -4,6 +4,12 @@
 
 These milestones follow repository history, newest first. They describe changes to the editor and do not imply a public deployment.
 
+## Outside parts
+
+- Added railings, front steps, porch roofs, paths, trees and bushes, placed and changed in 3D, with grass and the height of the house above the ground.
+- Balconies and low walls can have railings with bars, posts or glass.
+- Walk climbs front steps and stops at railings and plants. Plan shows the parts lightly.
+
 ## Wall cutouts
 
 - Added arches, circles and rectangles cut through walls. Place, drag and resize them in 3D, or type exact sizes.

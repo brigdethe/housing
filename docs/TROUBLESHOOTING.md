@@ -34,13 +34,17 @@ For an older unsupported house, repair the lower levels first. To remove unsuppo
 
 ## The view looks wrong
 
-- **The tools folded away.** Tap the active tool at the bottom to expand the palette. For **Cutaway**, **Explode**, **Sunlight**, **Roof** or **Lift**, exit Walk and choose **3D**. You can open **Materials** or **Walk** directly from Plan.
+- **The tools folded away.** Tap the active tool at the bottom to expand the palette. For **Cutaway**, **Explode**, **Sunlight**, **Roof**, **Outside** or **Lift**, exit Walk and choose **3D**. You can open **Materials** or **Walk** directly from Plan.
 - **A wall will not go lower or higher.** The panel gives the reason while you pull. A wall under an upper floor, a load-bearing wall and the last walls under a roof stay full. A door or window needs 7 ft, and a hole needs 0.5 ft of wall above it. Only top-floor walls without a roof go above the ceiling.
 - **A low wall became full again.** Something now rests on it, such as a new floor. Your height is kept and returns when that is removed.
 - **This wall has no room for a hole.** A hole needs a free stretch 1 ft wide and 0.5 ft from the wall's ends, and a wall at least 1.5 ft high. Move or delete an opening first.
+- **Steps won't go at a door.** They need a door, or a hole that reaches the floor, in an outside wall of Floor 1.
+- **Steps or a porch roof disappeared.** The wall no longer has an outside, for example because a room was added in front. They return when it has one again. A railing on a wall disappears while the wall is higher than 6 ft.
+- **The house rose.** Adding the first steps raises it to 2 ft. Change **House height** under **Outside**, or undo the steps.
 - **I can’t find Exact size.** Draw the wall or room, choose **Select** and tap it. Choose **Edit length** or **Edit room**. On a phone or tablet, tap the ruler.
 - **A roof disappeared.** Turn off Cutaway, select All floors and check the section style. A lower terrace or irregular section can be flat or open. A slope requires a compatible rectangle.
 - **An upper floor vanished.** Switch from an isolated floor to All floors and choose **Show the whole house**.
+- **Walk stops at the front door.** The house stands more than 0.75 ft above the ground. Add **Steps** under **Outside**, or lower **House height**.
 - **Walk will not pass a window.** Use a doorway, or a hole that reaches the floor, is over 6 ft high and leaves room for shoulders. Approach stairs from an end, aligned with the run. The railing and the sides of an upper opening block movement.
 - **Graphics stopped.** Give the browser a chance to recover. Save a copy if the controls still work before reloading. A browser with WebGL 2 enabled is required even for the flat canvas.
 - **The built page is blank.** Serve `dist` over HTTP. For a subfolder, include the trailing slash in the address.

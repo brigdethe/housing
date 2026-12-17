@@ -1467,7 +1467,8 @@ button[aria-expanded='true'] .i-down {
 }
 
 /* Holes in walls: the hole is dragged by its body and resized by the dots. */
-.cut-body {
+.cut-body,
+.outside-body {
   position: absolute;
   top: 0;
   left: 0;
@@ -1479,10 +1480,12 @@ button[aria-expanded='true'] .i-down {
   touch-action: none;
   border-radius: 10px;
 }
-.cut-body:focus-visible {
+.cut-body:focus-visible,
+.outside-body:focus-visible {
   outline: 2px solid var(--blue);
 }
 .cut-body svg,
+.outside-body svg,
 .cut-shape svg {
   width: 20px;
   height: 20px;
@@ -1492,12 +1495,14 @@ button[aria-expanded='true'] .i-down {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.cut-body svg {
+.cut-body svg,
+.outside-body svg {
   padding: 3px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.9);
 }
-.cut-dot {
+.cut-dot,
+.outside-dot {
   position: absolute;
   top: 0;
   left: 0;
@@ -1510,7 +1515,8 @@ button[aria-expanded='true'] .i-down {
   pointer-events: auto;
   touch-action: none;
 }
-.cut-dot::before {
+.cut-dot::before,
+.outside-dot::before {
   content: '';
   position: absolute;
   inset: -11px;
@@ -1521,7 +1527,8 @@ button[aria-expanded='true'] .i-down {
 .cut-dot.upright {
   cursor: ns-resize;
 }
-.cut-dot[hidden] {
+.cut-dot[hidden],
+.outside-dot[hidden] {
   display: none;
 }
 .cut-row {
@@ -1535,11 +1542,13 @@ button[aria-expanded='true'] .i-down {
 .cut-row [hidden] {
   display: none;
 }
-.cut-panel {
+.cut-panel,
+.outside-panel {
   flex-direction: column;
   padding: 3px 6px 5px;
 }
-.cut-panel .cut-row {
+.cut-panel .cut-row,
+.outside-panel .cut-row {
   flex: none;
 }
 .cut-shape {
@@ -1547,4 +1556,75 @@ button[aria-expanded='true'] .i-down {
   align-items: center;
   justify-content: center;
   gap: 5px;
+}
+
+/* Parts outside: the panel with all of them, and the dots of the one that is picked. */
+.outside-body {
+  width: 44px;
+  height: 44px;
+}
+.outside-body[hidden] {
+  display: none;
+}
+.outside-dot {
+  cursor: grab;
+}
+.outside-panel {
+  align-items: center;
+  user-select: none;
+}
+.outside-tiles {
+  gap: 2px;
+}
+.outside-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 64px;
+  height: 52px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: inherit;
+  font: 11px/14px var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.outside-tile:hover {
+  background: #f2f4f6;
+}
+.outside-tile[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--selection);
+}
+.outside-tile svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.outside-title {
+  margin: 0 6px 0 8px;
+  white-space: nowrap;
+}
+.outside-hint {
+  margin: 2px 8px 4px;
+  color: var(--muted);
+  text-align: center;
+}
+.outside-hint[hidden] {
+  display: none;
+}
+canvas.is-placing {
+  cursor: crosshair;
+}
+@media (max-width: 430px) {
+  .outside-tile {
+    width: calc((100vw - 2 * var(--edge) - 24px) / 6);
+  }
 }

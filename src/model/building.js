@@ -4,6 +4,9 @@ import { contains, findOutlines } from '../rooms.js';
 import { balconyEdges } from '../support.js';
 import { wallHeights } from '../heights.js';
 import { SIZES, elevations, UPHILL, stairFootprint } from '../house.js';
+import { RAIL_HEIGHT, raisedBy } from '../outside.js';
+import { buildOutside } from './garden.js';
+import { buildRailing } from './railing.js';
 import { isShared, outlined, surface, white } from './ink.js';
 import { addOpeningParts } from './openings.js';
 import { buildRoof } from './roof.js';
@@ -17,7 +20,6 @@ export { fromRings, raise, toRings };
 // Plan areas are polygon-clipping data, as described in shapes.js.
 
 const { slab: SLAB, stairs: STAIRS } = SIZES;
-const GROUND = 0.5;
 export const STEPS = stairProfile({}).count;
 
 function addSlab(group, area, holes, from, to) {
@@ -30,7 +32,7 @@ function addSlab(group, area, holes, from, to) {
   group.add(lines);
 }
 
-function buildFloor(data, level, stairs, base, { wallTops, fillers, heights }) {
+function buildFloor(data, level, stairs, base, { wallTops, fillers, heights, drop }) {
   const group = new Group();
   group.name = `Floor ${level + 1}`;
   const { wallHeight: WALL = SIZES.wallHeight, wallThickness = SIZES.wallThickness } = data;
@@ -39,15 +41,20 @@ function buildFloor(data, level, stairs, base, { wallTops, fillers, heights }) {
     if (level && !outlines.some((loop) => contains(loop, { x, z }))) {
       outlined(group, new BoxGeometry(SIZES.column, SLAB, SIZES.column), [x, base - SLAB / 2, z]).name = 'Column base';
     }
-    outlined(group, new BoxGeometry(SIZES.column, WALL, SIZES.column), [x, base + WALL / 2, z]).name = 'Column';
+    // Downstairs they stand on the ground.
+    const foot = level ? 0 : drop;
+    outlined(group, new BoxGeometry(SIZES.column, WALL + foot, SIZES.column), [x, base + (WALL - foot) / 2, z]).name = 'Column';
   }
   for (const item of data.balconies ?? []) {
     const { a, b } = item;
+    const first = group.children.length;
     const slab = new BoxGeometry(b.x - a.x, SLAB, b.z - a.z);
     outlined(group, slab, [(a.x + b.x) / 2, base - SLAB / 2, (a.z + b.z) / 2]).name = 'Balcony';
     const { rails } = balconyEdges(data.walls, item);
+    const styled = item.rail ? buildRailing(rails.map((run) => run.map((p) => ({ ...p, y: base }))), item.rail, RAIL_HEIGHT) : [];
+    if (styled.length) group.add(...styled);
     const posts = new Set();
-    for (const [p, q] of rails) {
+    for (const [p, q] of item.rail ? [] : rails) {
       const dx = q.x - p.x, dz = q.z - p.z;
       const beam = new BoxGeometry(Math.abs(dx) || SIZES.rail, SIZES.rail, Math.abs(dz) || SIZES.rail);
       outlined(group, beam, [p.x + dx / 2, base + 3, p.z + dz / 2]).name = 'Rail';
@@ -60,11 +67,12 @@ function buildFloor(data, level, stairs, base, { wallTops, fillers, heights }) {
         outlined(group, new BoxGeometry(0.1, 3, 0.1), [x, base + 1.5, z]).name = 'Baluster';
       }
     }
+    for (const piece of group.children.slice(first)) piece.userData.outside = { kind: 'balcony', floor: level, id: item.id };
   }
   if (data.walls.length === 0) return group;
   const wallTop = wallTops[level];
   const holes = level === 0 ? [] : stairs.map((s) => toRings(stairFootprint(s)));
-  addSlab(group, outerArea(data.walls, wallThickness), holes, base - (level === 0 ? GROUND : SLAB), base);
+  addSlab(group, outerArea(data.walls, wallThickness), holes, base - (level === 0 ? drop : SLAB), base);
 
   const start = group.children.length;
   const { solid, lines } = buildWallShell(data, heights, base);
@@ -98,7 +106,7 @@ function stairGeometry(stairs, base, { rise, count, heel, soffit }) {
 
 const stairName = (level) => level === 0 ? 'Stairs' : `Stairs ${level + 1}`;
 export const isPartShown = (name, show) =>
-  show === 'both' || name === `Floor ${show}` || name === stairName(Number(show) - 1);
+  show === 'both' || (show === '1' && name === 'Outside') || name === `Floor ${show}` || name === stairName(Number(show) - 1);
 
 const sameHeights = (a, b) => a && a.size === b.size && [...b].every(([id, height]) => a.get(id) === height);
 const unchanged = (a, b) => a && a.length === b.length && a.every((item, i) => item === b[i]);
@@ -113,6 +121,7 @@ export function buildHouse(house, { show = 'both', previous } = {}) {
   const levels = elevations(house);
   model.userData = { wallTops, fillers, levels, materials: house.materials };
   const allHeights = wallHeights(house);
+  const drop = raisedBy(house);
   const flights = house.floors.map(() => []);
   for (const s of house.stairs) flights[s.floor].push(s);
   house.floors.forEach((data, level) => {
@@ -123,14 +132,14 @@ export function buildHouse(house, { show = 'both', previous } = {}) {
     const heights = allHeights[level];
     let group = old.get(name);
     if (group?.userData.data === data && group.userData.base === base && unchanged(group.userData.holes, holes)
-      && sameHeights(group.userData.heights, heights)) {
+      && sameHeights(group.userData.heights, heights) && (level || group.userData.drop === drop)) {
       wallTops[level] = previous.userData.wallTops[level];
       delete previous.userData.wallTops[level];
     } else {
       wallTops[level] = surface(0xffffff);
       const local = [];
-      group = buildFloor(data, level, holes, base, { wallTops, fillers: local, heights });
-      group.userData = { data, holes, base, heights, fillers: local };
+      group = buildFloor(data, level, holes, base, { wallTops, fillers: local, heights, drop });
+      group.userData = { data, holes, base, heights, drop, fillers: local };
     }
     group.userData.level = level;
     fillers.push(...group.userData.fillers);
@@ -153,6 +162,16 @@ export function buildHouse(house, { show = 'both', previous } = {}) {
   });
   const roof = isPartShown('Roof', show) ? buildRoof(house) : null;
   if (roof) model.add(roof);
+  if (isPartShown('Outside', show)) {
+    const kept = old.get('Outside');
+    const source = kept?.userData.source;
+    const isSame = source && source.outside === house.outside && source.stairs === house.stairs && unchanged(source.floors, house.floors);
+    const outside = isSame ? kept : buildOutside(house);
+    if (outside) {
+      outside.userData.source = house;
+      model.add(outside);
+    }
+  }
   return model;
 }
 

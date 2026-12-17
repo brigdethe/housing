@@ -6,6 +6,7 @@
 
 - Variable floor counts, connected stair flights and continuous support checks.
 - Exact dimensions, room editing, construction settings, supported projections, balconies, transforms and alignment.
+- Railings, front steps, porch roofs, paths, trees, bushes and grass outside the house.
 - Inspection, walkthrough, directional daylight, building-wide finishes and editable roof sections.
 
 See [Features](FEATURES.md) for controls and [verification](better-3d.md#verification) for the last recorded test scope.
@@ -19,6 +20,7 @@ See [Features](FEATURES.md) for controls and [verification](better-3d.md#verific
 | Appearance | The building shares one wall finish, one roof finish and one trim finish. Wall finishes also affect partitions. |
 | Storage | One current house per browser origin. Use exported JSON for backups and transfer. |
 | Large models | No fixed floor count. The 5 MiB file limit, object caps and available graphics resources still apply. Very large exploded views spread shadow detail across more space. |
+| Outside | The ground is flat. Roof windows, chimneys, trim, wall lamps and fences are not available. |
 | Walk placement | The editor looks for a clear start near stairs or within a footprint. A narrow or complex shape can lack a usable start. |
 
 ## Suggested follow-up checks

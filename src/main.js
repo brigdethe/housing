@@ -21,6 +21,8 @@ import { addNavigation } from './navigate.js';
 import { keepPart } from './pick.js';
 import { buildPlanMarks, disposePlanMarks } from './plan-marks.js';
 import { createPreview } from './preview.js';
+import { createOutsideControls } from './outside-controls.js';
+import { partsOf } from './outside.js';
 import { createPull } from './pull.js';
 import { findOutlines } from './rooms.js';
 import { createSaving } from './saving.js';
@@ -43,6 +45,7 @@ const GRAPHICS_LOST = {
 };
 let design;
 let pull;
+let outside;
 const ROOF_NAMES = { none: 'off', flat: 'a flat roof', gable: 'a gable roof', hip: 'a hip roof' };
 
 const ui = createUI(document.querySelector('#app'), {
@@ -82,6 +85,7 @@ const view = createView(ui.mount, {
     support.place();
     design?.position();
     pull?.place();
+    outside?.place();
   },
   onContext(isThere) {
     if (!isThere) walking.exit();
@@ -110,16 +114,20 @@ const tools = view && createTools({
   onDragEnd: () => saving.takeNewer(),
   onMiss: (type, isOnWall) => ui.messages.show('miss', isOnWall ? `This wall has no room for a ${type}.`
     : `${type === 'door' ? 'Doors' : 'Windows'} go in walls. Pick a spot on a wall.`, { isBrief: true }),
-  onClickIn3D({ clientX, clientY }) {
-    if (!pull.pick(clientX, clientY)) showTurning();
-    else ui.messages.hide('turn');
+  onClickIn3D(event) {
+    if (outside.tap(event)) ui.messages.hide('turn');
+    else if (!pull.pick(event.clientX, event.clientY)) showTurning();
+    else {
+      outside.close();
+      ui.messages.hide('turn');
+    }
   },
 });
 let model = null;
 // The house whose plan is drawn. While a part is moved, that is the one it would become.
 let drawn = null;
 
-const isEmpty = (house) => !house.stairs.length && house.floors.every((_, i) => isFloorEmpty(house, i));
+const isEmpty = (house) => !house.stairs.length && !partsOf(house).length && house.floors.every((_, i) => isFloorEmpty(house, i));
 
 // Draws the plan of a house. Only the current one has a 3D model, which takes much longer to
 // build, so any other one gets its walls from the marks.
@@ -190,6 +198,7 @@ function requestLift(lift, animate) {
 function followLift(lift) {
   walking.exit();
   pull?.close();
+  outside?.close();
   if (lift > 0) {
     tools.cancel();
     if (state.selection?.kind === 'group' || state.multi) tools.clearSelection();
@@ -223,6 +232,7 @@ function showHouse(nextModel = buildHouse(history.current, { previous: model }))
   showFloors();
   showSelection();
   pull?.refresh();
+  outside?.refresh();
   ui.showHistory(history);
 }
 
@@ -291,7 +301,7 @@ function showChange(before, after) {
 
 // Undoes or redoes one step. During a drag it only stops the drag.
 function step(way) {
-  if (tools.cancel() || pull.cancel() || !(way === 'undo' ? history.canUndo : history.canRedo)) return;
+  if (tools.cancel() || pull.cancel() || outside.cancel() || !(way === 'undo' ? history.canUndo : history.canRedo)) return;
   const before = history.current;
   history[way]();
   const after = history.current;
@@ -320,7 +330,10 @@ function chooseFloor(name) {
 }
 
 function showOnly(shown) {
-  if (shown !== state.shown) pull?.close();
+  if (shown !== state.shown) {
+    pull?.close();
+    outside?.letGo();
+  }
   state.shown = shown;
   showFloors();
 }
@@ -459,14 +472,15 @@ function pressKey(event) {
   if (event.target.closest?.(FIELDS) || event.target.isContentEditable) return;
   if (event.key === 'Escape') {
     tools.cancel();
-    if (pull.cancel()) return;
+    if (pull.cancel() || outside.cancel()) return;
     pull.close();
+    outside.close();
     support.reset();
     dimensions.reset();
     tools.clearSelection();
   }
   const hasModifier = event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;
-  if (['Delete', 'Backspace'].includes(event.key) && !hasModifier && (pull.erase() || tools.act('delete'))) event.preventDefault();
+  if (['Delete', 'Backspace'].includes(event.key) && !hasModifier && (pull.erase() || outside.erase() || tools.act('delete'))) event.preventDefault();
   if (event.altKey || !(event.ctrlKey || event.metaKey)) return;
   const key = event.key.toLowerCase();
   if (!event.shiftKey && (key === 'c' || key === 'v')) {
@@ -485,7 +499,9 @@ if (view) {
   addNavigation(view);
   // Panels that open from these need the room.
   document.addEventListener('click', ({ target }) => {
-    if (target.closest('.finish-zone, .inspection, .modeling') && !target.closest('[aria-label="Cutaway"]')) pull.close();
+    if (!target.closest('.finish-zone, .inspection, .modeling') || target.closest('[aria-label="Cutaway"]')) return;
+    pull.close();
+    if (!target.closest('[aria-label="Outside"]')) outside.close();
   });
   const { canvas } = view;
   canvas.addEventListener('pointerdown', tools.pointerDown);
@@ -500,6 +516,11 @@ if (view) {
   ui.showTool(state.tool);
   saving.start(createHouse());
   pull = createPull({ ui, view, state, preview: showPulled, commit });
+  outside = createOutsideControls({
+    ui, view, state, preview: showPulled, commit,
+    onPick: () => pull.close(),
+    say: (text) => ui.messages.show('miss', text, { isBrief: true }),
+  });
   design = studio({
     ui, view, state, tools, chooseTool,
     lift: () => requestLift(1, true),
@@ -507,9 +528,15 @@ if (view) {
     walk() {
       ui.messages.hide('turn');
       pull.close();
+      outside.close();
       walking.enter(state.house, state.shown === 'both' ? state.floor : Number(state.shown) - 1);
     },
     changeRoof: chooseRoof,
+    openOutside() {
+      // The ground belongs to Floor 1.
+      if (!['both', '1'].includes(state.shown)) showOnly('both');
+      outside.openPicker();
+    },
   });
   if (!isEmpty(state.house)) chooseTool('select');
 } else {

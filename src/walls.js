@@ -73,6 +73,7 @@ function joinEnds(walls) {
       cutFrom: wall.id,
       bearing: Boolean(wall.bearing),
       height: wall.height,
+      rail: wall.rail,
       sources: [wall.id],
       a: sharedPoint(points, roundPoint(wall.a)),
       b: sharedPoint(points, roundPoint(wall.b)),
@@ -159,7 +160,7 @@ function removeShort(pieces) {
 }
 
 // Pieces that can be one wall: nothing about them differs.
-const isAlike = (p, q) => p.bearing === q.bearing && p.height === q.height;
+const isAlike = (p, q) => p.bearing === q.bearing && p.height === q.height && p.rail === q.rail;
 
 // Joins the first two pieces that carry on in a straight line with nothing else
 // meeting them. Returns null when there are none.
@@ -209,6 +210,7 @@ export function isConnected(walls) {
     const piece = {
       bearing: Boolean(wall.bearing),
       height: wall.height,
+      rail: wall.rail,
       a,
       b,
       left: Math.min(a.x, b.x) - JOIN - EPS,
@@ -306,8 +308,9 @@ function seatOpenings(floorData, walls, sources) {
 // meet, merges what is left over and moves the openings to match.
 export function connectFloor(floorData, nextId) {
   const pieces = settle(floorData.walls);
-  const walls = pieces.map(({ id, a, b, bearing, height }) => ({
+  const walls = pieces.map(({ id, a, b, bearing, height, rail }) => ({
     id: id ?? `w${nextId++}`, a: { ...a }, b: { ...b }, ...(bearing && { bearing }), ...(height !== undefined && { height }),
+    ...(rail && { rail }),
   }));
   const openings = seatOpenings(floorData, walls, pieces.map((piece) => piece.sources));
   return { floor: { ...floorData, walls, openings }, nextId };

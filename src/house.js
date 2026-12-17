@@ -13,7 +13,7 @@ export const SIZES = {
 
 // The most a house file holds: how far from the middle, in feet, and how many walls and
 // openings on a floor, and stairs. Edits stop there too, so every house can be opened again.
-export const LIMITS = { reach: 1000, walls: 2000, openings: 2000, stairs: 200, columns: 200, balconies: 100 };
+export const LIMITS = { reach: 1000, walls: 2000, openings: 2000, stairs: 200, columns: 200, balconies: 100, outside: 500 };
 
 export const FLOOR_LIMITS = { wallThickness: [0.25, 1], wallHeight: [8, 16] };
 // How high a single wall can be. `step` is what pulling it moves by.

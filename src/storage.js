@@ -1,6 +1,7 @@
 import { validMaterial } from './materials.js';
 import { roofSections, validRoofChoice } from './model/roof.js';
 import { FLOOR_LIMITS, LINTEL, SIZES, SMALLEST_CUTOUT, WALL_HEIGHTS, isCutout, validSize, LIMITS, findOpeningSlot } from './house.js';
+import { FREE, RAIL_STYLES, RAISED, RANGES, validCanopy, validPart, validSteps } from './outside.js';
 import { roomKey, spaces } from './spaces.js';
 import { isConnected } from './walls.js';
 
@@ -93,6 +94,7 @@ export function parseHouse(text) {
       const height = field(floorData.walls[i], 'height');
       check(height === undefined || (Number.isFinite(height) && height >= WALL_HEIGHTS.min && height <= WALL_HEIGHTS.max));
       if (height !== undefined) wall.height = height;
+      Object.assign(wall, railOf(floorData.walls[i]));
     });
     check(isConnected(walls));
     const wallsById = new Map(walls.map((wall) => [wall.id, wall]));
@@ -109,7 +111,8 @@ export function parseHouse(text) {
       const mirrored = version === 2 ? field(opening, 'mirrored') : undefined;
       check(mirrored === undefined || (type === 'door' && typeof mirrored === 'boolean'));
       return { id: readId(field(opening, 'id')), wallId, type, offset: offset + 0, flip,
-        ...(isHole && holeSize(type, opening)), ...(mirrored !== undefined && { mirrored }) };
+        ...(isHole && holeSize(type, opening)), ...(mirrored !== undefined && { mirrored }),
+        ...(version === 2 && addedTo(opening)) };
     });
     checkOpeningPlaces(wallsById, openings);
     const floor = { walls, openings };
@@ -129,7 +132,7 @@ export function parseHouse(text) {
         const a = point(field(item, 'a'));
         const b = point(field(item, 'b'));
         check(b.x - a.x >= 1 - 1e-9 && b.z - a.z >= 1 - 1e-9);
-        return { id: readId(field(item, 'id')), a, b };
+        return { id: readId(field(item, 'id')), a, b, ...railOf(item) };
       });
     }
     const names = field(floorData, 'roomNames');
@@ -155,9 +158,11 @@ export function parseHouse(text) {
     return { id: readId(field(item, 'id')), floor, x: coordinate(field(item, 'x')), z: coordinate(field(item, 'z')), turn: turn + 0 };
   });
 
+  const outside = version === 2 ? outsideOf(field(data, 'outside'), readId) : undefined;
+
   const nextId = field(data, 'nextId');
   check(Number.isSafeInteger(nextId) && nextId > 0);
-  const house = { version: 2, nextId: Math.max(nextId, highest + 1), roof, floors, stairs };
+  const house = { version: 2, nextId: Math.max(nextId, highest + 1), roof, floors, stairs, ...(outside && { outside }) };
   if (version === 2 && field(data, 'materials') !== undefined) {
     check(isRecord(data.materials));
     for (const [part, item] of Object.entries(data.materials)) {
@@ -185,6 +190,51 @@ export function parseHouse(text) {
   }
   check(fitsFile(house));
   return house;
+}
+
+const railOf = (item) => {
+  const rail = field(item, 'rail');
+  check(rail === undefined || RAIL_STYLES.includes(rail));
+  return rail === undefined ? {} : { rail };
+};
+// Only these fields of a record, without the ones it doesn't have.
+const only = (record, names) =>
+  Object.fromEntries(names.map((name) => [name, field(record, name)]).filter(([, value]) => value !== undefined));
+
+// The steps and the porch roof of an opening.
+function addedTo(opening) {
+  const added = {};
+  for (const [key, names, isValid] of [
+    ['steps', ['width', 'landing', 'rail'], validSteps], ['canopy', ['width', 'depth', 'style', 'posts'], validCanopy],
+  ]) {
+    const value = field(opening, key);
+    if (value === undefined) continue;
+    added[key] = only(value, names);
+    check(isValid(added[key]));
+  }
+  return added;
+}
+
+function outsideOf(value, readId) {
+  if (value === undefined) return undefined;
+  check(isRecord(value));
+  const outside = only(value, ['height', 'grass']);
+  const { height, grass } = outside;
+  check(height === undefined || (Number.isFinite(height) && height >= RAISED.min && height <= RAISED.max));
+  check(grass === undefined || typeof grass === 'boolean');
+  if (field(value, 'parts') !== undefined) {
+    outside.parts = listOf(value.parts, LIMITS.outside).map((item) => {
+      const type = field(item, 'type');
+      check(FREE.includes(type));
+      const place = RANGES[type].size ? point(item) : { a: point(field(item, 'a')), b: point(field(item, 'b')) };
+      const hasStyle = type === 'railing' || type === 'tree';
+      const names = [...Object.keys(RANGES[type]), ...(hasStyle ? ['style'] : [])];
+      const part = { id: readId(field(item, 'id')), type, ...place, ...only(item, names) };
+      check(validPart(part));
+      return part;
+    });
+  }
+  return outside;
 }
 
 function holeSize(type, opening) {

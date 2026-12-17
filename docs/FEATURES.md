@@ -39,6 +39,8 @@ There is no two-floor cap. File size, geometry limits and the browser's resource
 | Change a storey | Floor menu → **Floor settings** | Set ceiling height and wall thickness for the selected floor. |
 | Change a wall's height | 3D → tap a wall, or a floor for the whole room | Pull the handle, or choose **Low**, **Half**, **Full** or a number. The panel says why a wall stops. |
 | Cut a hole in a wall | 3D → tap a wall → **Cut out** | Choose **Arch**, **Circle** or **Rectangle**. Drag to move, pull the dots to resize, or type sizes. Tap a hole to change or delete it. |
+| Add something outside | 3D → **Outside** | Pick a railing, steps, a porch roof, a path, a tree or a bush, then tap or drag where it goes. Tap it later to change or delete it. |
+| Show grass, or raise the house | 3D → **Outside** → **Grass**, **House height** | The height above the ground goes from 0.5 to 4 ft. |
 | Extend an upper outline | **Load-bearing**, **Column**, **Balcony** | Follow the [projection rules](../README.md#support-an-overhang-or-balcony). A balcony supplies no support to the floor above. |
 | Inspect a flight | **Select → Stair details** | Check rise, step count and headroom. Select on the starting floor. |
 
@@ -50,7 +52,7 @@ Use the floor menu to isolate a level. Tap **3D** for model tools. **Materials**
 | --- | --- | --- |
 | **Cutaway** | Hides the roof and near walls as the camera turns. | No |
 | **Explode** | Separates levels. Adjust **Floor separation** and combine with Cutaway. Isolating one level collapses the stack. | No |
-| **Walk** | Enters at eye height. Move through doorways and open arches, and approach stairs from either end. Exit to restore orbit. | No |
+| **Walk** | Enters at eye height. Move through doorways and open arches, and approach stairs from either end. Outside, front steps can be climbed, and railings, posts, trunks and bushes are in the way. Exit to restore orbit. | No |
 | **Sunlight** | Changes lighting and shadows. Adjust direction and elevation. | No |
 | **Materials** | Choose wall, roof and trim finishes and tint each swatch. Trim includes stairs, slabs, frames and doors. | Yes |
 | **Roof** | Select a highlighted footprint. Choose Off, Flat or a compatible slope and edit its pitch. | Yes |

@@ -3,6 +3,7 @@ import { walkingWidth } from './cutouts.js';
 import { SIZES, UPHILL, elevations, isCutout, pointOnWall, step, unit } from './house.js';
 import { joinWalls, outerArea } from './model/wall-plan.js';
 import { toRings } from './model/shapes.js';
+import { canopiesOf, createTerrain, partsOf, stepRails, stepsOf } from './outside.js';
 import { balconyEdges } from './support.js';
 import { stairProfile } from './stairs.js';
 import { contains } from './rooms.js';
@@ -43,13 +44,34 @@ function area(polygons) {
   };
 }
 
-function level(data) {
+// How high someone steps up or down without stairs.
+const HOP = 0.75;
+
+// What blocks the way outside: railings, posts, trunks and bushes.
+function obstacles(house) {
+  const runs = [
+    ...stepsOf(house).filter(({ rail }) => rail).flatMap(stepRails),
+    ...partsOf(house).filter(({ type }) => type === 'railing').map(({ a, b }) => [a, b]),
+  ];
+  const strips = runs.map(([a, b]) => {
+    const ahead = unit(a, b);
+    const far = Math.hypot(b.x - a.x, b.z - a.z);
+    return [[0, -0.08], [far, -0.08], [far, 0.08], [0, 0.08]].map(([x, z]) => step(a, ahead, x, z));
+  });
+  const around = ({ x, z }, r) => [{ x: x - r, z: z - r }, { x: x + r, z: z - r }, { x: x + r, z: z + r }, { x: x - r, z: z + r }];
+  const posts = canopiesOf(house).flatMap((canopy) => canopy.posts.map((p) => around(p, 0.2)));
+  const plants = partsOf(house).filter(({ size }) => size)
+    .map((part) => around(part, part.type === 'tree' ? part.size * 0.022 + 0.12 : part.size * 0.35));
+  return [...strips, ...posts, ...plants].map(toRings);
+}
+
+function level(data, extra) {
   const { walls, openings, balconies = [], columns = [], wallThickness = SIZES.wallThickness } = data;
   const doors = openings.filter((o) => o.type === 'door');
   // Holes a person fits through, as wide as they are at that person's head.
   const passages = openings.filter(isCutout).map((o) => ({ ...o, width: walkingWidth(o, height) }))
     .filter(({ width }) => width > 2 * radius);
-  const solids = [...joinWalls({ ...data, openings: [...doors, ...passages] }).cut];
+  const solids = [...joinWalls({ ...data, openings: [...doors, ...passages] }).cut, ...extra];
   const decks = outerArea(walls, wallThickness);
   const targets = [];
   function box(a, b, pad) {
@@ -94,7 +116,10 @@ function coordinates(p, flight) {
 
 export function createWalk(house) {
   const levels = elevations(house);
-  const floors = house.floors.map(level);
+  const floors = house.floors.map((data, i) => level(data, i === 0 ? obstacles(house) : []));
+  const terrain = createTerrain(house);
+  // Downstairs the floor ends at the walls. A house with nothing outside is level with its ground.
+  const surface = (floor, p) => (floor === 0 && house.outside && !floors[0].deck.inside(p) ? terrain(p) : levels[floor]);
   const flights = house.stairs.map((s) => ({
     ...s, up: UPHILL[s.turn], base: levels[s.floor], ...stairProfile(house.floors[s.floor]),
   }));
@@ -103,13 +128,14 @@ export function createWalk(house) {
   // contain several flights in plan. Never snap to one on another storey.
   function attempt(previous, p) {
     let floor = previous.floor;
-    let y = levels[floor];
+    let y = surface(floor, p);
     let run = null;
+    const reach = floor === 0 && previous.y < 0 ? HOP : 0.22;
     for (const flight of flights) {
       const { along, across } = coordinates(p, flight);
       if (across >= half || along < 0 || along > length) continue;
       const top = flight.base + along / length * flight.rise;
-      if (Math.abs(previous.y - top) <= 0.22) {
+      if (Math.abs(previous.y - top) <= reach) {
         run = flight;
         floor = flight.floor;
         y = top;
@@ -121,9 +147,9 @@ export function createWalk(house) {
       const { along } = coordinates(p, flight);
       if (along >= length) floor = flight.floor + 1;
       else if (along > 0) return flight.up.x ? { z: 1, x: 0 } : { x: 1, z: 0 };
-      y = levels[floor];
-      if (Math.abs(previous.y - y) > 0.22) return true;
-    }
+      y = surface(floor, p);
+      if (Math.abs(previous.y - y) > (floor === 0 ? HOP : 0.22)) return true;
+    } else if (!run && Math.abs(previous.y - y) > HOP) return true;
     const { deck } = floors[floor];
     if (floor && !run) {
       const edge = contact(p, deck.edges, radius);

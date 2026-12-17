@@ -103,20 +103,22 @@ function screenBounds(box, framing, pose, size) {
 }
 
 // The framing that shows all of a box, clear of the controls along the bottom.
-export function fitFraming(box, pose, size) {
+export function fitFraming(box, pose, size, extra = 0) {
   const side = size.width < 720 ? 32 : 72;
   // Keep the fitted plan between the compact controls, including the two-row phone palette.
   const [top, bottom] = size.width < 375 ? [104, 128]
     : size.width < 511 || (size.width < 630 && size.height > 460) ? [58, 102]
     : size.height <= 460 ? [54, 54] : [56, 68];
+  // `extra` pixels at the bottom are taken by a panel.
+  const low = Math.min(bottom + extra, size.height * 0.5);
   const centre = middleOf(box, pose);
   const at = screenBounds(box, { ...centre, scale: 1 }, pose, size);
   const scale = Math.min(
     LARGEST_FIT,
     Math.max(1, size.width - 2 * side) / Math.max(at.right - at.left, 1),
-    Math.max(1, size.height - top - bottom) / Math.max(at.bottom - at.top, 1),
+    Math.max(1, size.height - top - low) / Math.max(at.bottom - at.top, 1),
   );
-  return shifted({ ...centre, scale }, pose, 0, (bottom - top) / 2);
+  return shifted({ ...centre, scale }, pose, 0, (low - top) / 2);
 }
 
 const middleOf = ({ min, max }, { heightScale }) => ({
@@ -226,6 +228,9 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
   let gap = 0;
   let cutaway = false;
   let bounds = null;
+  // The house with what stands round it, and all of that with the grass.
+  let site = null;
+  let reach = null;
   let lift = 0;
   let angles = START;
   let flat = null;
@@ -243,7 +248,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
   const poseNow = () => liftPose(lift, angles);
   let swatchPanel=null;
   function framingNow() {
-    const [box, size] = [bounds ?? EMPTY, sizeNow()];
+    const [box, size] = [site ?? EMPTY, sizeNow()];
     const framing = framingAt(lift, { flat, solid }, box, angles, size);
     if (lift===1 && swatchPanel && !walk) {
       const side = size.width>=901 || size.height<=460;
@@ -262,17 +267,17 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     };
     return withinReach(framing, box, poseNow(), size, allowed);
   }
-  const fitted = (t, box = bounds) => fitFraming(box ?? EMPTY, liftPose(t, angles), sizeNow());
+  const fitted = (t, box = site ?? bounds) => fitFraming(box ?? EMPTY, liftPose(t, angles), sizeNow());
 
   // How far each end of the lift is outside its limits already.
   function allowances() {
-    const [size, box] = [sizeNow(), bounds ?? EMPTY];
+    const [size, box] = [sizeNow(), site ?? EMPTY];
     return [flat, solid].map((framing, end) =>
       ({ scale: framing.scale, ...overshoot(framing, box, liftPose(end, angles), size) }));
   }
 
   function limitFramings([ofFlat, ofSolid] = []) {
-    const [size, box] = [sizeNow(), bounds ?? EMPTY];
+    const [size, box] = [sizeNow(), site ?? EMPTY];
     flat = withinPaper(withinReach(flat, box, liftPose(0, angles), size, ofFlat), size);
     solid = withinReach(solid, box, liftPose(1, angles), size, ofSolid);
   }
@@ -327,13 +332,13 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     const [{ width, height }, pose, framing] = [sizeNow(), poseNow(), framingNow()];
     const { back } = axesOf(pose);
     const [halfX, halfY] = [width / 2 / framing.scale, height / 2 / framing.scale];
-    const far = cornersOf(bounds ?? EMPTY, pose)
+    const far = cornersOf(reach ?? bounds ?? EMPTY, pose)
       .map(({ x, y, z }) => Math.hypot(x - framing.x, y - framing.y, z - framing.z));
-    const reach = Math.max(Math.hypot(halfX, halfY), ...far) + 10;
-    Object.assign(camera, { left: -halfX, right: halfX, top: halfY, bottom: -halfY, near: 0, far: 2 * reach });
+    const depth = Math.max(Math.hypot(halfX, halfY), ...far) + 10;
+    Object.assign(camera, { left: -halfX, right: halfX, top: halfY, bottom: -halfY, near: 0, far: 2 * depth });
     camera.updateProjectionMatrix();
     camera.rotation.set(pose.polar - Math.PI / 2, pose.azimuth, 0);
-    camera.position.set(framing.x + back.x * reach, framing.y + back.y * reach, framing.z + back.z * reach);
+    camera.position.set(framing.x + back.x * depth, framing.y + back.y * depth, framing.z + back.z * depth);
     stage.scale.y = pose.heightScale;
     const drawingY = (model?.userData.levels[floor] ?? 0) * pose.heightScale;
     if (marks) marks.position.y = drawingY;
@@ -344,7 +349,17 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     if (marks) marks.visible = isDrawing;
     if (preview) preview.visible = isDrawing;
     const back = !walk && cutaway && lift === 1 ? axesOf(angles).back : null;
+    // The walls that the cutaway hides take what hangs on them along.
+    const hidden = new Map();
     for (const part of model?.children ?? []) {
+      if (part.name === 'Outside') {
+        part.visible = !isDrawing;
+        for (const piece of part.children) {
+          const { level, hostId } = piece.userData;
+          piece.visible = (Boolean(walk) || shown === 'both' || Number(shown) === level + 1) && !hidden.get(level)?.has(hostId);
+        }
+        continue;
+      }
       part.visible = isDrawing ? part.name === `Floor ${floor + 1}` : Boolean(walk) || isPartShown(part.name, shown);
       if (back && part.name === 'Roof') part.visible = false;
       for (const child of part.children) {
@@ -353,7 +368,10 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
         }
         child.visible = isDrawing ? child.name === 'Walls' && !marks?.userData.hasWalls : child.name !== 'Cutaway' && child.name !== 'Slab rim';
       }
-      if (back && part.visible) cutFloor(part, back);
+      if (back && part.visible) {
+        cutFloor(part, back);
+        hidden.set(part.userData.level, part.getObjectByName('Cutaway')?.userData.hidden);
+      }
     }
     // WebGL restoration resets the clear color too.
     const full = !isDrawing && lift === 1 && bounds;
@@ -362,9 +380,33 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     renderer.clear();
     const active = walk ? eyes : camera;
     if (full && (sun || model.userData.materials)) {
-      daylight(model, walkBounds ?? bounds, sun, active);
+      daylight(model, walkBounds ?? site ?? bounds, sun, active);
     } else renderer.render(scene, active);
     renderer.setRenderTarget(null);
+  }
+
+  // What a house takes up in 3D: the building, then with the parts outside, then with the grass.
+  function boxOf(group, isWhole) {
+    const [building, outside, all] = [new Box3(), new Box3(), new Box3()];
+    for (const part of group.children) {
+      if (part.name === 'Outside') {
+        for (const piece of part.children) {
+          if (!isWhole && shown !== 'both' && Number(shown) !== piece.userData.level + 1) continue;
+          (piece.name === 'Grass' ? all : outside).expandByObject(piece);
+        }
+        continue;
+      }
+      if (!isWhole && group.userData.wallTops.length > 2 && !isPartShown(part.name, shown)) continue;
+      // A square cut end may extend past a mitred corner. Keep the
+      // original envelope so turning a cutaway never changes normal fit.
+      for (const child of part.children) {
+        if (child.name !== 'Cutaway' && child.name !== 'Slab rim') building.expandByObject(child);
+      }
+    }
+    const whole = building.clone().union(outside);
+    // Bushes reach a little into the ground, which stays where the house stands.
+    if (!building.isEmpty() && !whole.isEmpty()) whole.min.y = building.min.y;
+    return { building, site: whole, all: all.union(whole) };
   }
 
   function clearHighlight() {
@@ -465,7 +507,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
         // Measure with the editing layout active at both ends of Walk.
         if (position) orbitSize = sizeNow();
         separateLevels(model, position ? 0 : gap);
-        walkBounds = position ? new Box3().setFromObject(model) : null;
+        walkBounds = position ? boxOf(model, true).site : null;
       }
       walk = position;
       if (!walk && orbitSize) {
@@ -522,21 +564,15 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
         stage.remove(group);
         separateLevels(group, gap);
         group.updateMatrixWorld(true);
-        const box = new Box3();
-        for (const part of group.children) {
-          if (tall && !isPartShown(part.name, show)) continue;
-          // A square cut end may extend past a mitred corner. Keep the
-          // original envelope so turning a cutaway never changes normal fit.
-          for (const child of part.children) {
-            if (child.name !== 'Cutaway' && child.name !== 'Slab rim') box.expandByObject(child);
-          }
-        }
+        const { building: box, site: around, all } = boxOf(group);
         stage.add(group);
         const isSame = bounds ? bounds.equals(box) : box.isEmpty();
         // Follow a rising ridge and its undo until the user pans or zooms.
         const roofHeightChanged = followRoof && bounds && !box.isEmpty() && bounds.max.y !== box.max.y;
         if (!isSame && !hold) isSolidStale = true;
         bounds = box.isEmpty() ? null : box;
+        site = around.isEmpty() ? null : around;
+        reach = all.isEmpty() ? null : all;
         // While a wall is pulled, the view keeps still.
         if (!hold && (refocus || (lift > 0 && !isSame && (needsFit || roofHeightChanged)))) {
           solid = fitted(1);
@@ -575,7 +611,8 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
 
     // What of the 3D house is at a point of the screen: the floor it belongs to, the point and
     // the way the surface faces, and for a wall or something in one which wall, if that is known.
-    // `openingId` is the hole in a wall that the point is in.
+    // `openingId` is the hole in a wall that the point is in, `outside` the part outside, and
+    // `isGround` says that it is the grass.
     hitModel(clientX, clientY) {
       if (lift !== 1 || walk || !model) return null;
       draw();
@@ -589,15 +626,30 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
       model.traverseVisible((object) => { if (object.isMesh) meshes.push(object); });
       const [hit] = ray.intersectObjects(meshes, false);
       if (!hit) return null;
-      let [part, wallId] = [hit.object, null];
-      for (; part.parent !== model; part = part.parent) wallId ??= part.userData.wallId ?? null;
-      if (!part.name.startsWith('Floor ')) return null;
-      const { level } = part.userData;
+      let [part, wallId, outside, level] = [hit.object, null, null, null];
+      for (; part.parent !== model; part = part.parent) {
+        wallId ??= part.userData.wallId ?? null;
+        outside ??= part.userData.outside ?? null;
+        level = part.userData.level ?? level;
+      }
+      if (part.name.startsWith('Floor ')) level = part.userData.level;
+      else if (part.name !== 'Outside') return null;
       return {
+        outside, isGround: part.name === 'Outside' && !outside,
         floor: level, wallId, openingId: hit.object.userData.openingId ?? null, isWall: wallId !== null || ['Walls', 'Cutaway'].includes(hit.object.name),
         point: { x: hit.point.x, y: hit.point.y - level * gap, z: hit.point.z },
         normal: hit.face.normal.clone().transformDirection(hit.object.matrixWorld),
       };
+    },
+
+    // The point of a level plane, `y` feet up, under a point of the screen.
+    pointAt(clientX, clientY, y = 0) {
+      const { left, top } = canvas.getBoundingClientRect();
+      const pose = poseNow();
+      const { back } = axesOf(pose);
+      const ground = planAt({ x: clientX - left, y: clientY - top }, framingNow(), pose, sizeNow());
+      const along = (y * pose.heightScale) / back.y;
+      return { x: ground.x + back.x * along, z: ground.z + back.z * along };
     },
 
     // Where a point of a floor in 3D shows on the canvas.
@@ -640,6 +692,21 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
     },
 
     // Shows the whole 3D house again from the same side.
+    // Makes room to put things round the house, above a panel of some pixels high. Once
+    // someone chose their own view it stays.
+    showGround(feet, extra) {
+      if (!solidTracksFit || !site) return;
+      const box = site.clone();
+      for (const axis of ['x', 'z']) {
+        box.min[axis] -= feet;
+        box.max[axis] += feet;
+      }
+      box.max.y = Math.max(box.max.y, box.min.y + 0.1);
+      solid = fitFraming(box, liftPose(1, angles), sizeNow(), extra);
+      solidTracksFit = false;
+      limitFramings();
+      render();
+    },
     refit() {
       solid = fitted(1);
       solidTracksFit = true;
@@ -669,7 +736,7 @@ export function createView(mount, { onLift, onTurn, onDraw, onContext } = {}) {
 
     // Zooms around a point of the screen, by default the middle of the canvas.
     zoomAt(factor, clientX, clientY) {
-      const [size, box] = [sizeNow(), bounds ?? EMPTY];
+      const [size, box] = [sizeNow(), site ?? EMPTY];
       const { left, top } = canvas.getBoundingClientRect();
       const dx = clientX === undefined ? 0 : clientX - left - size.width / 2;
       const dy = clientY === undefined ? 0 : clientY - top - size.height / 2;

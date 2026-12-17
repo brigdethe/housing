@@ -39,11 +39,16 @@ Save the JSON below as `room.house.json`. In a fresh browser profile, choose **F
 | `floors` | Ordered bottom to top. At least one entry. Each floor has `walls` and `openings` arrays, even when empty. |
 | `stairs` | Flights with `id`, `x`, `z`, `floor` and `turn`. The next floor must exist. Turns 0, 1, 2 and 3 point uphill along −z, +x, +z and −x. |
 | `materials` | Optional `wall`, `roof` and `trim` entries. Each has a `finish` from [materials.js](../src/materials.js) and a six-digit hexadecimal `color` such as `#35536a`. |
+| `outside` | Optional. `height` is how far the house stands above the ground, from 0.5 to 4 ft, and 0.5 without it. `grass` is a Boolean. `parts` lists what stands on the ground. |
 | `roofSections` | Optional overrides with a unique current section `key` and `style`. Sloped sections require integer `pitch` from 1 to 12 inches per foot. Omit pitch for flat or off. Generate keys with [roofSections](../src/model/roof.js). |
 
 A wall connects points `a` and `b` and can have a Boolean `bearing` flag. Its optional `height`, from 1 to 16 ft, is the height someone chose. Without it the wall is as high as the ceiling. What shows can differ, because [heights.js](../src/heights.js) keeps walls under a floor or roof full and leaves room for openings. An opening references a wall on its own floor. Its `offset` measures the distance to its centre from endpoint `a` in feet. Each opening requires `flip`. A door may also carry `mirrored`.
 
 The opening types `arch`, `circle` and `rectangle` are holes. Each requires its own `width`, `height` and `sill`, the distance from the floor, in feet. Both sizes are at least 1 ft, a circle's are equal, and the top stays 0.5 ft below the ceiling. Doors and windows have fixed sizes and store none.
+
+An opening can carry `steps`, with a `width`, the depth of the `landing` and an optional `rail`, and a `canopy`, with a `width`, `depth`, `style` (`flat` or `gable`) and Boolean `posts`. Walls and balconies can have a `rail`. A `rail` is `bars`, `posts` or `glass`.
+
+Each of the `outside.parts` has an `id` and a `type`. A `path` has ends `a` and `b` and a `width`. A `railing` has ends and a `style`, one of the rails above. A `tree` has `x`, `z`, its height as `size` and a `style` (`round` or `pine`). A `bush` has `x`, `z` and `size`. The allowed sizes are in [outside.js](../src/outside.js). Steps upstairs or indoors are kept but not shown.
 
 Optional floor values include `wallThickness`, `wallHeight`, `columns`, `balconies` and `roomNames`. A column stores a point and an ID. A balcony stores ordered opposite corners and an ID. Room labels reference boundary `wallIds` and contain a trimmed `name` of 1–60 characters.
 

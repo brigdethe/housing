@@ -65,7 +65,7 @@ export function cutFloor(group, back) {
 // Roof pieces include terraces at lower levels, all in house coordinates.
 export function separateLevels(model, gap) {
   for (const part of model.children) {
-    if (part.name === 'Roof') {
+    if (['Roof', 'Outside'].includes(part.name)) {
       for (const piece of part.children) piece.position.y = piece.userData.level * gap;
     } else part.position.y = part.userData.level * gap;
   }

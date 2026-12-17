@@ -7,6 +7,7 @@ import { accessoryCorners, SIZES, UPHILL, doorLines, isCutout, pointOnWall, size
 import { stairProfile } from './stairs.js';
 import { ceilingOf, wallHeights } from './heights.js';
 import { cutHoles, fromRings, raise, strip, toRings } from './model/shapes.js';
+import { outsideLines } from './model/garden.js';
 import { fittedWalls, joinWalls, planStrips } from './model/wall-plan.js';
 
 // What the flat drawing shows besides its walls. Marks lie on the ground and ignore depth:
@@ -20,6 +21,7 @@ const ARROW = { length: 6, head: 0.7 };
 const inkLine = new LineMaterial({ color: 0x171717, linewidth: 1.5, depthTest: false, depthWrite: false });
 const inkFill = new MeshBasicMaterial({ color: 0x171717, depthTest: false, depthWrite: false });
 const bearingLine = new LineMaterial({ color: 0xe9a83b, linewidth: 2.5, depthTest: false, depthWrite: false });
+const outsideLine = new LineMaterial({ color: 0x9aa79a, linewidth: 1.2, depthTest: false, depthWrite: false });
 const lowFill = new MeshBasicMaterial({ color: 0xa3acb5, depthTest: false, depthWrite: false });
 const deckFill = new MeshBasicMaterial({ color: 0xe6eee9, depthTest: false, depthWrite: false });
 const paper = new MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false });
@@ -198,6 +200,7 @@ export function buildPlanMarks({ house, floor, hasWalls = false }) {
     const [near, , far] = windowLines(walls.find(({ id }) => id === opening.wallId), opening, house.floors[floor].wallThickness);
     return [near, far];
   }));
+  if (floor === 0) addLines(group, 'Outside lines', outsideLines(house), outsideLine);
   const { count } = stairProfile(house.floors[floor]);
   const flights = house.stairs.filter((s) => s.floor === floor || s.floor + 1 === floor);
   addLines(group, 'Stairs', flights.flatMap((s) => stairLines(s, s.floor === floor, count)));

@@ -12,7 +12,16 @@ const natural = {
   trim: { finish: 'oak', color: '#b78759' },
 };
 
+// Fixed paints for what grows and lies outside.
+const GARDEN = {
+  grass: { finish: 'plaster', color: '#8ba263' },
+  leaf: { finish: 'plaster', color: '#6d8f52' },
+  bark: { finish: 'plaster', color: '#7d6248' },
+  path: { finish: 'concrete', color: '#cfc5b1' },
+};
+
 function role(mesh) {
+  if (mesh.userData.role) return mesh.userData.role;
   if (mesh.material === glass) return 'glass';
   if (mesh.userData.wallId || mesh.parent.name === 'Cutout' || ['Walls', 'Cutaway', 'Gable wall'].includes(mesh.name)) return 'wall';
   return mesh.parent.name === 'Roof' ? 'roof' : 'trim';
@@ -22,7 +31,7 @@ function role(mesh) {
 // No materials are owned by a specific floor or retained by a cutaway.
 export function createDaylight(scene, renderer) {
   const patterns = new Map();
-  const surfaces = Object.fromEntries(PARTS.map((key) => [key, new MeshStandardMaterial({
+  const surfaces = Object.fromEntries([...PARTS, ...Object.keys(GARDEN)].map((key) => [key, new MeshStandardMaterial({
     side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
   })]));
   surfaces.glass = new MeshStandardMaterial({ color: 0x7095aa, roughness: 0.16, side: DoubleSide });
@@ -71,12 +80,13 @@ export function createDaylight(scene, renderer) {
   return function draw(model, bounds, settings, camera) {
     const paint = model.userData.materials;
     for (const key of PARTS) if (settings || paint?.[key]) prepare(key, paint?.[key] ?? natural[key]);
+    if (settings) for (const [key, item] of Object.entries(GARDEN)) prepare(key, item);
     sky.intensity = settings ? 1.72 : 3.4;
     scene.add(sky);
     if (settings) light(bounds, settings);
     try {
       model.traverseVisible((object) => {
-        if (settings && object.isLine) {
+        if (settings && (object.isLine || object.userData.isOutline)) {
           originals.set(object, object.material);
           object.visible = false;
         } else if (object.isMesh) {

@@ -16,6 +16,7 @@ const paths = {
   sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1v2.5m0 17V23M1 12h2.5m17 0H23M4.2 4.2 6 6m12 12 1.8 1.8M4.2 19.8 6 18m12-12 1.8-1.8',
   roof: 'M1.5 15 8 6.5h9l5.5 8.5h-9L8 6.5M4 15v3h16v-3',
   spread: 'M2.5 7 12 2.5 21.5 7 12 11.5ZM2.5 16.5l9.5 5 9.5-5M2.5 12l9.5 5 9.5-5',
+  outside: 'M8 21v-5M8 16.5A5 5 0 1 1 8 6.5a5 5 0 0 1 0 10ZM2.5 21h19M15 21v-6h4v6m-5.5-5 3.5-3.5 3.5 3.5',
   lift: 'M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm6 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
   select: 'm4 3.5 16 7.6-7.1 2-2.4 7.1z',
   room: 'M8 4h8m4 4v8m-4 4H8m-4-4V8M2 2h4v4H2zM18 2h4v4h-4zM2 18h4v4H2zM18 18h4v4h-4z',
@@ -42,7 +43,7 @@ function label(button, key, name, caption = true) {
 function action(parent, key, name, run, caption = true) {
   return label(addButton(parent, 'studio-button', run), key, name, caption);
 }
-export function studio({ ui, view, state, tools, chooseTool, lift, apply, walk, changeRoof }) {
+export function studio({ ui, view, state, tools, chooseTool, lift, apply, walk, changeRoof, openOutside }) {
   const {
     paper,
     toolbar,
@@ -240,6 +241,10 @@ export function studio({ ui, view, state, tools, chooseTool, lift, apply, walk, 
       materials.setAttribute('aria-expanded', 'true');
       paintSync();
     } else if (key === 'walk') walk();
+    else if (key === 'outside') {
+      minimize(true);
+      openOutside();
+    }
     else if (key === 'roof') {
       inspectionApi.openRoof(roofs);
       refresh();
@@ -263,6 +268,7 @@ export function studio({ ui, view, state, tools, chooseTool, lift, apply, walk, 
     refresh();
   });
   const roofs = action(modeling, 'roof', 'Roof', () => to3D('roof'));
+  action(modeling, 'outside', 'Outside', () => to3D('outside'));
   action(modeling, 'lift', 'Lift', () => to3D('slide'));
   const roofMenu = roof.root;
   roofMenu.classList.add('roof-choices');

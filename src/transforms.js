@@ -146,7 +146,7 @@ export function transform(house, selection, action, options = {}) {
     (p) => ({ id: fresh('c', p.id), ...map(p) }));
   if (group.balconies.length) updated.balconies = replace(target.balconies ?? [], group.balconies, (deck) => {
     const a = map(deck.a), b = map(deck.b);
-    return { id: fresh('b', deck.id), a: { x: Math.min(a.x, b.x), z: Math.min(a.z, b.z) },
+    return { ...deck, id: fresh('b', deck.id), a: { x: Math.min(a.x, b.x), z: Math.min(a.z, b.z) },
       b: { x: Math.max(a.x, b.x), z: Math.max(a.z, b.z) } };
   });
   const stairs = replace(house.stairs, group.stairs, (s) => ({

@@ -26,6 +26,8 @@ function sameData(p, q) {
 // Which floors differ between two houses, and whether the roof does.
 export function changedParts(before, after) {
   const floors = after.floors.map((floor, i) => !sameData(before.floors[i], floor));
+  // The ground belongs to Floor 1.
+  if (!sameData(before.outside, after.outside)) floors[0] = true;
   if (before.stairs !== after.stairs) {
     const flights = (house, level) => house.stairs.filter((s) => s.floor === level);
     for (const { floor } of [...before.stairs, ...after.stairs]) {
@@ -261,7 +263,7 @@ export function moveAccessory(house, { kind, id, floor }, dx, dz) {
   const shift = (p) => ({ ...p, x: p.x + dx, z: p.z + dz });
   const items = (house.floors[floor][key] ?? []).map((p) => {
     if (p.id !== id) return p;
-    return kind === 'column' ? shift(p) : { id, a: shift(p.a), b: shift(p.b) };
+    return kind === 'column' ? shift(p) : { ...p, a: shift(p.a), b: shift(p.b) };
   });
   if (items.some((p) => p.a ? !isInReach(p.a) || !isInReach(p.b) : !isInReach(p))) return house;
   return setAccessories(house, floor, key, items);
@@ -325,7 +327,8 @@ export function duplicateFloor(house, floor) {
   let { nextId } = house;
   const ids = new Map(source.walls.map(({ id }) => [id, `w${nextId++}`]));
   const walls = source.walls.map(({ id, a, b, ...props }) => ({ ...props, id: ids.get(id), a: { ...a }, b: { ...b } }));
-  const openings = source.openings.map((o) => ({ ...o, id: `o${nextId++}`, wallId: ids.get(o.wallId) }));
+  // Steps start on the ground.
+  const openings = source.openings.map(({ steps, ...o }) => ({ ...o, id: `o${nextId++}`, wallId: ids.get(o.wallId) }));
   const floors = house.floors.slice();
   floors[floor] = { ...source, walls, openings };
   delete floors[floor].balconies;
@@ -343,7 +346,7 @@ export function copyOutsideWalls(house, floor = 1) {
     nearestOnLine(a, p, q).gap < 2e-6 && nearestOnLine(b, p, q).gap < 2e-6));
   if (!outer.length) return house;
   // The copied shell is full height. Duplicate floor keeps the heights.
-  const walls = outer.map(({ height, ...wall }, i) => ({ ...wall, id: `w${house.nextId + i}` }));
+  const walls = outer.map(({ height, rail, ...wall }, i) => ({ ...wall, id: `w${house.nextId + i}` }));
   const next = changeFloor(house, floor, { walls }, house.nextId + walls.length);
   return next === house ? house : setConstruction(next, floor, { ...SIZES, ...source });
 }
